@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Media;
@@ -14,23 +15,35 @@ internal sealed class DockWindow : Window
     internal const uint TransparencyColor = 0x030201;
     private readonly Func<DockIntent, bool> _intent;
     private readonly Dictionary<string, Button> _cells = [];
+    private readonly Dictionary<string, Border> _visualCells = [];
     private DockIcon[]? _icons;
     private Point? _dragStart;
     private bool _dragging;
     public DockFrame Frame { get; private set; } = null!;
     public DockIcon[] Icons => _icons ?? [];
+    internal Window InputWindow { get; }
     public DockWindow(Func<DockIntent, bool> intent)
     {
         _intent = intent;
         Title = "Aurora · 软件底栏"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
         AllowsTransparency = false; ShowInTaskbar = false; ShowActivated = false;
         Background = new SolidColorBrush(Color.FromRgb(1, 2, 3));
-        AllowDrop = true; DragOver += OnDragOver; Drop += OnDrop;
+        // A color-keyed glyph cannot receive input in its transparent pixels.
+        // Keep visual pixels separate from a nonzero-alpha rectangular surface.
+        InputWindow = new Window
+        {
+            Title = Title, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize,
+            AllowsTransparency = false, ShowInTaskbar = false, ShowActivated = false,
+            Background = Background, AllowDrop = true
+        };
+        InputWindow.DragOver += OnDragOver; InputWindow.Drop += OnDrop;
+        Closed += (_, _) => InputWindow.Close();
         AutomationProperties.SetName(this, "软件底栏，单击打开，拖入固定，拖出移除");
+        AutomationProperties.SetName(InputWindow, "软件底栏，单击打开，拖入固定，拖出移除");
     }
     private static readonly ControlTemplate IconTemplate = (ControlTemplate)XamlReader.Parse("""
         <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" TargetType="Button">
-          <Border Background="Transparent" Padding="8" CornerRadius="6">
+          <Border Background="Black">
             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
           </Border>
           <ControlTemplate.Triggers>
@@ -41,19 +54,23 @@ internal sealed class DockWindow : Window
         """);
     public void Render(DockSettings settings, DockFrame frame)
     {
-        Frame = frame; Width = frame.Width; Height = frame.Height;
+        Frame = frame; Width = InputWindow.Width = frame.Width; Height = InputWindow.Height = frame.Height;
         var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        _cells.Clear();
+        var inputRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        _cells.Clear(); _visualCells.Clear();
         foreach (var item in settings.Items)
         {
             var button = new Button { Width = frame.IconSize + 20, Height = frame.IconSize + 16, Template = IconTemplate, Cursor = Cursors.Hand, Tag = item, Background = Brushes.Transparent, BorderThickness = new Thickness(0) };
             button.Click += (_, _) => { if (!_dragging) _intent(new(DockIntentKind.Open, item)); };
-            button.PreviewMouseLeftButtonDown += (_, eventArgs) => _dragStart = eventArgs.GetPosition(this);
+            button.PreviewMouseLeftButtonDown += (_, eventArgs) => _dragStart = eventArgs.GetPosition(InputWindow);
             button.PreviewMouseMove += (_, eventArgs) => DragItem(button, item, eventArgs);
             button.PreviewMouseLeftButtonUp += (_, _) => _dragStart = null;
-            _cells.Add(item, button); row.Children.Add(button);
+            var visual = new Border { Width = button.Width, Height = button.Height, Padding = new Thickness(8), Background = Brushes.Transparent };
+            visual.SetBinding(OpacityProperty, new Binding(nameof(Opacity)) { Source = button });
+            _cells.Add(item, button); _visualCells.Add(item, visual);
+            row.Children.Add(visual); inputRow.Children.Add(button);
         }
-        Content = row; RenderIcons();
+        Content = row; InputWindow.Content = inputRow; RenderIcons();
     }
     public void SetIcons(DockIcon[] icons) { _icons = icons; RenderIcons(); }
     private void RenderIcons()
@@ -62,7 +79,7 @@ internal sealed class DockWindow : Window
         {
             var icon = _icons?.FirstOrDefault(icon => icon.Item == item);
             var name = icon?.Name ?? (item == "bilibili" ? "B 站" : item == "cloudmusic" ? "网易云" : item.StartsWith("desktop-", StringComparison.Ordinal) ? "桌面入口" : AppCatalog.AppName(item));
-            button.Content = new Image { Source = icon?.Image ?? Fallback(item), Width = Frame.IconSize, Height = Frame.IconSize, Stretch = Stretch.Uniform, Opacity = icon?.Available == false ? 0.45 : 1 };
+            _visualCells[item].Child = new Image { Source = icon?.Image ?? Fallback(item), Width = Frame.IconSize, Height = Frame.IconSize, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Stretch = Stretch.Uniform, Opacity = icon?.Available == false ? 0.45 : 1 };
             AutomationProperties.SetName(button, name);
             AutomationProperties.SetHelpText(button, icon?.Available == false ? "未找到入口，单击查看原因；拖出可移除" : "单击打开；拖动可排序，拖出可移除");
         }
@@ -87,7 +104,7 @@ internal sealed class DockWindow : Window
     private int DropIndex(Point point)
     {
         var index = 0;
-        foreach (var cell in _cells.Values) { var at = cell.TranslatePoint(new Point(cell.ActualWidth / 2, 0), this); if (point.X < at.X) return index; index++; }
+        foreach (var cell in _cells.Values) { var at = cell.TranslatePoint(new Point(cell.ActualWidth / 2, 0), InputWindow); if (point.X < at.X) return index; index++; }
         return index;
     }
     private void OnDragOver(object sender, DragEventArgs args)
@@ -97,7 +114,7 @@ internal sealed class DockWindow : Window
     }
     private void OnDrop(object sender, DragEventArgs args)
     {
-        args.Effects = AcceptDrop(args.Data, args.GetPosition(this));
+        args.Effects = AcceptDrop(args.Data, args.GetPosition(InputWindow));
         args.Handled = true;
     }
     internal DragDropEffects AcceptDrop(IDataObject data, Point point)
@@ -116,7 +133,7 @@ internal sealed class DockWindow : Window
     private void DragItem(Button button, string item, MouseEventArgs args)
     {
         if (_dragStart is not { } start || _dragging || args.LeftButton != MouseButtonState.Pressed) return;
-        var at = args.GetPosition(this);
+        var at = args.GetPosition(InputWindow);
         if (Math.Abs(at.X - start.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(at.Y - start.Y) < SystemParameters.MinimumVerticalDragDistance) return;
         _dragStart = null; _dragging = true; var outside = false; var cancelled = false;
         void Continue(object? sender, QueryContinueDragEventArgs query)
@@ -126,8 +143,8 @@ internal sealed class DockWindow : Window
             {
                 if (GetCursorPos(out var cursor))
                 {
-                    var location = PointFromScreen(new Point(cursor.X, cursor.Y));
-                    outside = location.X < 0 || location.Y < 0 || location.X > ActualWidth || location.Y > ActualHeight;
+                    var location = InputWindow.PointFromScreen(new Point(cursor.X, cursor.Y));
+                    outside = location.X < 0 || location.Y < 0 || location.X > InputWindow.ActualWidth || location.Y > InputWindow.ActualHeight;
                 }
                 query.Action = DragAction.Drop;
             }
@@ -162,9 +179,17 @@ internal sealed class DockHost(DesktopLayer desktop, ScreenArea screen, Func<Doc
         ObjectDisposedException.ThrowIf(_disposed, this); var generation = ++_generation;
         if (!settings.Enabled) { Window?.Close(); Window = null; return; }
         var frame = DockLayout.Place(settings, screen, occupied(Window));
-        if (Window is { } existing) { existing.Render(settings, frame); desktop.Place(existing, frame.X, frame.Y); Ready = LoadIconsAsync(existing, settings.Items, generation, _lifetime.Token); return; }
+        if (Window is { } existing) { existing.Render(settings, frame); desktop.Place(existing.InputWindow, frame.X, frame.Y); desktop.Place(existing, frame.X, frame.Y); Ready = LoadIconsAsync(existing, settings.Items, generation, _lifetime.Token); return; }
         var window = new DockWindow(OnIntent);
-        try { window.Render(settings, frame); window.Show(); desktop.Attach(window, frame.X, frame.Y, 1, 4, DockWindow.TransparencyColor); Window = window; Ready = LoadIconsAsync(window, settings.Items, generation, _lifetime.Token); }
+        try
+        {
+            window.Render(settings, frame);
+            window.InputWindow.Show();
+            desktop.Attach(window.InputWindow, frame.X, frame.Y, 0, 0, DockWindow.TransparencyColor, alpha: 1);
+            window.Show();
+            desktop.Attach(window, frame.X, frame.Y, 1, 4, DockWindow.TransparencyColor, mouseThrough: true);
+            Window = window; Ready = LoadIconsAsync(window, settings.Items, generation, _lifetime.Token);
+        }
         catch { window.Close(); throw; }
     }
     private async Task LoadIconsAsync(DockWindow window, string[] items, int generation, CancellationToken cancellation)

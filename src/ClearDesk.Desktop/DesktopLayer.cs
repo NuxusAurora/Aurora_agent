@@ -73,7 +73,7 @@ public sealed class DesktopLayer
     internal static string ClassName(IntPtr handle)
     { var name = new StringBuilder(256); GetClassName(handle, name, name.Capacity); return name.ToString(); }
 
-    public void Attach(Window window, double x, double y, double inset, double radius, uint? transparentColor = null)
+    public void Attach(Window window, double x, double y, double inset, double radius, uint? transparentColor = null, byte alpha = 255, bool mouseThrough = false)
     {
         if (window.AllowsTransparency) throw new InvalidOperationException("桌面组件不能使用 WPF 逐像素透明绘制。");
         if (!IsWindow(_parent)) throw new InvalidOperationException("Windows 桌面容器已变化，请重新打开Aurora。");
@@ -90,13 +90,14 @@ public sealed class DesktopLayer
             if (_atom == 0) throw new Win32Exception(Marshal.GetLastPInvokeError(), "桌面组件容器注册失败。");
         }
         var redirected = (GetStyle(_parent, -20).ToInt64() & NoRedirectionBitmap) != 0;
-        var host = CreateWindowEx((uint)(0x80 | (redirected || transparentColor is not null ? Layered : 0)), HostClass, window.Title, (uint)(Child | 0x02000000 | 0x04000000), 0, 0, 1, 1, _parent, IntPtr.Zero, instance, IntPtr.Zero);
+        var layered = redirected || transparentColor is not null || alpha < 255;
+        var host = CreateWindowEx((uint)(0x80L | (layered ? Layered : 0L) | (mouseThrough ? 0x20L : 0L)), HostClass, window.Title, (uint)(Child | 0x02000000 | 0x04000000), 0, 0, 1, 1, _parent, IntPtr.Zero, instance, IntPtr.Zero);
         if (host == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastPInvokeError(), "桌面组件容器创建失败。");
         var previousStyle = GetStyle(handle, -16).ToInt64();
         var previousParent = GetParent(handle);
         try
         {
-            if ((redirected || transparentColor is not null) && !SetLayeredWindowAttributes(host, transparentColor ?? 0, 255, transparentColor is null ? 2u : 3u)) throw new Win32Exception(Marshal.GetLastPInvokeError(), "桌面组件合成方式设置失败。");
+            if (layered && !SetLayeredWindowAttributes(host, transparentColor ?? 0, alpha, transparentColor is null ? 2u : 3u)) throw new Win32Exception(Marshal.GetLastPInvokeError(), "桌面组件合成方式设置失败。");
             SetStyle(handle, -16, new IntPtr((previousStyle & ~Popup) | Child));
             SetParent(handle, host);
             if (GetParent(handle) != host) throw new Win32Exception(Marshal.GetLastPInvokeError(), "组件无法进入桌面容器。");

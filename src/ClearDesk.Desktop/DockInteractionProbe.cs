@@ -36,9 +36,9 @@ internal static class DockInteractionProbe
             async Task Ready()
             {
                 await dock.Ready;
-                await main.Dispatcher.InvokeAsync(() => dock.Window?.UpdateLayout(), DispatcherPriority.Render);
+                await main.Dispatcher.InvokeAsync(() => { dock.Window?.UpdateLayout(); dock.Window?.InputWindow.UpdateLayout(); }, DispatcherPriority.Render);
             }
-            Button[] Buttons() => Descendants(dock.Window!).OfType<Button>().ToArray();
+            Button[] Buttons() => Descendants(dock.Window!.InputWindow).OfType<Button>().ToArray();
             await Ready();
             Require(dock.Window is not null && Buttons().Length == 5, "底栏未提供可点击的图标入口。");
             Require(!Descendants(dock.Window!).OfType<TextBlock>().Any(text => text.IsVisible && text.Text.Length > 0), "底栏仍有图标名称。");

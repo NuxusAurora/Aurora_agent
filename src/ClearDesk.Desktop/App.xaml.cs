@@ -14,25 +14,27 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        _instance = new Mutex(true, "Local\\ClearDeskDesktopAgent", out var first);
+        var dockHitTest = e.Args.Length == 2 && e.Args[0] == "--dock-hit-smoke";
+        _instance = new Mutex(true, dockHitTest ? "Local\\ClearDeskDockHitProbe" : "Local\\ClearDeskDesktopAgent", out var first);
         if (!first) { MessageBox.Show("Aurora已经在运行。按 Win+D 可看到桌面对话入口。", "Aurora"); Shutdown(); return; }
         try
         {
             var work = SystemParameters.WorkArea;
             var screen = new ScreenArea(work.Left, work.Top, work.Width, work.Height);
             var dataRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClearDesk");
-            if (e.Args.Length == 2 && e.Args[0] is "--smoke-test" or "--capture-preview" or "--close-smoke" or "--desktop-smoke" or "--host-smoke" or "--music-visibility-smoke" or "--icons-probe" or "--icons-service-smoke" or "--icons-smoke" or "--icons-ai-smoke" or "--look-smoke" or "--look-ai-smoke" or "--rain-ai-smoke" or "--input-smoke" or "--dock-interaction-smoke") dataRoot = Path.Combine(Path.GetFullPath(e.Args[1]), "data");
+            if (e.Args.Length == 2 && e.Args[0] is "--smoke-test" or "--capture-preview" or "--close-smoke" or "--desktop-smoke" or "--host-smoke" or "--music-visibility-smoke" or "--icons-probe" or "--icons-service-smoke" or "--icons-smoke" or "--icons-ai-smoke" or "--look-smoke" or "--look-ai-smoke" or "--rain-ai-smoke" or "--input-smoke" or "--dock-interaction-smoke" or "--dock-hit-smoke") dataRoot = Path.Combine(Path.GetFullPath(e.Args[1]), "data");
             var store = new StateStore(dataRoot, screen);
             var state = store.Load(out var warning);
             _music = new MusicSource();
             var desktop = new DesktopLayer();
             var visibilityTest = e.Args.Length == 2 && e.Args[0] == "--music-visibility-smoke" ? new TestMusicViewSource() : null;
             _host = new WidgetHost(visibilityTest is null ? _music : visibilityTest, desktop);
-            var interactionTest = e.Args.Length == 2 && e.Args[0] == "--dock-interaction-smoke";
+            var interactionTest = dockHitTest || e.Args.Length == 2 && e.Args[0] == "--dock-interaction-smoke";
             var entries = new DockEntries(dataRoot, interactionTest ? [Path.Combine(Path.GetFullPath(e.Args[1]), "fixtures")] : null);
             IDockLauncher launcher = interactionTest ? new DockInteractionProbe.Launcher() : new DockLauncher(entries);
             var icons = new DesktopIconService(dataRoot, () => Current.Windows.Cast<Window>().Select(window => ShellDesktopIcons.Bounds(new System.Windows.Interop.WindowInteropHelper(window).Handle)).OfType<IconRect>().ToArray());
-            var dock = new DockHost(desktop, screen, ownDock => Current.Windows.Cast<Window>().Where(window => window != ownDock).Select(window =>
+            var dockScreen = dockHitTest ? screen with { Height = Math.Max(240, screen.Height / 2) } : screen;
+            var dock = new DockHost(desktop, dockScreen, ownDock => Current.Windows.Cast<Window>().Where(window => window != ownDock && window != ownDock?.InputWindow).Select(window =>
             {
                 var bounds = ShellDesktopIcons.Bounds(new System.Windows.Interop.WindowInteropHelper(window).Handle);
                 var scale = System.Windows.Media.VisualTreeHelper.GetDpi(window).DpiScaleX;
@@ -68,6 +70,8 @@ public partial class App : Application
                 _ = InputProbe.RunAsync(Path.GetFullPath(e.Args[1]), window, controller);
             if (e.Args.Length == 2 && e.Args[0] == "--dock-interaction-smoke")
                 _ = DockInteractionProbe.RunAsync(Path.GetFullPath(e.Args[1]), dock, _looks, entries, launcher, window, controller);
+            if (dockHitTest)
+                _ = DockHitProbe.RunAsync(Path.GetFullPath(e.Args[1]), dock, _looks, (DockInteractionProbe.Launcher)launcher);
         }
         catch (Exception error)
         {
