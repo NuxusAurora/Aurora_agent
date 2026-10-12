@@ -1,29 +1,35 @@
 <Window x:Class="ClearDesk.Desktop.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Aurora · 桌面 Agent" Width="400" Height="88" WindowStyle="None" AllowsTransparency="False" Background="#F8FAFB" ResizeMode="NoResize" ShowInTaskbar="False">
-  <Border Background="#F8FAFB" BorderBrush="#CDD5DA" BorderThickness="1" CornerRadius="16" Margin="6" Padding="18,10">
+        Title="Aurora · 桌面 Agent" Width="360" Height="44" WindowStyle="None" AllowsTransparency="False" Background="{DynamicResource InputSurface}" Foreground="{DynamicResource InputInk}" ResizeMode="NoResize" ShowInTaskbar="False">
+  <Window.Resources>
+    <SolidColorBrush x:Key="InputSurface" Color="#1D2026"/>
+    <SolidColorBrush x:Key="InputInk" Color="#F0F2F5"/>
+    <SolidColorBrush x:Key="InputMuted" Color="#AFB7C3"/>
+    <SolidColorBrush x:Key="InputStroke" Color="#373C45"/>
+  </Window.Resources>
+  <Border Background="{StaticResource InputSurface}" BorderBrush="{StaticResource InputStroke}" BorderThickness="1" CornerRadius="16" Margin="6" Padding="12,3">
     <Grid>
       <Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
       <Viewbox x:Name="AgentMark" Width="28" Height="28" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.Name="Aurora">
         <Grid Width="32" Height="32">
           <Grid x:Name="ThinkingFeet" RenderTransformOrigin="0.5,0.5">
             <Grid.RenderTransform><RotateTransform x:Name="ThinkingRotation"/></Grid.RenderTransform>
-            <Path x:Name="TopFoot" Fill="#111111" Data="M 16,1 L 20.3301,8.5 L 11.6699,8.5 Z">
+            <Path x:Name="TopFoot" Fill="{StaticResource InputInk}" Data="M 16,1 L 20.3301,8.5 L 11.6699,8.5 Z">
               <Path.RenderTransform><ScaleTransform x:Name="TopFootScale" CenterX="16" CenterY="6"/></Path.RenderTransform>
             </Path>
-            <Path Fill="#111111" Data="M 28.9904,23.5 L 20.3301,23.5 L 24.6603,16 Z">
+            <Path Fill="{StaticResource InputInk}" Data="M 28.9904,23.5 L 20.3301,23.5 L 24.6603,16 Z">
               <Path.RenderTransform><ScaleTransform x:Name="RightFootScale" CenterX="24.6603" CenterY="21"/></Path.RenderTransform>
             </Path>
-            <Path Fill="#111111" Data="M 3.0096,23.5 L 7.3397,16 L 11.6699,23.5 Z">
+            <Path Fill="{StaticResource InputInk}" Data="M 3.0096,23.5 L 7.3397,16 L 11.6699,23.5 Z">
               <Path.RenderTransform><ScaleTransform x:Name="LeftFootScale" CenterX="7.3397" CenterY="21"/></Path.RenderTransform>
             </Path>
           </Grid>
-          <Path x:Name="CenterHexagon" Fill="#111111" Data="M 12.5,9.9378 L 19.5,9.9378 L 23,16 L 19.5,22.0622 L 12.5,22.0622 L 9,16 Z">
+          <Path x:Name="CenterHexagon" Fill="{StaticResource InputInk}" Data="M 12.5,9.9378 L 19.5,9.9378 L 23,16 L 19.5,22.0622 L 12.5,22.0622 L 9,16 Z">
             <Path.RenderTransform><ScaleTransform x:Name="CenterScale" CenterX="16" CenterY="16"/></Path.RenderTransform>
           </Path>
         </Grid>
       </Viewbox>
-      <TextBox x:Name="Request" Grid.Column="1" BorderThickness="0" Background="Transparent" Padding="0" FontSize="14" TextWrapping="Wrap" AcceptsReturn="False" MaxLength="4000" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalContentAlignment="Center" AutomationProperties.Name="告诉Aurora你的需求" PreviewKeyDown="Request_OnPreviewKeyDown"/>
-      <TextBlock x:Name="Feedback" Grid.Column="1" FontSize="12" LineHeight="16" MaxHeight="48" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" Foreground="{StaticResource Muted}" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.LiveSetting="Polite">
+      <TextBox x:Name="Request" Grid.Column="1" BorderThickness="0" Background="Transparent" Foreground="{StaticResource InputInk}" CaretBrush="{StaticResource InputInk}" SelectionBrush="#586273" Padding="0" FontSize="14" TextWrapping="NoWrap" AcceptsReturn="False" MaxLength="4000" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Hidden" VerticalContentAlignment="Center" AutomationProperties.Name="告诉Aurora你的需求" PreviewKeyDown="Request_OnPreviewKeyDown"/>
+      <TextBlock x:Name="Feedback" Grid.Column="1" FontSize="13" LineHeight="18" MaxHeight="22" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Foreground="{StaticResource InputMuted}" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.LiveSetting="Polite">
         <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=Request}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
       </TextBlock>
       <TextBlock x:Name="Status" Visibility="Collapsed"/>
