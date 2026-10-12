@@ -1,6 +1,6 @@
 # Aurora 替我批准验证 · 2026-10-12
 
-用户授权将应用的权限改为相当于 Codex「替我批准」。本次修改 CodexPlanner 的独立会话及对应验收，不改 Core 组件状态、动作 schema、外观配置或桌面文件。正式输出目前由并发输入条任务更新；已交付的独立 Release 在 artifacts/auto-review-app。
+用户授权将应用的权限改为相当于 Codex「替我批准」。本次修改 CodexPlanner 的独立会话及对应验收，不改 Core 组件状态、动作 schema、外观配置或桌面文件。权限提交9917836已由并发底栏任务纳入 artifacts/app 并正常重启；本任务只读核对实际正式程序集，不覆盖其最新底栏或输入条。独立 Release 在 artifacts/auto-review-app。
 
 ## 功能结果：通过
 
@@ -9,6 +9,7 @@
 - 真实写入通过生产规划器调到38%，独立系统读回38%，finally 恢复37并读回确认；最终系统成功计划 reply为空、actions为空，不重复执行或显示成功回执。原生 reviewer 对能力查询和亮度写入分别给出 low / high authorization / allow，理由为明确授权、目标单一、操作可逆。
 - 新增11项独立进程契约检查通过：Shell/文件/搜索事件、失败及未完成 turn 阻止本地计划、原生权限参数不扩大、工具结果与组件计划共存、失败/无效计划/输出超限、取消停止子进程树、请求目录清理、超时不声称系统未变。旧实现先失败4项，修正后通过。
 - Core 88项通过；独立 Release publish 成功。发布构建包含当时工作树的界面/底栏修改，本轮未改界面外观，也未把其他任务的视觉验证作为权限功能的证据。
+- 正式进程9548启动于实际程序集更新之后，路径为 artifacts/app/Aurora.exe。从该包反射 CodexPlanner.CreateStartInfo，核实 --approve-for-me、default_permissions=":workspace"、启用shell_tool/guardian_approval/code_mode_host，无--ephemeral或冲突--sandbox；DLL SHA256为7EC164D8264FA5A61EB0B379514B0D742A51BF4A83046F103C9BF81195C2204B。该包的mainwindow.baml与权限独立版相同；这是运行产物与配置验证，不作为视觉验收。
 
 ## 关键兼容事实
 
@@ -30,6 +31,7 @@ CLI 的 --approve-for-me 与 --sandbox 互斥，不能直接并用。新权限�
 
 - artifacts/evidence/auto-review/permission-snapshots.json：生产主会话权限摘要（不包含完整会话、指令或凭据）。
 - 同目录 brightness-query.json、component-plan.json、brightness-write.json：真实查询、本地动作及读回/恢复记录。
+- 同目录 review-decisions.json、runtime-package.jsonl、runtime-observation.json：仅保存实际自动审查结论和正式运行产物核对，不保存内部推理。
 - artifacts/auto-review-app/Aurora.exe：独立 Release 输出；缓存和产物不提交 Git。
 
 官方依据：[自动审批](https://learn.chatgpt.com/docs/sandboxing/auto-review)、[权限配置](https://learn.chatgpt.com/docs/config-file/config-reference)、[非交互模式](https://learn.chatgpt.com/docs/non-interactive-mode)。模式含义与可用性以实际会话及本机 CLI 为准。
