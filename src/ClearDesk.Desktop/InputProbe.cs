@@ -41,36 +41,49 @@ internal static class InputProbe
                 using var stream = File.Create(Path.Combine(output, name + ".png")); encoder.Save(stream);
             }
             void Require(bool condition, string error) { if (!condition) throw new InvalidOperationException(error); }
+            void Stopped() => Require(!main.IsThinking && !main.ThinkingRotation.HasAnimatedProperties && main.ThinkingRotation.Angle == 0 && main.AgentMark.Opacity == 1, "请求结束后标志仍在旋转或未恢复。");
             string[] VisibleText() => Descendants(main).OfType<TextBlock>().Where(text => text.IsVisible && !string.IsNullOrEmpty(text.Text)).Select(text => text.Text).ToArray();
             await Render("idle");
+            Stopped();
             Require(main.Height <= 100 && Descendants(main).OfType<TextBox>().Count() == 1 && !Descendants(main).Any(item => item is Button or Slider or ComboBox), "入口不是单个紧凑输入框。");
             Require(VisibleText().Length == 0, "空闲入口仍有冗余文字。");
             var success = await main.RunRequestAsync("显示时钟");
             await Render("success");
+            Stopped();
             Require(success.Report?.Success == true && controller.Snapshot.Widgets.Count(widget => widget.Kind == "clock") == 1 && VisibleText().Length == 0, "成功调整后仍有回执或执行未生效。");
             var clarification = await main.RunRequestAsync("需要补充");
             await Render("clarification");
+            Stopped();
             Require(clarification.Plan is { Actions.Length: 0 } && VisibleText().SequenceEqual(["想把时钟放在哪一侧？"]), "澄清提示没有出现在输入框内。");
             main.Request.Text = "放到左边";
             await Render();
             Require(VisibleText().Length == 0 && main.Request.Text == "放到左边", "开始输入后澄清文字没有让位。");
             await main.RunRequestAsync("连接失败");
             await Render("error");
+            Stopped();
             Require(VisibleText().SequenceEqual(["暂时无法连接，请稍后再试。"]), "失败提示被隐藏。");
             await main.RunRequestAsync("无效操作");
             await Render();
+            Stopped();
             Require(VisibleText().Length == 1 && controller.Snapshot.Widgets.Count(widget => widget.Kind == "clock") == 1, "执行失败没有提示或未拒绝无效状态。");
             var pending = main.RunRequestAsync("等待");
+            await Task.Delay(180);
             await Render();
-            Require(VisibleText().Length == 0, "处理时仍有冗余状态文字。");
+            Require(VisibleText().Length == 0 && main.IsThinking && (!SystemParameters.ClientAreaAnimation || main.ThinkingRotation.HasAnimatedProperties && main.ThinkingRotation.Angle > 0), "处理时标志没有旋转或仍有冗余状态文字。");
+            await Render("thinking");
+            var thinkingAngle = main.ThinkingRotation.Angle;
+            await Task.Delay(180);
+            Require(!SystemParameters.ClientAreaAnimation || main.ThinkingRotation.Angle != thinkingAngle, "思考标志没有持续旋转。");
             await main.RunRequestAsync("取消");
             await pending;
             await Render();
-            Require(VisibleText().Length == 0, "取消后入口没有恢复简洁状态。");
+            Require(VisibleText().Length == 0 && !main.IsThinking && !main.ThinkingRotation.HasAnimatedProperties && main.ThinkingRotation.Angle == 0, "取消后标志没有停止或入口没有恢复简洁状态。");
+            Stopped();
             await main.RunRequestAsync("显示时钟");
             await Render();
             Require(VisibleText().Length == 0, "再次成功后仍有旧提示。");
-            File.WriteAllText(Path.Combine(output, "input-smoke.json"), JsonSerializer.Serialize(new { passed = true, single_input = true, idle_and_success_no_text = true, clarification_inside_input = true, typing_hides_feedback = true, planner_and_execution_errors_visible = true, cancellation_cleans_feedback = true, width = main.ActualWidth, height = main.ActualHeight, main_native = DesktopLayer.Verify(main) }, JsonData.Options));
+            Stopped();
+            File.WriteAllText(Path.Combine(output, "input-smoke.json"), JsonSerializer.Serialize(new { passed = true, single_input = true, idle_and_success_no_text = true, clarification_inside_input = true, typing_hides_feedback = true, planner_and_execution_errors_visible = true, cancellation_cleans_feedback = true, thinking_rotation = SystemParameters.ClientAreaAnimation, thinking_angle = thinkingAngle, stopped_after_success_clarification_errors_cancel = true, width = main.ActualWidth, height = main.ActualHeight, main_native = DesktopLayer.Verify(main) }, JsonData.Options));
             Application.Current.Shutdown(0);
         }
         catch (Exception error) { File.WriteAllText(Path.Combine(output, "error.txt"), error.ToString()); Application.Current.Shutdown(1); }

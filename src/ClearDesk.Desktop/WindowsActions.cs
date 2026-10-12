@@ -4,7 +4,7 @@ using ClearDesk.Core;
 
 namespace ClearDesk.Desktop;
 
-internal sealed class WindowsActions(MusicSource music, DesktopIconService icons, DesktopLookService looks) : IExternalActions
+internal sealed class WindowsActions(MusicSource music, DesktopIconService icons, DesktopLookService looks, IDockLauncher launcher) : IExternalActions
 {
     public void ValidatePlan(ActionPlan plan) => looks.ValidatePlan(plan);
     public ActionPlan ExpandPlan(ActionPlan plan, DesktopState state, ScreenArea screen) => looks.ExpandPlan(plan, state, screen);
@@ -14,6 +14,7 @@ internal sealed class WindowsActions(MusicSource music, DesktopIconService icons
         if (action.Kind == "configure_dock") return looks.Configure(action, cancellation);
         if (action.Kind == "apply_template") return await looks.ApplyTemplateAsync(action.Target!, cancellation);
         if (action.Kind == "save_template") return looks.SaveTemplate(action.Target!, state, screen, cancellation);
+        if (action.Kind == "open_dock_item") return launcher.Open(action.Target!);
         if (action.Kind == "arrange_icons") return await icons.ArrangeAsync(action.Target!, action.Anchor, cancellation);
         if (action.Kind == "restore_icons") return await icons.RestoreAsync(cancellation);
         if (action.Kind == "import_lrc") { music.Import(action.LrcPath!); return "已导入歌词。"; }

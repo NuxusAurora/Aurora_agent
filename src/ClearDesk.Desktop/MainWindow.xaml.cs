@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Media.Animation;
 using ClearDesk.Core;
 
 namespace ClearDesk.Desktop;
@@ -17,6 +18,9 @@ public partial class MainWindow : Window
     private readonly ScreenArea _screen;
     private CancellationTokenSource? _request;
     private bool _closeAfterRequest;
+    internal bool IsBusy => _request is not null;
+    internal bool IsThinking { get; private set; }
+    internal void ShowExternalError(string text) => ShowFeedback(text);
     public MainWindow(DesktopController controller, WidgetHost host, IPlanner planner, ScreenArea screen, string warning)
     {
         InitializeComponent(); _controller = controller; _host = host; _planner = planner; _screen = screen;
@@ -55,6 +59,9 @@ public partial class MainWindow : Window
         Result.Text = text;
         try
         {
+            IsThinking = true;
+            if (SystemParameters.ClientAreaAnimation) ThinkingRotation.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(0, 360, TimeSpan.FromSeconds(1.2)) { RepeatBehavior = RepeatBehavior.Forever });
+            else AgentMark.Opacity = 0.55;
             var snapshot = _controller.Snapshot;
             var plan = await _planner.PlanAsync(text, snapshot, _screen, request.Token);
             request.Token.ThrowIfCancellationRequested();
@@ -73,7 +80,7 @@ public partial class MainWindow : Window
         }
         catch (OperationCanceledException) { Status.Text = "已停止"; Feedback.Text = ""; Result.Text = "已停止剩余操作。已完成的组件调整可以说「撤销」。"; }
         catch (Exception error) { Status.Text = "暂未完成"; ShowFeedback(error.Message); }
-        finally { _request = null; if (_closeAfterRequest) Close(); }
+        finally { IsThinking = false; ThinkingRotation.BeginAnimation(RotateTransform.AngleProperty, null); ThinkingRotation.Angle = 0; AgentMark.Opacity = 1; _request = null; if (_closeAfterRequest) Close(); }
         return (null, null);
     }
     private void ShowFeedback(string text)
@@ -175,8 +182,8 @@ public partial class MainWindow : Window
             Closed += (_, _) =>
             {
                 var jobs = Path.Combine(output, "data", "ai-jobs");
-                var cleaned = _request is null && (!Directory.Exists(jobs) || !Directory.EnumerateDirectories(jobs).Any());
-                File.WriteAllText(Path.Combine(output, "close-smoke.json"), JsonSerializer.Serialize(new { passed = cleaned, waited_for_request_cleanup = cleaned }, JsonData.Options));
+                var cleaned = _request is null && !IsThinking && !ThinkingRotation.HasAnimatedProperties && ThinkingRotation.Angle == 0 && (!Directory.Exists(jobs) || !Directory.EnumerateDirectories(jobs).Any());
+                File.WriteAllText(Path.Combine(output, "close-smoke.json"), JsonSerializer.Serialize(new { passed = cleaned, waited_for_request_cleanup = cleaned, thinking_stopped_before_close = cleaned }, JsonData.Options));
             };
             var pending = RunRequestAsync("再加一份歌词");
             await Task.Delay(250);

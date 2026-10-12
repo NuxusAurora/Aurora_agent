@@ -73,7 +73,7 @@ public sealed class DesktopLayer
     internal static string ClassName(IntPtr handle)
     { var name = new StringBuilder(256); GetClassName(handle, name, name.Capacity); return name.ToString(); }
 
-    public void Attach(Window window, double x, double y, double inset, double radius)
+    public void Attach(Window window, double x, double y, double inset, double radius, uint? transparentColor = null)
     {
         if (window.AllowsTransparency) throw new InvalidOperationException("桌面组件不能使用 WPF 逐像素透明绘制。");
         if (!IsWindow(_parent)) throw new InvalidOperationException("Windows 桌面容器已变化，请重新打开清桌。");
@@ -90,13 +90,13 @@ public sealed class DesktopLayer
             if (_atom == 0) throw new Win32Exception(Marshal.GetLastPInvokeError(), "桌面组件容器注册失败。");
         }
         var redirected = (GetStyle(_parent, -20).ToInt64() & NoRedirectionBitmap) != 0;
-        var host = CreateWindowEx((uint)(0x80 | (redirected ? Layered : 0)), HostClass, window.Title, (uint)(Child | 0x02000000 | 0x04000000), 0, 0, 1, 1, _parent, IntPtr.Zero, instance, IntPtr.Zero);
+        var host = CreateWindowEx((uint)(0x80 | (redirected || transparentColor is not null ? Layered : 0)), HostClass, window.Title, (uint)(Child | 0x02000000 | 0x04000000), 0, 0, 1, 1, _parent, IntPtr.Zero, instance, IntPtr.Zero);
         if (host == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastPInvokeError(), "桌面组件容器创建失败。");
         var previousStyle = GetStyle(handle, -16).ToInt64();
         var previousParent = GetParent(handle);
         try
         {
-            if (redirected && !SetLayeredWindowAttributes(host, 0, 255, 2)) throw new Win32Exception(Marshal.GetLastPInvokeError(), "桌面组件合成方式设置失败。");
+            if ((redirected || transparentColor is not null) && !SetLayeredWindowAttributes(host, transparentColor ?? 0, 255, transparentColor is null ? 2u : 3u)) throw new Win32Exception(Marshal.GetLastPInvokeError(), "桌面组件合成方式设置失败。");
             SetStyle(handle, -16, new IntPtr((previousStyle & ~Popup) | Child));
             SetParent(handle, host);
             if (GetParent(handle) != host) throw new Win32Exception(Marshal.GetLastPInvokeError(), "组件无法进入桌面容器。");
@@ -148,8 +148,10 @@ public sealed class DesktopLayer
             (GetStyle(host, -16).ToInt64() & Child) != 0;
         var raisedDesktop = (GetStyle(parent, -20).ToInt64() & NoRedirectionBitmap) != 0;
         var layered = (GetStyle(host, -20).ToInt64() & Layered) != 0;
-        var redirected = layered && GetLayeredWindowAttributes(host, out _, out var alpha, out var flags) && alpha == 255 && flags == 2;
-        var compositionCompatible = raisedDesktop ? redirected : !layered;
+        var color = 0u; var flags = 0u; byte alpha = 0;
+        var redirected = layered && GetLayeredWindowAttributes(host, out color, out alpha, out flags) && alpha == 255 && (flags & 2) != 0;
+        var colorKey = redirected && (flags & 1) != 0;
+        var compositionCompatible = raisedDesktop ? redirected : !layered || colorKey;
         var softwareRendering = HwndSource.FromHwnd(handle)?.CompositionTarget?.RenderMode == RenderMode.SoftwareOnly;
         var region = CreateRectRgn(0, 0, 0, 0);
         if (region == IntPtr.Zero) throw new InvalidOperationException("无法检查桌面组件区域。");
@@ -163,6 +165,6 @@ public sealed class DesktopLayer
         finally { DeleteObject(region); }
         if (!embedded || !compositionCompatible || !softwareRendering || !roundedRegion || !IsWindowVisible(handle) || !IsWindowVisible(host) || IsIconic(handle))
             throw new InvalidOperationException("桌面挂载、合成方式或圆角区域验证失败。");
-        return new { title = window.Title, embedded, native_container = host.ToInt64(), desktop_parent = parent.ToInt64(), parent_class = ClassName(parent), visible_style = true, minimized = false, raised_desktop = raisedDesktop, opaque_alpha_redirected = redirected, software_rendering = softwareRendering, rounded_region = roundedRegion };
+        return new { title = window.Title, embedded, native_container = host.ToInt64(), desktop_parent = parent.ToInt64(), parent_class = ClassName(parent), visible_style = true, minimized = false, raised_desktop = raisedDesktop, opaque_alpha_redirected = redirected && !colorKey, transparent_background = colorKey, transparency_color = color, software_rendering = softwareRendering, rounded_region = roundedRegion };
     }
 }

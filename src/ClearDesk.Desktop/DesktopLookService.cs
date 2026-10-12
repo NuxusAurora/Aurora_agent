@@ -46,13 +46,21 @@ internal sealed class DesktopLookService : IDisposable
     private readonly IDockSurface _surface;
     private readonly DesktopIconService _icons;
     private DesktopLookState _state;
+    private readonly Func<string, bool> _knownDockItem;
+    private readonly Func<object[]> _dockEntries;
     public DesktopLookState Snapshot => _state.Copy();
-    public DesktopLookService(ILookStore store, IDockSurface surface, DesktopIconService icons)
+    public DesktopLookService(ILookStore store, IDockSurface surface, DesktopIconService icons, Func<string, bool>? knownDockItem = null, Func<object[]>? dockEntries = null)
     {
         _store = store; _surface = surface; _icons = icons;
+        _knownDockItem = knownDockItem ?? (item => DockSettings.AllowedItems.Contains(item));
+        _dockEntries = dockEntries ?? (() => []);
         _state = store.Load().Validate();
     }
-    public void Start() => _surface.Apply(_state.Dock.Copy());
+    public void Start() { CheckDock(_state.Dock); _surface.Apply(_state.Dock.Copy()); }
+    private void CheckDock(DockSettings dock)
+    {
+        if (dock.Items.Any(item => !_knownDockItem(item))) throw new ArgumentException("底栏包含未登记的入口，请从桌面重新拖入。");
+    }
     public ActionPlan ExpandPlan(ActionPlan plan, DesktopState state, ScreenArea screen)
     {
         var actions = new List<DesktopAction>(); var projected = state.Copy();
@@ -73,6 +81,8 @@ internal sealed class DesktopLookService : IDisposable
         {
             if (action.Kind == "configure_dock") dock = dock.Patch(action);
             if (action.Kind == "apply_template") dock = Resolve(templates, action.Target!).Dock.Copy();
+            CheckDock(dock);
+            if (action.Kind == "open_dock_item" && !_knownDockItem(action.Target!)) throw new ArgumentException("这个桌面入口没有登记，请从桌面重新拖入。");
             if (action.Kind == "save_template")
             {
                 DesktopLooks.ValidateName(action.Target);
@@ -123,12 +133,13 @@ internal sealed class DesktopLookService : IDisposable
     public string DescribeConfiguration() => JsonSerializer.Serialize(new
     {
         dock = _state.Dock,
+        desktop_entries = _dockEntries(),
         templates = DesktopLooks.Templates.Concat(_state.Personal).Select(template => new { template.Id, template.Name, template.Description, template.Tags })
     }, JsonData.Options);
     private static DesktopTemplate Resolve(IEnumerable<DesktopTemplate> templates, string target) => templates.FirstOrDefault(template => template.Id.Equals(target, StringComparison.OrdinalIgnoreCase) || template.Name.Equals(target, StringComparison.OrdinalIgnoreCase)) ?? throw new ArgumentException("没有找到这套桌面模板，请使用模板列表中的名字。");
     private void Commit(DesktopLookState next, CancellationToken cancellation)
     {
-        next = next.Validate(); cancellation.ThrowIfCancellationRequested();
+        next = next.Validate(); CheckDock(next.Dock); cancellation.ThrowIfCancellationRequested();
         var before = _state.Copy();
         try
         {

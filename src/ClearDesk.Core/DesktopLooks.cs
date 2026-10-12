@@ -7,14 +7,15 @@ public sealed record DockSettings(bool Enabled, string Style, double IconSize, s
     public static DockSettings Initial => new(true, "light", 44, ["codex", "bilibili", "word", "vscode", "cloudmusic"]);
     public DockSettings Copy() => this with { Items = [.. Items] };
     public static readonly string[] AllowedItems = ["codex", "bilibili", "word", "vscode", "cloudmusic"];
+    public static bool IsItemId(string? item) => item is not null && (AllowedItems.Contains(item) || item.Length == 24 && item.StartsWith("desktop-", StringComparison.Ordinal) && item[8..].All(character => character is >= '0' and <= '9' or >= 'a' and <= 'f'));
     public DockSettings Validate()
     {
         if (Style is not ("light" or "dark") || !double.IsFinite(IconSize) || IconSize is < 32 or > 64 ||
-            Items is null || Items.Length is < 1 or > 5 || Items.Any(item => !AllowedItems.Contains(item)) || Items.Distinct().Count() != Items.Length)
-            throw new ArgumentException("底栏支持浅色/深色、32–64 的图标大小，以及不重复的已接入软件或 B 站。");
+            Items is null || Items.Length > 12 || Enabled && Items.Length == 0 || Items.Any(item => !IsItemId(item)) || Items.Distinct().Count() != Items.Length)
+            throw new ArgumentException("底栏支持浅色/深色、32–64 的图标大小，以及最多 12 个不重复的已登记入口。");
         return Copy();
     }
-    public DockSettings Patch(DesktopAction action) => new DockSettings(action.Enabled ?? Enabled, action.Anchor ?? Style, action.FontSize ?? IconSize, action.Items ?? Items).Validate();
+    public DockSettings Patch(DesktopAction action) => new DockSettings(action.Enabled ?? Enabled, action.Anchor ?? Style, action.FontSize ?? IconSize, action.Items ?? (action.Enabled == true && Items.Length == 0 ? Initial.Items : Items)).Validate();
 }
 
 public sealed record TemplateWidget(string Kind, double X, double Y, double FontSize, string Color, string Appearance);
@@ -81,6 +82,7 @@ public static class DesktopLooks
             DockSettings.Initial.Patch(action);
             if (action.Enabled is null && action.Anchor is null && action.FontSize is null && action.Items is null) throw new ArgumentException("请说明要调整底栏的哪一项。");
         }
+        else if (action.Kind == "open_dock_item") { if (!DockSettings.IsItemId(action.Target)) throw new ArgumentException("只能打开已登记的底栏入口。"); }
         else ValidateName(action.Target);
     }
     private static DesktopTemplate[] Load()
@@ -100,11 +102,13 @@ public static class DockLayout
     public static DockFrame Place(DockSettings settings, ScreenArea area, IReadOnlyList<ScreenArea> occupied)
     {
         settings.Validate();
+        if (settings.Items.Length == 0) throw new ArgumentException("底栏已收起，没有要显示的图标。");
         if (!double.IsFinite(area.X) || !double.IsFinite(area.Y) || !double.IsFinite(area.Width) || !double.IsFinite(area.Height) || area.Width < 360 || area.Height < 240)
             throw new ArgumentException("底栏可用屏幕范围不足。");
         var size = Math.Min(settings.IconSize, (area.Width - 56) / settings.Items.Length - 20);
+        if (size < 24) throw new ArgumentException("底栏入口太多，请先移除几个图标。");
         var width = settings.Items.Length * (size + 20) + 24;
-        var height = size + 50;
+        var height = size + 16;
         var left = area.X + 16; var right = area.X + area.Width - width - 16;
         var center = (left + right) / 2;
         var xs = new List<double> { center, left, right };

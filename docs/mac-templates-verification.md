@@ -1,5 +1,7 @@
 # 桌面模板与简洁入口验收 · 2026-10-12
 
+本页记录上一单元。用户后续要求底栏可点击/拖入拖出、去掉背景和名称，并加入旋转的三角条纹标志；当前行为与最新证据见 [底栏与标志验证](dock-interaction-verification.md)，不再沿用此页“无按钮/无拖动”的底栏约定。
+
 本次交付底部 Mac 风格展示栏、四套完整桌面布局、真实时钟/日期及个人模板保存/调用。用户最新要求落实为 400×88 单个输入框：无标题、状态、示例、成功回执；必要澄清/失败提示在框内显示，输入时让位。采用系统字体、单层边框、克制留白和浅/深配色；不添加按钮、滑块或手动拖动。
 
 参考 [Nexus](https://www.winstep.net/nexus.asp)、[Seelen UI](https://seelen.io/apps/seelen-ui) 和 [Rainmeter 布局](https://docs.rainmeter.net/manual/getting-started/using-rainmeter/) 原则重新实现，来源随模板写入 builtin.json。它们不是第三方皮肤或脚本。功能入口、配置路径及复现命令集中在 [RUNBOOK](../RUNBOOK.md)，实施约定见 [计划](plans/mac-templates-v01.md)。

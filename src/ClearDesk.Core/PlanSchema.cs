@@ -4,7 +4,7 @@ namespace ClearDesk.Core;
 
 public static class PlanSchema
 {
-    public static string Create()
+    public static string Create(string[]? dockItems = null)
     {
         var fields = new Dictionary<string, object>
         {
@@ -14,7 +14,7 @@ public static class PlanSchema
             ["x"] = Nullable("number"), ["y"] = Nullable("number"),
             ["font_size"] = Nullable("number"), ["color"] = Nullable("string"),
             ["enabled"] = Nullable("boolean"), ["url"] = Nullable("string"), ["app"] = Nullable("string"), ["lrc_path"] = Nullable("string"),
-            ["items"] = new { type = new[] { "array", "null" }, items = new { type = "string", @enum = DockSettings.AllowedItems } }
+            ["items"] = new { type = new[] { "array", "null" }, items = new { type = "string", @enum = dockItems ?? DockSettings.AllowedItems } }
         };
         return JsonSerializer.Serialize(new
         {

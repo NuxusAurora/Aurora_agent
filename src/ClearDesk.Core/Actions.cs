@@ -4,12 +4,12 @@ namespace ClearDesk.Core;
 
 public static partial class Actions
 {
-    public static readonly string[] Kinds = ["set_lyrics_count", "set_cat_count", "set_clock_count", "set_appearance", "move_widget", "set_font", "set_color", "remove_widget", "open_website", "open_app", "media_control", "undo", "import_lrc", "quit", "arrange_icons", "restore_icons", "configure_dock", "apply_template", "save_template"];
+    public static readonly string[] Kinds = ["set_lyrics_count", "set_cat_count", "set_clock_count", "set_appearance", "move_widget", "set_font", "set_color", "remove_widget", "open_website", "open_app", "media_control", "undo", "import_lrc", "quit", "arrange_icons", "restore_icons", "configure_dock", "apply_template", "save_template", "open_dock_item"];
     public static readonly string[] Apps = ["cloudmusic", "vscode", "word", "codex"];
     private static readonly HashSet<string> WebHosts = new(StringComparer.OrdinalIgnoreCase)
     { "www.bilibili.com", "bilibili.com", "music.163.com", "github.com", "chatgpt.com", "www.bing.com", "www.google.com" };
 
-    public static bool IsExternal(DesktopAction action) => action.Kind is "open_website" or "open_app" or "media_control" or "import_lrc" or "quit" or "arrange_icons" or "restore_icons" or "configure_dock" or "apply_template" or "save_template";
+    public static bool IsExternal(DesktopAction action) => action.Kind is "open_website" or "open_app" or "media_control" or "import_lrc" or "quit" or "arrange_icons" or "restore_icons" or "configure_dock" or "apply_template" or "save_template" or "open_dock_item";
     public static (double Width, double Height) Size(Widget widget) => widget.Kind switch { "lyrics" => (360, 194), "clock" => (288, 156), _ => (178, 188) };
 
     public static DesktopState ValidateAndProject(DesktopState state, ActionPlan plan, ScreenArea screen)
@@ -52,6 +52,7 @@ public static partial class Actions
             case "configure_dock":
             case "apply_template":
             case "save_template":
+            case "open_dock_item":
                 DesktopLooks.ValidateAction(action);
                 return state;
             case "undo":

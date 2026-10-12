@@ -6,7 +6,7 @@
 
 双击项目根目录的 `启动清桌.cmd`。发布程序是 `artifacts/app/ClearDesk.exe`，也可以直接双击它。当前电脑已安装 .NET 10 桌面运行时，并已登录 Codex CLI 0.149.0；无需在本程序填写密钥。
 
-界面只有一个 400×88 的紧凑对话输入框，没有标题、状态、示例或成功回执。需要补充信息或操作失败时，简短提示出现在框内，开始输入后自动让位。输入一句需求，按 Enter 发送。比如：
+界面只有一个 400×88 的紧凑对话输入框，没有标题、状态文字、示例或成功回执。左侧是黑色三角形与三条白色条纹；AI 理解和执行时持续旋转，成功、澄清、失败、取消及关闭后停下。关闭 Windows 动画时改用淡化表示处理状态。需要补充信息或操作失败时，简短提示出现在框内，开始输入后自动让位。输入一句需求，按 Enter 发送。比如：
 
 - 让歌词变成两份，在边上加一只小猫，打开 Bilibili。
 - 只把第二份歌词放大到 28 号，把小猫放到第一份下方。
@@ -22,7 +22,7 @@
 - 把时钟放到左上角，字号改成 50，底栏只留 VS Code 和 B 站。
 - 保存为我的清晨桌面。 / 使用清晨桌面模板。
 
-每份组件是桌面容器内的独立原生子窗口，没有任务栏应用窗口。没有功能按钮、滑块、下拉选择、关闭按钮或拖动入口；位置、字号、颜色、移除与撤销都通过 AI 对话执行。对话面板固定在主屏幕右下方，按 Win+D 即可看到。AI 正在处理时，输入「取消」「停止」或「算了」会立即取消本次请求。输入「退出清桌」关闭本程序及其组件。
+每份组件是桌面容器内的独立原生子窗口，没有任务栏应用窗口。对话与组件没有功能按钮、滑块、下拉选择、关闭按钮或手动移动入口；位置、字号、颜色、移除与撤销通过 AI 对话执行。按用户后续要求，底栏图标另支持单击和拖动。对话面板固定在主屏幕右下方，按 Win+D 即可看到。AI 正在处理时，输入「取消」「停止」或「算了」会立即取消本次请求。输入「退出清桌」关闭本程序及其组件。
 
 网页和软件启动无法通过组件撤销关闭。网页回执表示 Windows 接受了默认浏览器打开请求，不代表网页已经加载成功。软件仅在其注册安装路径或已接入的常用安装位置可用时启动，否则明确报告找不到。
 
@@ -34,14 +34,18 @@
 
 | 名称 / ID | 布局 |
 | --- | --- |
-| Rainmeter 清爽 / rain-calm | 左上大时钟与日期、左下歌词、浅色底栏、右侧舒展图标 |
-| 清爽 Mac / mac-light | 左侧时钟与歌词、浅色居中底栏、右侧正常图标 |
-| 深色 Mac / mac-night | 右上深色时钟、左下深色歌词、深色底栏、右侧紧凑图标 |
+| Rainmeter 清爽 / rain-calm | 左上大时钟与日期、左下歌词、纯图标底栏、右侧舒展图标 |
+| 清爽 Mac / mac-light | 左侧时钟与歌词、居中纯图标底栏、右侧正常图标 |
+| 深色 Mac / mac-night | 右上深色时钟、左下深色歌词、纯图标底栏、右侧紧凑图标 |
 | 专注办公 / focus | 左上时钟、右侧歌词，Codex/Word/VS Code 小底栏、左侧紧凑图标 |
 
-内置模板替换当前组件布局为一份时钟、一份歌词、无小猫；没有歌曲时歌词照常自动收起。时钟使用本机实际时间和日期。可用一句话调整位置、字号、颜色及浅/深外观；时钟字号 12–56，歌词 12–38。底栏支持浅/深、32–64 图标大小和 Codex、B 站、Word、VS Code、网易云的名单/顺序，窄屏按空间缩小显示，避开整理时已显示的清桌窗口。
+内置模板替换当前组件布局为一份时钟、一份歌词、无小猫；没有歌曲时歌词照常自动收起。时钟使用本机实际时间和日期。可用一句话调整位置、字号、颜色及浅/深外观；时钟字号 12–56，歌词 12–38。底栏支持 32–64 图标大小和最多 12 个入口的名单/顺序，包含 Codex、B 站、Word、VS Code、网易云及主动拖入的桌面入口。窄屏按空间缩小显示，低于可读尺寸时拒绝新增，避开整理时已显示的清桌窗口。底栏浅/深偏好保留在配置和模板中；按用户最新要求两种模式都不绘制背景框或名称。
 
-底栏与组件均使用原来的原生桌面容器，Win+D 后保留；底栏是按用户要求通过对话操作的展示栏，没有点击、拖动、设置按钮或缩放滑块。“打开 B 站/打开 VS Code”等仍走实际软件/网页启动动作。软件图标从本机安装取出，未找到位置时标明“未找到”；B 站使用本地绘制的网页标记。Codex 支持本机 Microsoft Store 包的图标读取和按注册身份激活，未接入的软件不会伪装已安装。它不替换或隐藏 Windows 任务栏。
+底栏与组件均使用原来的原生桌面容器，Win+D 后保留。底栏只显示图标，可单击打开；把桌面入口拖到底栏图标上固定，在栏内拖动调整顺序，拖到桌面空白处松手移除，Esc 取消拖动。原桌面文件保留，不移动或删除。AI 调整时暂拒绝拖动，避免覆盖正在执行的布局；单击打开仍可用。移除最后一个图标后底栏收起，说“显示底栏”恢复默认名单。失败简短显示在对话框内。
+
+软件图标从本机安装取出；未找到入口时显示淡化的替代图标，单击给出实际原因，名称留给屏幕阅读器。“打开 B 站/打开 VS Code”等仍走软件/网页启动动作。B 站使用本地绘制的网页标记。Codex 支持本机 Microsoft Store 包的图标读取和按注册身份激活，未接入的软件不会伪装已安装。底栏不替换或隐藏 Windows 任务栏。
+
+主动拖入的桌面快捷方式、文件和文件夹，以及此电脑/回收站/网络入口，登记在 `%LOCALAPPDATA%/ClearDesk/dock-entries.json`；仅接受当前用户或公共桌面的直接入口，不接受网络路径、嵌套文件和链接目录。原入口被移动或删除后，单击会提示重新拖入。AI 只收到这些已登记入口的 ID 和名称，路径留在本机；可以说“打开底栏里的某某”或调整其顺序。拖出后本地登记保留，以便个人模板再次调用。
 
 “保存为清晨桌面”将当前所有组件（包括收起的歌词配置）、归一化位置、字号、颜色、外观、底栏和最后成功的图标方向/间距保存为个人模板。之后“使用清晨桌面模板”即可调用；重启保留，最多 20 套，同名个人模板更新，内置模板不覆盖。外观与个人模板位于 `%LOCALAPPDATA%/ClearDesk/look.json`，组件布局仍在 desktop.json，图标备份仍在 icon-layout-backup.json。
 
@@ -76,7 +80,7 @@
 | src/ClearDesk.Core/IconGrid.cs | 与平台无关的网格、边界及占用区域避让 |
 | src/ClearDesk.Core/DesktopLooks.cs、Templates/builtin.json | 受约束模板/组件配置、布局展开、归一化捕获和纯 Dock 避让算法 |
 | src/ClearDesk.Desktop/App.xaml.cs | 平台组合入口、单实例、全局生命周期 |
-| src/ClearDesk.Desktop/MainWindow.xaml(.cs)、InputProbe.cs | 单个紧凑输入框、框内澄清/失败、取消；成功无回执及实际 UI 状态验收 |
+| src/ClearDesk.Desktop/MainWindow.xaml(.cs)、InputProbe.cs | 单个紧凑输入框、矢量三角条纹标志及请求旋转/清理、框内澄清/失败、取消及实际 UI 状态验收 |
 | src/ClearDesk.Desktop/WidgetWindow.xaml(.cs)、WidgetHost.cs | 独立歌词/猫/时钟窗口、音乐显示订阅和时钟计时器清理 |
 | src/ClearDesk.Desktop/DesktopLayer.cs、DesktopProbe.cs、NativeProbe.cs | 查找 Explorer；创建自己的原生容器承接现代桌面合成、WPF 挂载及 DPI/圆角；原生位置和生命周期验收 |
 | src/ClearDesk.Desktop/CodexPlanner.cs | Codex CLI 推理适配器、受约束 JSON、禁用工具、超时/取消清理 |
@@ -85,6 +89,7 @@
 | src/ClearDesk.Desktop/ShellDesktopIcons.cs、DesktopIconService.cs | Shell 视图/图标身份、物理坐标、原子备份、恢复及失败回滚；每次操作释放 COM/PIDL |
 | src/ClearDesk.Desktop/DesktopIconProbe.cs | 替换 Shell、真实桌面及真实 AI 图标验收；始终恢复原排列 |
 | src/ClearDesk.Desktop/DesktopLookService.cs、DockHost.cs、DockIcons.cs、AppCatalog.cs | 独立外观配置/个人模板、Dock 生命周期、后台图标提取、限定安装与软件激活 |
+| src/ClearDesk.Desktop/DockEntries.cs、DockDropData.cs、DockInteractions.cs、DockInteractionProbe.cs | 显式桌面拖入登记、FileDrop/Shell PIDL 解析、点击/排序/移除意图、替换启动器及真实 AI 验收 |
 | src/ClearDesk.Desktop/DesktopLookProbe.cs | 模板/存储/表面故障及取消、实际整套布局、真实 AI 与原图标恢复验收 |
 | tests/ClearDesk.Checks/Program.cs | 核心边界与失败行为检查 |
 | scripts/run.ps1、启动清桌.cmd | 无构建产物时自动发布并启动 |
@@ -125,4 +130,6 @@ Get-Content -LiteralPath (Join-Path $taskSmoke 'smoke.json') -Encoding UTF8
 
 模板验收同样先退出正式实例，传入独立目录：`--look-smoke <目录>` 验证四套完整布局、真实底栏/时钟容器、配置持久化与删除/撤销资源释放；`--look-ai-smoke <目录>` 通过真实 AI 设置深色模板、细调底栏、保存并调用个人模板；`--rain-ai-smoke <目录>` 验证一句话应用 Rainmeter 清爽、时钟字号 50 并保存。三种模式都会实际整理图标，finally 中恢复原位置/标志；输出 look-smoke.json、look-ai-smoke.json 或 rain-ai-smoke.json，并附 look-service-smoke.json 的替换表面/存储/Shell 故障及取消检查。`--input-smoke <目录>` 仅注入替换规划器，检查空闲/成功无字、框内澄清/错误、输入让位和取消；不调用 AI 或整理图标，输出 input-smoke.json 和实际控件预览。当前证据见 [模板与入口验证](docs/mac-templates-verification.md)。
 
-AI 接入采用 [Codex 官方非交互模式](https://learn.chatgpt.com/docs/non-interactive-mode) 的结构化输出；WPF 逐像素透明已关闭，圆角使用原生区域，现代桌面容器采用 [SetLayeredWindowAttributes](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setlayeredwindowattributes)。桌面子窗口挂载遵守 [SetParent 的样式与 DPI 约束](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setparent)。
+`--dock-interaction-smoke <独立新目录>` 创建真实透明底栏容器，用录制启动器验证实际按钮事件、FileDrop 与原生 Shell 身份解析、排序/移除/取消契约、持久化、原文件保留、容量失败回滚、未知 ID/路径及整个计划预检；调用真实 AI 按名称打开已固定的验收入口，输出 dock-interaction.json。仅在该模式把测试目录 fixtures 视作桌面，不启动实际软件或改动用户桌面文件。它调用生产拖动接收/结束逻辑，不模拟鼠标。`--input-smoke` 现另检查持续旋转及所有结束路径的停转；`--close-smoke` 检查关闭前动画清理。用户已实际 Win+D 后确认新版标志、底栏显示和点击/拖入拖出「都正常」；最新证据见 [底栏与标志验证](docs/dock-interaction-verification.md)。
+
+AI 接入采用 [Codex 官方非交互模式](https://learn.chatgpt.com/docs/non-interactive-mode) 的结构化输出；WPF 逐像素透明已关闭，圆角使用原生区域，现代桌面容器采用 [SetLayeredWindowAttributes](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setlayeredwindowattributes)。仅底栏容器使用颜色键移除背景，主输入框与其他组件保留不透明合成；[透明区域的命中行为](https://learn.microsoft.com/en-us/windows/win32/winmsg/window-features#layered-windows) 由 Windows 管理。桌面子窗口挂载遵守 [SetParent 的样式与 DPI 约束](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setparent)。

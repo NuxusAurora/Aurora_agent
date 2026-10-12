@@ -29,15 +29,15 @@ internal static class DesktopLookProbe
     private static bool SameScene(IconScene first, IconScene second) => first.Icons.OrderBy(icon => icon.Identity).SequenceEqual(second.Icons.OrderBy(icon => icon.Identity)) && first.FolderFlags == second.FolderFlags && first.ViewOptions == second.ViewOptions;
     private static void Capture(Window window, string path)
     {
-        window.UpdateLayout(); ConversationOnly(window);
+        window.UpdateLayout(); ConversationOnly(window, window is DockWindow);
         var bitmap = new RenderTargetBitmap((int)Math.Ceiling(window.ActualWidth), (int)Math.Ceiling(window.ActualHeight), 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(window); var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        bitmap.Render(window is DockWindow ? (Visual)window.Content : window); var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var stream = File.Create(path); encoder.Save(stream);
     }
-    private static void ConversationOnly(DependencyObject root)
+    private static void ConversationOnly(DependencyObject root, bool dock)
     {
-        Require(root is not (Button or Slider or ComboBox), "底栏不能引入手动控制。");
-        for (var n = 0; n < VisualTreeHelper.GetChildrenCount(root); n++) ConversationOnly(VisualTreeHelper.GetChild(root, n));
+        Require(root is not (Slider or ComboBox) && (root is not Button button || dock && button.Tag is string item && DockSettings.IsItemId(item)), "调整入口不能引入额外手动控制。");
+        for (var n = 0; n < VisualTreeHelper.GetChildrenCount(root); n++) ConversationOnly(VisualTreeHelper.GetChild(root, n), dock);
     }
     private static async Task CheckNativeAsync(string output, bool ai, bool rainOnly, DesktopLookService looks, DockHost dock, DesktopIconService icons, MainWindow main, DesktopController controller)
     {
@@ -111,7 +111,7 @@ internal static class DesktopLookProbe
             { File.Copy(Path.Combine(output, "original-recovery.json"), Path.Combine(output, "data", "icon-layout-backup.json"), true); await icons.RestoreAsync(CancellationToken.None); }
         }
         Require(SameScene(before, icons.ReadScene()), "验收没有恢复用户原图标位置与标志。");
-        Save(output, rainOnly ? "rain-ai-smoke.json" : ai ? "look-ai-smoke.json" : "look-smoke.json", new { passed = true, real_ai = ai, real_shell = true, conversation_only = true, original_icons_restored = true, hide_releases_container = true, saved_to_disk = true, native, plans, reports, state = looks.Snapshot, widgets = controller.Snapshot, icons = dock.Window!.Icons.Select(icon => new { icon.Item, icon.Name, icon.Available, image_loaded = icon.Image is not null }) });
+        Save(output, rainOnly ? "rain-ai-smoke.json" : ai ? "look-ai-smoke.json" : "look-smoke.json", new { passed = true, real_ai = ai, real_shell = true, single_conversation_input = true, icon_only_clickable_dock = true, original_icons_restored = true, hide_releases_container = true, saved_to_disk = true, native, plans, reports, state = looks.Snapshot, widgets = controller.Snapshot, icons = dock.Window!.Icons.Select(icon => new { icon.Item, icon.Name, icon.Available, image_loaded = icon.Image is not null }) });
     }
     private static async Task CheckServiceAsync(string output)
     {

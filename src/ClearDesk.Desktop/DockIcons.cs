@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Collections.Concurrent;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media.Imaging;
@@ -6,23 +7,29 @@ using System.Windows.Media.Imaging;
 namespace ClearDesk.Desktop;
 
 internal sealed record DockIcon(string Item, string Name, bool Available, BitmapSource? Image);
-internal sealed class DockIcons
+internal sealed class DockIcons(DockEntries? entries = null)
 {
-    private readonly Task<DockIcon[]> _icons = Task.Run(() =>
+    private readonly ConcurrentDictionary<string, DockIcon> _cache = new();
+    public Task<DockIcon[]> LoadAsync(string[] items, CancellationToken cancellation) => Task.Run(() =>
     {
         var initialized = CoInitializeEx(IntPtr.Zero, 0);
         if (initialized < 0) Marshal.ThrowExceptionForHR(initialized);
-        try { return ClearDesk.Core.DockSettings.AllowedItems.Select(Read).ToArray(); }
+        try { return items.Select(item => _cache.GetOrAdd(item, Read)).ToArray(); }
         finally { CoUninitialize(); }
-    });
-    public Task<DockIcon[]> LoadAsync(CancellationToken cancellation) => _icons.WaitAsync(cancellation);
-    private static DockIcon Read(string item)
+    }).WaitAsync(cancellation);
+    private DockIcon Read(string item)
     {
         if (item == "bilibili") return new(item, "B 站", true, null);
         var name = item == "cloudmusic" ? "网易云" : AppCatalog.AppName(item);
         string path;
-        try { path = AppCatalog.FindApp(item); }
+        try
+        {
+            if (ClearDesk.Core.DockSettings.AllowedItems.Contains(item)) path = AppCatalog.FindApp(item);
+            else { var entry = entries?.Resolve(item) ?? throw new InvalidOperationException("未登记入口。"); name = entry.Name; path = entries!.LaunchTarget(item); }
+        }
         catch (InvalidOperationException) { return new(item, name, false, null); }
+        catch (ArgumentException) { return new(item, "桌面入口", false, null); }
+        catch (System.IO.IOException) { return new(item, name, false, null); }
         object? factory = null; IntPtr bitmap = IntPtr.Zero;
         try
         {
