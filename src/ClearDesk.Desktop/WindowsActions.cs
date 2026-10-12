@@ -5,11 +5,13 @@ using ClearDesk.Core;
 
 namespace ClearDesk.Desktop;
 
-public sealed class WindowsActions(MusicSource music) : IExternalActions
+internal sealed class WindowsActions(MusicSource music, DesktopIconService icons) : IExternalActions
 {
     public async Task<string> ExecuteAsync(DesktopAction action, CancellationToken cancellation)
     {
         cancellation.ThrowIfCancellationRequested();
+        if (action.Kind == "arrange_icons") return await icons.ArrangeAsync(action.Target!, action.Anchor, cancellation);
+        if (action.Kind == "restore_icons") return await icons.RestoreAsync(cancellation);
         if (action.Kind == "import_lrc") { music.Import(action.LrcPath!); return "已导入歌词。"; }
         if (action.Kind == "quit")
         {

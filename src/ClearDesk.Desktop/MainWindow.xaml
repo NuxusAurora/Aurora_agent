@@ -6,7 +6,7 @@
       <Grid><TextBlock Text="清桌" FontSize="20" FontWeight="SemiBold"/>
         <TextBlock x:Name="Status" Text="准备好了" FontSize="11" Foreground="{StaticResource Muted}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
       </Grid>
-      <TextBlock x:Name="Result" Grid.Row="1" Text="说一句，调整你的桌面。&#10;例如：歌词变成两份，在旁边加一只小猫。" FontSize="13" TextWrapping="Wrap" Foreground="{StaticResource Ink}" Margin="0,12,0,12"/>
+      <TextBlock x:Name="Result" Grid.Row="1" Text="说一句，调整你的桌面。&#10;例如：整理桌面图标，清爽一点。" FontSize="13" TextWrapping="Wrap" Foreground="{StaticResource Ink}" Margin="0,12,0,12"/>
       <Border Grid.Row="2" Background="White" BorderBrush="#D5DDE2" BorderThickness="1" CornerRadius="9" Padding="12,8">
         <Grid>
           <TextBox x:Name="Request" BorderThickness="0" Background="Transparent" Padding="0" FontSize="14" TextWrapping="Wrap" AcceptsReturn="False" MaxLength="4000" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalContentAlignment="Center" AutomationProperties.Name="告诉清桌你的需求" PreviewKeyDown="Request_OnPreviewKeyDown"/>

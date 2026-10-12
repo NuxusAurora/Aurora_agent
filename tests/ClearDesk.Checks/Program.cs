@@ -69,6 +69,26 @@ Assert(schema.RootElement.GetProperty("additionalProperties").GetBoolean() == fa
 var lines = Lrc.Parse("[offset:500]\n[00:01.00][00:03.00]自写的第一行\n[00:05.50]自写的第二行");
 Assert(lines.Length == 3 && Lrc.Current(lines, TimeSpan.FromSeconds(0.6)) == "自写的第一行" && Lrc.Current(lines, TimeSpan.FromSeconds(5.1)) == "自写的第二行", "LRC supports multiple timestamps and offsets");
 Reject(() => Lrc.Parse("no timestamp"), "invalid lyrics rejected instead of fake playback");
+var gridArea = new IconRect(-100, 20, 400, 300);
+var gridCell = new IconPoint(100, 100);
+var rightGrid = IconGrid.Arrange(4, gridArea, gridCell, "right", []);
+Assert(rightGrid.SequenceEqual(new IconPoint[] { new(200, 20), new(200, 120), new(200, 220), new(100, 20) }), "right icon grid fills columns with consistent spacing");
+Assert(IconGrid.Arrange(1, gridArea, gridCell, "left", []).Single() == new IconPoint(-100, 20), "left grid supports negative desktop coordinates");
+Assert(IconGrid.Arrange(0, gridArea, gridCell, "right", []).Length == 0, "empty desktop needs no icon movement");
+var obstacle = new IconRect(200, 120, 100, 180);
+var avoided = IconGrid.Arrange(4, gridArea, gridCell, "right", [obstacle]);
+Assert(avoided.All(point => !obstacle.Intersects(new(point.X, point.Y, 100, 100))) && avoided.Distinct().Count() == 4, "icon cells avoid desktop widgets without overlapping");
+Assert(avoided.All(point => gridArea.Contains(point) && point.X + 100 <= gridArea.Right && point.Y + 100 <= gridArea.Bottom), "all icon cells remain inside working area");
+Reject(() => IconGrid.Arrange(13, gridArea, gridCell, "right", []), "overflow rejects layout before moving icons");
+Reject(() => IconGrid.Arrange(1, gridArea, new(0, 100), "right", []), "invalid icon spacing rejected");
+Reject(() => Actions.Apply(controller.Snapshot, new("arrange_icons", Target: "middle"), screen), "invalid icon side rejected");
+Reject(() => Actions.Apply(controller.Snapshot, new("arrange_icons", Target: "right", Anchor: "arbitrary"), screen), "invalid icon density rejected");
+var iconsState = controller.Snapshot;
+var iconAction = new DesktopAction("arrange_icons", Target: "right", Anchor: "compact");
+Assert(Actions.IsExternal(iconAction) && Actions.IsExternal(new("restore_icons")) && Actions.Apply(iconsState, iconAction, screen) == iconsState, "icon operations belong to platform and preserve widget state");
+external.Calls = 0; external.Fail = false;
+try { await controller.ExecuteAsync(new("", [iconAction, new("arrange_icons", Target: "invalid")]), iconsState.Revision); } catch (ArgumentException) { }
+Assert(external.Calls == 0, "invalid later icon action prevents whole plan side effects");
 Console.WriteLine($"{checks} checks passed");
 
 sealed class FakeStore : IStateStore

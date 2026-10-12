@@ -4,12 +4,12 @@ namespace ClearDesk.Core;
 
 public static partial class Actions
 {
-    public static readonly string[] Kinds = ["set_lyrics_count", "set_cat_count", "move_widget", "set_font", "set_color", "remove_widget", "open_website", "open_app", "media_control", "undo", "import_lrc", "quit"];
+    public static readonly string[] Kinds = ["set_lyrics_count", "set_cat_count", "move_widget", "set_font", "set_color", "remove_widget", "open_website", "open_app", "media_control", "undo", "import_lrc", "quit", "arrange_icons", "restore_icons"];
     public static readonly string[] Apps = ["cloudmusic", "vscode", "word", "codex"];
     private static readonly HashSet<string> WebHosts = new(StringComparer.OrdinalIgnoreCase)
     { "www.bilibili.com", "bilibili.com", "music.163.com", "github.com", "chatgpt.com", "www.bing.com", "www.google.com" };
 
-    public static bool IsExternal(DesktopAction action) => action.Kind is "open_website" or "open_app" or "media_control" or "import_lrc" or "quit";
+    public static bool IsExternal(DesktopAction action) => action.Kind is "open_website" or "open_app" or "media_control" or "import_lrc" or "quit" or "arrange_icons" or "restore_icons";
     public static (double Width, double Height) Size(Widget widget) => widget.Kind == "lyrics" ? (360, 194) : (178, 188);
 
     public static DesktopState ValidateAndProject(DesktopState state, ActionPlan plan, ScreenArea screen)
@@ -51,6 +51,11 @@ public static partial class Actions
         {
             case "undo":
             case "quit":
+            case "restore_icons":
+                return state;
+            case "arrange_icons":
+                if (action.Target is not ("left" or "right") || action.Anchor is not (null or "normal" or "compact" or "spacious"))
+                    throw new ArgumentException("图标排列支持左侧或右侧，间距支持正常、紧凑或舒展。");
                 return state;
             case "import_lrc":
                 ValidateLrcPath(action.LrcPath); return state;
