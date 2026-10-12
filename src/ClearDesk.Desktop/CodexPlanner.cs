@@ -6,7 +6,7 @@ using ClearDesk.Core;
 
 namespace ClearDesk.Desktop;
 
-public sealed class CodexPlanner(string dataRoot, Func<string>? iconConfiguration = null) : IPlanner
+public sealed class CodexPlanner(string dataRoot, Func<string>? iconConfiguration = null, Func<string>? lookConfiguration = null) : IPlanner
 {
     public static string FindCli()
     {
@@ -61,7 +61,11 @@ public sealed class CodexPlanner(string dataRoot, Func<string>? iconConfiguratio
             if (!File.Exists(output) || new FileInfo(output).Length > 131_072) throw new InvalidDataException("AI 没有返回有效桌面计划。");
             var plan = JsonSerializer.Deserialize<ActionPlan>(await File.ReadAllTextAsync(output, timeout.Token), JsonData.Options)
                 ?? throw new InvalidDataException("AI 返回了空计划。");
-            Actions.ValidateAndProject(state, plan, screen);
+            // Template-created widgets do not exist in the input snapshot yet.
+            // The controller expands templates and validates the complete plan
+            // against the projected state before performing any side effects.
+            if (plan.Actions is null || plan.Actions.Length > 12 || plan.Actions.Any(action => action is null || !Actions.Kinds.Contains(action.Kind)))
+                throw new InvalidDataException("AI 返回了不受支持的桌面计划。");
             return plan;
         }
         catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
@@ -103,8 +107,10 @@ public sealed class CodexPlanner(string dataRoot, Func<string>? iconConfiguratio
         能力：
         - set_lyrics_count count=0..4 把歌词配置总数设为指定数量。两份=总数2；再加一份=当前数量+1。每份有独立位置和样式，共享音乐源。没有歌曲时歌词界面自动隐藏，配置仍保留；检测到歌曲后恢复，暂停保留。隐藏期间也能调整配置。
         - set_cat_count count=0..3 设置小猫总数。新小猫默认在最后一份歌词右边。只创建 vector 小猫，不生成新形象。
+        - set_clock_count count=0/1显示/收起真实本机时间和日期，默认左上。时钟固定288×156，可独立移动、改字大小或颜色，没有歌曲时也显示。
+        - set_appearance target=实际组件id或all_widgets/all_lyrics/all_cats，anchor=light/dark；调整组件底色及辅助文字。深色组件主文字应使用清楚的浅色，可附set_color；不能改变整个系统主题。
         - move_widget target=实际id/all_lyrics/all_cats/all_widgets/last_created；anchor=top_left/top_right/bottom_left/bottom_right/center/absolute/offset/left_of/right_of/above/below；relative需reference实际id，absolute/offset需x,y。坐标单位为当前屏幕逻辑像素。所有组件有固定尺寸：歌词360×194，小猫178×188。右边放不下时优先放下方，尽量不重叠。先创建后调整，预计新id是kind-最小未占用正整数。
-        - set_font target=歌词id或all_lyrics，font_size=12..38；放大/缩小根据当前字号计算。
+        - set_font target=歌词id或all_lyrics，font_size=12..38；时钟target=clock-1，font_size=12..56。放大/缩小根据当前字号计算。
         - set_color target=组件id或集合，color=#RRGGBB。
         - remove_widget target=组件id或集合；已有组件可移除，不能删除磁盘文件。
         - open_website url=HTTPS网页：仅 www.bilibili.com/bilibili.com/music.163.com/github.com/chatgpt.com/www.bing.com/www.google.com。打开B站= https://www.bilibili.com/；打开音乐网页= https://music.163.com/。搜索B站允许 https://www.bilibili.com 搜索页面URL。
@@ -115,12 +121,16 @@ public sealed class CodexPlanner(string dataRoot, Func<string>? iconConfiguratio
         - quit 退出清桌并关闭自己的组件，必须是唯一动作。用户明确说退出/关闭清桌时使用。
         - arrange_icons target=right/left，anchor=normal/compact/spacious（正常/紧凑/舒展）。实际把主屏 Windows 桌面图标按名称排成均匀网格，避开清桌入口及当前显示的小组件。用户说“整理桌面/美化桌面/整理桌面图标”默认right、normal，Mac风格在右侧，Windows习惯在左侧。该动作只调整图标位置并保存上次排列，不移动、删除或重命名文件。不能对单个图标定位、改变图标尺寸或按文件类型分组。
         - restore_icons 恢复上一次整理之前的图标位置，也可重启后恢复。用户说“恢复原来的图标排列/撤销图标整理/撤销刚才的整理”使用该动作；undo 仍只撤销清桌组件调整。
+        - apply_template target=模板列表中的id或完整名称。一次设置该模板的时钟/日期、歌词数量位置外观、软件底栏与桌面图标排列；“像Mac一样的图标/底部图标栏/Dock”默认mac-light。根据用户意思选择：Rainmeter布局/效果/风格=rain-calm，清爽Mac=mac-light，深色夜间=mac-night，专注办公或编程=focus。模板会替换当前组件布局（内置模板一份时钟、一份歌词、无猫）；歌词无歌曲仍隐藏。仅改某一项时不要重套模板。模板不改变壁纸。应用模板后可继续move_widget/set_font等细调，时钟id=clock-1，歌词沿用当前第一份id或新建lyrics-1。
+        - configure_dock enabled=true/false显示/收起底栏；anchor=light/dark浅/深底栏；font_size=32..64是底栏图标大小；items=[codex,bilibili,word,vscode,cloudmusic]为底栏完整名单及顺序，最多5个、不重复、不为空。只填用户想修改的字段，其余null保留当前设置。改大/小根据只读dock.icon_size计算，新增/删除/调顺序根据只读dock.items计算。收起不是删除软件。它是桌面展示底栏，软件和网页通过open_app/open_website打开，没有按钮或拖动入口。
+        - save_template target=用户给的1..32字个人模板名称，保存当前全部组件配置、底栏和最后成功图标排列；同名个人模板更新，内置模板不能覆盖。需先完成所有细调再保存。未给名字时用空动作澄清。模板列表包含个人模板，日后按名字调用。用户要求“自己设计/创新”时可用已有颜色模式、图标大小/顺序、组件位置样式和图标间距组合新方案；不能伪造新的图形资产、组件或网上皮肤。没有用户要求时不自动保存。
         所有组件和对话入口嵌入 Windows 桌面，Win+D 后仍显示；普通软件可以遮挡它们。
         当前不支持：悬浮在软件上方或全局置顶、壁纸生成/搜索/修改、四象限真实软件布局、任意新类型组件、语音、网络自动歌词下载、其他文件读写、跨软件拖拽。明确说局限，不伪造动作。遇到整句混合支持和不支持要求，请reply说明并用actions=[]询问是否仅执行已支持部分。不清楚目标时actions=[]并用reply澄清。
         每个 action 的所有字段都必须给出；无关字段=null。最多12动作。不要反复打开同一个网站。无需向用户重复确认明确的可执行要求。
         当前只读状态：{{JsonSerializer.Serialize(state, JsonData.Options)}}
         主屏幕可用区域：{{JsonSerializer.Serialize(screen, JsonData.Options)}}
         图标排列设置（只读数据）：{{iconConfiguration?.Invoke() ?? "没有活动设置；默认 right、normal。"}}
+        桌面底栏与模板列表（只读数据）：{{lookConfiguration?.Invoke() ?? "底栏和模板未接入。"}}
         用户原话（JSON字符串）：{{JsonSerializer.Serialize(request)}}
         """;
 }

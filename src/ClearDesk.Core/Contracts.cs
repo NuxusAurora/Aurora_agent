@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace ClearDesk.Core;
 
-public sealed record Widget(string Id, string Kind, double X, double Y, double FontSize = 20, string Color = "#243443", bool Pinned = false);
+public sealed record Widget(string Id, string Kind, double X, double Y, double FontSize = 20, string Color = "#243443", bool Pinned = false, string Appearance = "light");
 public sealed record DesktopState(int Version, int Revision, Widget[] Widgets)
 {
     public static DesktopState Initial => new(1, 0, [new("lyrics-1", "lyrics", 36, 80)]);
@@ -13,7 +13,7 @@ public sealed record ScreenArea(double X, double Y, double Width, double Height)
 public sealed record DesktopAction(
     string Kind, string? Target = null, int? Count = null, string? Anchor = null,
     string? Reference = null, double? X = null, double? Y = null, double? FontSize = null,
-    string? Color = null, bool? Enabled = null, string? Url = null, string? App = null, string? LrcPath = null);
+    string? Color = null, bool? Enabled = null, string? Url = null, string? App = null, string? LrcPath = null, string[]? Items = null);
 public sealed record ActionPlan(string Reply, DesktopAction[] Actions);
 public sealed record ActionResult(string Kind, bool Success, string Message);
 public sealed record ExecutionReport(ActionResult[] Results)
@@ -28,7 +28,12 @@ public interface IPlanner
 }
 public interface IStateStore { void Save(DesktopState state); }
 public interface IWidgetHost { void Apply(DesktopState state); }
-public interface IExternalActions { Task<string> ExecuteAsync(DesktopAction action, CancellationToken cancellation); }
+public interface IExternalActions
+{
+    ActionPlan ExpandPlan(ActionPlan plan, DesktopState state, ScreenArea screen) => plan;
+    void ValidatePlan(ActionPlan plan) { }
+    Task<string> ExecuteAsync(DesktopAction action, DesktopState state, ScreenArea screen, CancellationToken cancellation);
+}
 
 public static class JsonData
 {

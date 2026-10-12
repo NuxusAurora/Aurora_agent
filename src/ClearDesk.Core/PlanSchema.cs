@@ -13,7 +13,8 @@ public static class PlanSchema
             ["anchor"] = Nullable("string"), ["reference"] = Nullable("string"),
             ["x"] = Nullable("number"), ["y"] = Nullable("number"),
             ["font_size"] = Nullable("number"), ["color"] = Nullable("string"),
-            ["enabled"] = Nullable("boolean"), ["url"] = Nullable("string"), ["app"] = Nullable("string"), ["lrc_path"] = Nullable("string")
+            ["enabled"] = Nullable("boolean"), ["url"] = Nullable("string"), ["app"] = Nullable("string"), ["lrc_path"] = Nullable("string"),
+            ["items"] = new { type = new[] { "array", "null" }, items = new { type = "string", @enum = DockSettings.AllowedItems } }
         };
         return JsonSerializer.Serialize(new
         {

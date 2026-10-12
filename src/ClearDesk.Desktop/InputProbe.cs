@@ -1,0 +1,85 @@
+using System.IO;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using ClearDesk.Core;
+
+namespace ClearDesk.Desktop;
+
+// Only injected by the explicit --input-smoke entry point, never the normal app.
+internal static class InputProbe
+{
+    internal sealed class Planner : IPlanner
+    {
+        public async Task<ActionPlan> PlanAsync(string text, DesktopState state, ScreenArea screen, CancellationToken cancellation)
+        {
+            if (text == "等待") await Task.Delay(Timeout.InfiniteTimeSpan, cancellation);
+            if (text == "连接失败") throw new InvalidOperationException("暂时无法连接，请稍后再试。");
+            return text switch
+            {
+                "需要补充" => new("想把时钟放在哪一侧？", []),
+                "无效操作" => new("", [new("set_clock_count", Count: 2)]),
+                _ => new("已调整时钟，并保存了你的桌面布局。", [new("set_clock_count", Count: 1)])
+            };
+        }
+    }
+
+    internal static async Task RunAsync(string output, MainWindow main, DesktopController controller)
+    {
+        Directory.CreateDirectory(output);
+        try
+        {
+            async Task Render(string? name = null)
+            {
+                await main.Dispatcher.InvokeAsync(main.UpdateLayout, DispatcherPriority.Render);
+                if (name is null) return;
+                var bitmap = new RenderTargetBitmap((int)Math.Ceiling(main.ActualWidth), (int)Math.Ceiling(main.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+                bitmap.Render(main); var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                using var stream = File.Create(Path.Combine(output, name + ".png")); encoder.Save(stream);
+            }
+            void Require(bool condition, string error) { if (!condition) throw new InvalidOperationException(error); }
+            string[] VisibleText() => Descendants(main).OfType<TextBlock>().Where(text => text.IsVisible && !string.IsNullOrEmpty(text.Text)).Select(text => text.Text).ToArray();
+            await Render("idle");
+            Require(main.Height <= 100 && Descendants(main).OfType<TextBox>().Count() == 1 && !Descendants(main).Any(item => item is Button or Slider or ComboBox), "入口不是单个紧凑输入框。");
+            Require(VisibleText().Length == 0, "空闲入口仍有冗余文字。");
+            var success = await main.RunRequestAsync("显示时钟");
+            await Render("success");
+            Require(success.Report?.Success == true && controller.Snapshot.Widgets.Count(widget => widget.Kind == "clock") == 1 && VisibleText().Length == 0, "成功调整后仍有回执或执行未生效。");
+            var clarification = await main.RunRequestAsync("需要补充");
+            await Render("clarification");
+            Require(clarification.Plan is { Actions.Length: 0 } && VisibleText().SequenceEqual(["想把时钟放在哪一侧？"]), "澄清提示没有出现在输入框内。");
+            main.Request.Text = "放到左边";
+            await Render();
+            Require(VisibleText().Length == 0 && main.Request.Text == "放到左边", "开始输入后澄清文字没有让位。");
+            await main.RunRequestAsync("连接失败");
+            await Render("error");
+            Require(VisibleText().SequenceEqual(["暂时无法连接，请稍后再试。"]), "失败提示被隐藏。");
+            await main.RunRequestAsync("无效操作");
+            await Render();
+            Require(VisibleText().Length == 1 && controller.Snapshot.Widgets.Count(widget => widget.Kind == "clock") == 1, "执行失败没有提示或未拒绝无效状态。");
+            var pending = main.RunRequestAsync("等待");
+            await Render();
+            Require(VisibleText().Length == 0, "处理时仍有冗余状态文字。");
+            await main.RunRequestAsync("取消");
+            await pending;
+            await Render();
+            Require(VisibleText().Length == 0, "取消后入口没有恢复简洁状态。");
+            await main.RunRequestAsync("显示时钟");
+            await Render();
+            Require(VisibleText().Length == 0, "再次成功后仍有旧提示。");
+            File.WriteAllText(Path.Combine(output, "input-smoke.json"), JsonSerializer.Serialize(new { passed = true, single_input = true, idle_and_success_no_text = true, clarification_inside_input = true, typing_hides_feedback = true, planner_and_execution_errors_visible = true, cancellation_cleans_feedback = true, width = main.ActualWidth, height = main.ActualHeight, main_native = DesktopLayer.Verify(main) }, JsonData.Options));
+            Application.Current.Shutdown(0);
+        }
+        catch (Exception error) { File.WriteAllText(Path.Combine(output, "error.txt"), error.ToString()); Application.Current.Shutdown(1); }
+    }
+
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+    {
+        yield return root;
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+            foreach (var child in Descendants(VisualTreeHelper.GetChild(root, index))) yield return child;
+    }
+}

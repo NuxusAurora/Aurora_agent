@@ -20,7 +20,10 @@ public sealed class DesktopController
     public async Task<ExecutionReport> ExecuteAsync(ActionPlan plan, int expectedRevision, CancellationToken cancellation = default, string? userRequest = null)
     {
         if (expectedRevision != _state.Revision) throw new InvalidOperationException("桌面刚刚发生了变化，请重新发送这句话。");
+        if (plan.Actions is null || plan.Actions.Length > 12) throw new ArgumentException("一次最多提交 12 个操作。");
+        plan = _external.ExpandPlan(plan, _state.Copy(), _screen);
         Actions.ValidateAndProject(_state, plan, _screen);
+        _external.ValidatePlan(plan);
         foreach (var import in plan.Actions.Where(x => x.Kind == "import_lrc"))
             if (userRequest is null || !userRequest.Contains(import.LrcPath!, StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException("只能导入你在这句话里明确提供的 LRC 路径。");
@@ -39,7 +42,7 @@ public sealed class DesktopController
                 }
                 else if (Actions.IsExternal(action))
                 {
-                    var message = await _external.ExecuteAsync(action, cancellation);
+                    var message = await _external.ExecuteAsync(action, _state.Copy(), _screen, cancellation);
                     results.Add(new(action.Kind, true, message));
                 }
                 else
@@ -86,9 +89,11 @@ public sealed class DesktopController
     {
         "set_lyrics_count" => $"歌词已设为 {state.Widgets.Count(x => x.Kind == "lyrics")} 份。",
         "set_cat_count" => $"桌面现在有 {state.Widgets.Count(x => x.Kind == "cat")} 只小猫。",
+        "set_clock_count" => state.Widgets.Any(widget => widget.Kind == "clock") ? "已显示桌面时钟。" : "已收起桌面时钟。",
         "move_widget" => $"已移动{TargetName(action.Target)}。",
         "set_font" => $"已把{TargetName(action.Target)}的字号设为 {action.FontSize:0}。",
         "set_color" => $"已调整{TargetName(action.Target)}的颜色。",
+        "set_appearance" => "已调整组件的浅深外观。",
         "remove_widget" => "已移除所选组件。",
         _ => "操作已完成。"
     };

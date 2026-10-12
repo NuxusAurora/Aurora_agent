@@ -22,7 +22,7 @@ public partial class MainWindow : Window
         InitializeComponent(); _controller = controller; _host = host; _planner = planner; _screen = screen;
         Left = screen.X + Math.Max(0, screen.Width - Width - 24);
         Top = screen.Y + Math.Max(0, screen.Height - Height - 24);
-        if (warning != "") Result.Text = warning;
+        if (warning != "") ShowFeedback(warning);
         Loaded += (_, _) => Request.Focus();
         Closing += (_, args) =>
         {
@@ -44,10 +44,11 @@ public partial class MainWindow : Window
         if (_request is not null)
         {
             if (text is "取消" or "停止" or "算了") { Request.Clear(); _request.Cancel(); Status.Text = "正在停止…"; }
-            else Result.Text = "我还在处理上一句。可以先说「取消」。";
+            else { Request.Clear(); ShowFeedback("正在处理上一句，可以说「取消」。"); }
             return (null, null);
         }
         Request.Clear();
+        Feedback.Text = "";
         using var request = new CancellationTokenSource();
         _request = request;
         Status.Text = "正在理解…";
@@ -57,19 +58,29 @@ public partial class MainWindow : Window
             var snapshot = _controller.Snapshot;
             var plan = await _planner.PlanAsync(text, snapshot, _screen, request.Token);
             request.Token.ThrowIfCancellationRequested();
-            if (plan.Actions.Length == 0) { Result.Text = plan.Reply; Status.Text = "等你补充"; return (plan, null); }
+            if (plan.Actions.Length == 0) { ShowFeedback(plan.Reply); Status.Text = "等你补充"; return (plan, null); }
             Status.Text = "正在调整…";
             var report = await _controller.ExecuteAsync(plan, snapshot.Revision, request.Token, text);
-            Result.Text = report.Success && report.Results.Length > 3 ? $"已完成 {report.Results.Length} 项操作。" :
+            Result.Text = report.Success && plan.Actions.Any(action => action.Kind == "apply_template") ?
+                string.Join(" ", report.Results.Where(result => result.Kind is "apply_template" or "configure_dock" or "save_template").Select(result => result.Message)) :
+                report.Success && report.Results.Length > 3 ? "已按你的要求调整桌面。" :
                 report.Success ? string.Join(" ", report.Results.Select(x => x.Message)) :
                 string.Join(" ", report.Results.Where(x => !x.Success).Select(x => x.Message));
             Status.Text = report.Success ? "好了" : "有操作未完成";
+            if (!report.Success) ShowFeedback(Result.Text);
+            else Feedback.Text = "";
             return (plan, report);
         }
-        catch (OperationCanceledException) { Status.Text = "已停止"; Result.Text = "已停止剩余操作。已完成的组件调整可以说「撤销」。"; }
-        catch (Exception error) { Status.Text = "暂未完成"; Result.Text = error.Message; }
+        catch (OperationCanceledException) { Status.Text = "已停止"; Feedback.Text = ""; Result.Text = "已停止剩余操作。已完成的组件调整可以说「撤销」。"; }
+        catch (Exception error) { Status.Text = "暂未完成"; ShowFeedback(error.Message); }
         finally { _request = null; if (_closeAfterRequest) Close(); }
         return (null, null);
+    }
+    private void ShowFeedback(string text)
+    {
+        Result.Text = text;
+        var compact = string.Join(" ", text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        Feedback.Text = compact.Length <= 120 ? compact : compact[..117] + "…";
     }
 
     public async Task RunSmokeAsync(string output)

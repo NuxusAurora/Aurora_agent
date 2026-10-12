@@ -4,17 +4,17 @@ namespace ClearDesk.Core;
 
 public static partial class Actions
 {
-    public static readonly string[] Kinds = ["set_lyrics_count", "set_cat_count", "move_widget", "set_font", "set_color", "remove_widget", "open_website", "open_app", "media_control", "undo", "import_lrc", "quit", "arrange_icons", "restore_icons"];
+    public static readonly string[] Kinds = ["set_lyrics_count", "set_cat_count", "set_clock_count", "set_appearance", "move_widget", "set_font", "set_color", "remove_widget", "open_website", "open_app", "media_control", "undo", "import_lrc", "quit", "arrange_icons", "restore_icons", "configure_dock", "apply_template", "save_template"];
     public static readonly string[] Apps = ["cloudmusic", "vscode", "word", "codex"];
     private static readonly HashSet<string> WebHosts = new(StringComparer.OrdinalIgnoreCase)
     { "www.bilibili.com", "bilibili.com", "music.163.com", "github.com", "chatgpt.com", "www.bing.com", "www.google.com" };
 
-    public static bool IsExternal(DesktopAction action) => action.Kind is "open_website" or "open_app" or "media_control" or "import_lrc" or "quit" or "arrange_icons" or "restore_icons";
-    public static (double Width, double Height) Size(Widget widget) => widget.Kind == "lyrics" ? (360, 194) : (178, 188);
+    public static bool IsExternal(DesktopAction action) => action.Kind is "open_website" or "open_app" or "media_control" or "import_lrc" or "quit" or "arrange_icons" or "restore_icons" or "configure_dock" or "apply_template" or "save_template";
+    public static (double Width, double Height) Size(Widget widget) => widget.Kind switch { "lyrics" => (360, 194), "clock" => (288, 156), _ => (178, 188) };
 
     public static DesktopState ValidateAndProject(DesktopState state, ActionPlan plan, ScreenArea screen)
     {
-        if (plan.Actions is null || plan.Actions.Length > 12) throw new ArgumentException("一次最多执行 12 个操作。");
+        if (plan.Actions is null || plan.Actions.Length > 40) throw new ArgumentException("一次最多执行 40 个展开后的操作。");
         if (plan.Actions.Any(x => x?.Kind is "undo" or "quit") && plan.Actions.Length != 1)
             throw new ArgumentException("撤销或退出需要单独说一句。");
         var projected = state.Copy();
@@ -24,19 +24,19 @@ public static partial class Actions
 
     public static DesktopState ValidateStored(DesktopState state, ScreenArea screen)
     {
-        if (state.Version != 1 || state.Widgets is null || state.Widgets.Length > 7 || state.Revision < 0)
+        if (state.Version != 1 || state.Widgets is null || state.Widgets.Length > 8 || state.Revision < 0)
             throw new ArgumentException("桌面配置版本或内容不受支持。");
         if (state.Widgets.Any(x => x is null)) throw new ArgumentException("桌面配置含有空组件。");
         if (state.Widgets.Select(x => x.Id).Distinct().Count() != state.Widgets.Length)
             throw new ArgumentException("组件身份重复。");
         foreach (var widget in state.Widgets)
         {
-            if (widget is null || widget.Kind is not ("lyrics" or "cat") || widget.Id is null || !IdPattern().IsMatch(widget.Id) || !widget.Id.StartsWith(widget.Kind + "-", StringComparison.Ordinal) ||
+            if (widget is null || widget.Kind is not ("lyrics" or "cat" or "clock") || widget.Id is null || !IdPattern().IsMatch(widget.Id) || !widget.Id.StartsWith(widget.Kind + "-", StringComparison.Ordinal) || widget.Appearance is not ("light" or "dark") ||
                 !double.IsFinite(widget.X) || !double.IsFinite(widget.Y) || !double.IsFinite(widget.FontSize) ||
-                widget.FontSize is < 12 or > 38 || widget.Color is null || !ColorPattern().IsMatch(widget.Color))
+                widget.FontSize < 12 || widget.FontSize > (widget.Kind == "clock" ? 56 : 38) || widget.Color is null || !ColorPattern().IsMatch(widget.Color))
                 throw new ArgumentException("桌面配置包含无效组件。");
         }
-        if (state.Widgets.Count(x => x.Kind == "lyrics") > 4 || state.Widgets.Count(x => x.Kind == "cat") > 3)
+        if (state.Widgets.Count(x => x.Kind == "lyrics") > 4 || state.Widgets.Count(x => x.Kind == "cat") > 3 || state.Widgets.Count(x => x.Kind == "clock") > 1)
             throw new ArgumentException("组件数量超出范围。");
         return state with { Widgets = state.Widgets.Select(x => Clamp(x with { Pinned = false }, screen)).ToArray() };
     }
@@ -49,6 +49,11 @@ public static partial class Actions
         var list = state.Widgets.ToList();
         switch (action.Kind)
         {
+            case "configure_dock":
+            case "apply_template":
+            case "save_template":
+                DesktopLooks.ValidateAction(action);
+                return state;
             case "undo":
             case "quit":
             case "restore_icons":
@@ -69,9 +74,10 @@ public static partial class Actions
                 return state;
             case "set_lyrics_count":
             case "set_cat_count":
-                var kind = action.Kind == "set_lyrics_count" ? "lyrics" : "cat";
-                var max = kind == "lyrics" ? 4 : 3;
-                if (action.Count is null || action.Count < 0 || action.Count > max) throw new ArgumentException($"{(kind == "lyrics" ? "歌词" : "小猫")}数量需要在 0–{max} 之间。");
+            case "set_clock_count":
+                var kind = action.Kind == "set_lyrics_count" ? "lyrics" : action.Kind == "set_clock_count" ? "clock" : "cat";
+                var max = kind == "lyrics" ? 4 : kind == "clock" ? 1 : 3;
+                if (action.Count is null || action.Count < 0 || action.Count > max) throw new ArgumentException($"{(kind == "lyrics" ? "歌词" : kind == "clock" ? "时钟" : "小猫")}数量需要在 0–{max} 之间。");
                 var existing = list.Where(x => x.Kind == kind).ToArray();
                 foreach (var excess in existing.Skip(action.Count.Value)) list.Remove(excess);
                 for (var n = existing.Length; n < action.Count; n++)
@@ -80,6 +86,7 @@ public static partial class Actions
                     while (list.Any(x => x.Id == $"{kind}-{index}")) index++;
                     var basis = existing.FirstOrDefault();
                     var widget = basis is null ? new Widget($"{kind}-{index}", kind, screen.X + 36, screen.Y + 80) : basis with { Id = $"{kind}-{index}", X = basis.X + 380 * n };
+                    if (kind == "clock") widget = widget with { X = screen.X + 36, Y = screen.Y + 36, FontSize = 44 };
                     if (kind == "cat")
                     {
                         var lyric = list.LastOrDefault(x => x.Kind == "lyrics");
@@ -97,13 +104,16 @@ public static partial class Actions
                     {
                         case "remove_widget": list.Remove(widget); continue;
                         case "set_font":
-                            if (action.FontSize is null || !double.IsFinite(action.FontSize.Value) || action.FontSize is < 12 or > 38)
-                                throw new ArgumentException("歌词字号需要在 12–38 之间。");
-                            if (widget.Kind != "lyrics") throw new ArgumentException("小猫不使用歌词字号。");
+                            if (action.FontSize is null || !double.IsFinite(action.FontSize.Value) || action.FontSize < 12 || action.FontSize > (widget.Kind == "clock" ? 56 : 38))
+                                throw new ArgumentException("歌词字号支持 12–38，时钟字号支持 12–56。");
+                            if (widget.Kind == "cat") throw new ArgumentException("小猫不使用文字字号。");
                             changed = widget with { FontSize = action.FontSize.Value }; break;
                         case "set_color":
                             if (action.Color is null || !ColorPattern().IsMatch(action.Color)) throw new ArgumentException("颜色需要使用 #RRGGBB。");
                             changed = widget with { Color = action.Color }; break;
+                        case "set_appearance":
+                            if (action.Anchor is not ("light" or "dark")) throw new ArgumentException("组件外观支持浅色或深色。");
+                            changed = widget with { Appearance = action.Anchor }; break;
                         case "move_widget": changed = Move(widget, action, list, screen); break;
                     }
                     list[list.FindIndex(x => x.Id == widget.Id)] = Clamp(changed, screen);
@@ -179,5 +189,5 @@ public static partial class Actions
         return widget with { X = Math.Clamp(widget.X, screen.X, screen.X + Math.Max(0, screen.Width - w)), Y = Math.Clamp(widget.Y, screen.Y, screen.Y + Math.Max(0, screen.Height - h)) };
     }
     [GeneratedRegex("^#[0-9A-Fa-f]{6}$")] private static partial Regex ColorPattern();
-    [GeneratedRegex("^(lyrics|cat)-[1-9][0-9]*$")] private static partial Regex IdPattern();
+    [GeneratedRegex("^(lyrics|cat|clock)-[1-9][0-9]*$")] private static partial Regex IdPattern();
 }

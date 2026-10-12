@@ -10,6 +10,7 @@ public partial class App : Application
     private Mutex? _instance;
     private WidgetHost? _host;
     private MusicSource? _music;
+    private DesktopLookService? _looks;
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -20,7 +21,7 @@ public partial class App : Application
             var work = SystemParameters.WorkArea;
             var screen = new ScreenArea(work.Left, work.Top, work.Width, work.Height);
             var dataRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClearDesk");
-            if (e.Args.Length == 2 && e.Args[0] is "--smoke-test" or "--capture-preview" or "--close-smoke" or "--desktop-smoke" or "--host-smoke" or "--music-visibility-smoke" or "--icons-probe" or "--icons-service-smoke" or "--icons-smoke" or "--icons-ai-smoke") dataRoot = Path.Combine(Path.GetFullPath(e.Args[1]), "data");
+            if (e.Args.Length == 2 && e.Args[0] is "--smoke-test" or "--capture-preview" or "--close-smoke" or "--desktop-smoke" or "--host-smoke" or "--music-visibility-smoke" or "--icons-probe" or "--icons-service-smoke" or "--icons-smoke" or "--icons-ai-smoke" or "--look-smoke" or "--look-ai-smoke" or "--rain-ai-smoke" or "--input-smoke") dataRoot = Path.Combine(Path.GetFullPath(e.Args[1]), "data");
             var store = new StateStore(dataRoot, screen);
             var state = store.Load(out var warning);
             _music = new MusicSource();
@@ -28,12 +29,21 @@ public partial class App : Application
             var visibilityTest = e.Args.Length == 2 && e.Args[0] == "--music-visibility-smoke" ? new TestMusicViewSource() : null;
             _host = new WidgetHost(visibilityTest is null ? _music : visibilityTest, desktop);
             var icons = new DesktopIconService(dataRoot, () => Current.Windows.Cast<Window>().Select(window => ShellDesktopIcons.Bounds(new System.Windows.Interop.WindowInteropHelper(window).Handle)).OfType<IconRect>().ToArray());
-            var external = new WindowsActions(_music, icons);
+            var dock = new DockHost(desktop, screen, ownDock => Current.Windows.Cast<Window>().Where(window => window != ownDock).Select(window =>
+            {
+                var bounds = ShellDesktopIcons.Bounds(new System.Windows.Interop.WindowInteropHelper(window).Handle);
+                var scale = System.Windows.Media.VisualTreeHelper.GetDpi(window).DpiScaleX;
+                return bounds is { } rect ? new ScreenArea(rect.X / scale, rect.Y / scale, rect.Width / scale, rect.Height / scale) : null;
+            }).OfType<ScreenArea>().ToArray(), new DockIcons());
+            _looks = new DesktopLookService(new LookStore(dataRoot), dock, icons);
+            var external = new WindowsActions(_music, icons, _looks);
             var controller = new DesktopController(state, screen, store, _host, external);
-            var window = new MainWindow(controller, _host, new CodexPlanner(dataRoot, icons.DescribeConfiguration), screen, warning);
+            IPlanner planner = e.Args.Length == 2 && e.Args[0] == "--input-smoke" ? new InputProbe.Planner() : new CodexPlanner(dataRoot, icons.DescribeConfiguration, _looks.DescribeConfiguration);
+            var window = new MainWindow(controller, _host, planner, screen, warning);
             MainWindow = window;
             window.Show();
             desktop.Attach(window, screen.X + Math.Max(0, screen.Width - window.Width - 24), screen.Y + Math.Max(0, screen.Height - window.Height - 24), 6, 16);
+            _looks.Start();
             if (visibilityTest is null) _music.Start();
             else _ = MusicVisibilityProbe.RunAsync(Path.GetFullPath(e.Args[1]), _host, visibilityTest, screen);
             if (e.Args.Length == 2 && e.Args[0] == "--smoke-test")
@@ -48,6 +58,10 @@ public partial class App : Application
                 _ = window.RunHostSmokeAsync(Path.GetFullPath(e.Args[1]));
             if (e.Args.Length == 2 && e.Args[0] is "--icons-probe" or "--icons-service-smoke" or "--icons-smoke" or "--icons-ai-smoke")
                 _ = DesktopIconProbe.RunAsync(Path.GetFullPath(e.Args[1]), e.Args[0], icons, window);
+            if (e.Args.Length == 2 && e.Args[0] is "--look-smoke" or "--look-ai-smoke" or "--rain-ai-smoke")
+                _ = DesktopLookProbe.RunAsync(Path.GetFullPath(e.Args[1]), e.Args[0], _looks, dock, icons, window, controller);
+            if (e.Args.Length == 2 && e.Args[0] == "--input-smoke")
+                _ = InputProbe.RunAsync(Path.GetFullPath(e.Args[1]), window, controller);
         }
         catch (Exception error)
         {
@@ -59,6 +73,6 @@ public partial class App : Application
     }
     protected override void OnExit(ExitEventArgs e)
     {
-        _host?.Dispose(); _music?.Dispose(); _instance?.Dispose(); base.OnExit(e);
+        _looks?.Dispose(); _host?.Dispose(); _music?.Dispose(); _instance?.Dispose(); base.OnExit(e);
     }
 }

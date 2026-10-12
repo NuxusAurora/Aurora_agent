@@ -4,6 +4,10 @@
     <Grid>
       <Grid.RowDefinitions><RowDefinition Height="28"/><RowDefinition Height="*"/></Grid.RowDefinitions>
       <TextBlock x:Name="Label" Text="歌词 1" FontSize="11" Foreground="#66727D" VerticalAlignment="Center"/>
+      <StackPanel x:Name="ClockContent" Grid.Row="1" Visibility="Collapsed">
+        <TextBlock x:Name="ClockTime" FontSize="44" FontWeight="Light" Foreground="#243443"/>
+        <TextBlock x:Name="ClockDate" FontSize="13" Foreground="#66727D" Margin="2,4,0,0"/>
+      </StackPanel>
       <Grid x:Name="LyricContent" Grid.Row="1">
         <Grid.RowDefinitions><RowDefinition Height="24"/><RowDefinition Height="*"/><RowDefinition Height="30"/></Grid.RowDefinitions>
         <TextBlock x:Name="Song" FontSize="12" Foreground="#66727D" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>

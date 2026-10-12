@@ -75,6 +75,13 @@ internal sealed class DesktopIconService(string dataRoot, Func<IconRect[]> occup
         return $"已恢复 {matches.Length} 个图标到上一次整理前的位置。" + (skipped == 0 ? "" : $"{skipped} 个旧图标已不存在，已略过。");
     }
     internal IconScene ReadScene() { using var view = Open(); return view.Read(); }
+    internal (string Side, string Density) ReadConfiguration()
+    {
+        var bytes = ReadBackupBytes();
+        var backup = bytes is null ? null : JsonSerializer.Deserialize<IconBackup>(bytes, JsonData.Options);
+        return backup is { Version: 1, LayoutSide: "left" or "right", LayoutDensity: "normal" or "compact" or "spacious" }
+            ? (backup.LayoutSide, backup.LayoutDensity) : ("right", "normal");
+    }
     public string DescribeConfiguration()
     {
         try

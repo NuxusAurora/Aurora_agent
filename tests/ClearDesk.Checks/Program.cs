@@ -89,6 +89,50 @@ Assert(Actions.IsExternal(iconAction) && Actions.IsExternal(new("restore_icons")
 external.Calls = 0; external.Fail = false;
 try { await controller.ExecuteAsync(new("", [iconAction, new("arrange_icons", Target: "invalid")]), iconsState.Revision); } catch (ArgumentException) { }
 Assert(external.Calls == 0, "invalid later icon action prevents whole plan side effects");
+var templates = DesktopLooks.Templates;
+Assert(templates.Length == 4 && templates.All(template => template.Sources.Length > 0), "four callable templates declare research sources");
+templates[0].Dock.Items[0] = "invalid";
+Assert(DesktopLooks.Templates[0].Dock.Items[0] == "codex", "template snapshots isolate nested arrays");
+var settings = DockSettings.Initial;
+var patched = settings.Patch(new("configure_dock", FontSize: 52));
+Assert(patched.IconSize == 52 && patched.Style == settings.Style && patched.Items.SequenceEqual(settings.Items), "dock fine adjustment preserves omitted settings");
+patched.Items[0] = "invalid";
+Assert(settings.Items[0] == "codex", "dock patches isolate source item array");
+foreach (var bad in new DesktopAction[] { new("configure_dock", Items: []), new("configure_dock", Items: ["word", "word"]), new("configure_dock", Items: ["powershell"]), new("configure_dock", Anchor: "glass-script"), new("configure_dock", FontSize: double.NaN), new("configure_dock", FontSize: 100), new("save_template", Target: "../theme"), new("configure_dock") })
+    Reject(() => Actions.Apply(controller.Snapshot, bad, screen), "reject unsupported dock/template parameter " + bad.Kind);
+var smallArea = new ScreenArea(-360, 12, 360, 240);
+var frame = DockLayout.Place(settings, smallArea, []);
+Assert(frame.X >= smallArea.X && frame.Y >= smallArea.Y && frame.X + frame.Width <= smallArea.X + smallArea.Width && frame.Y + frame.Height <= smallArea.Y + smallArea.Height, "dock fits a narrow screen and negative origin");
+var blocked = new ScreenArea(frame.X, frame.Y, frame.Width, frame.Height);
+var avoidedDock = DockLayout.Place(settings, screen, [new(0, 900, 1920, 140)]);
+Assert(avoidedDock.Y + avoidedDock.Height + 12 <= 900, "dock avoids occupied desktop surfaces");
+Reject(() => DockLayout.Place(settings, smallArea, [smallArea]), "dock refuses a fully occupied working area");
+external.Calls = 0;
+try { await controller.ExecuteAsync(new("", [new("open_website", Url: "https://www.bilibili.com/"), new("configure_dock", Items: ["cmd"])]), controller.Snapshot.Revision); } catch (ArgumentException) { }
+Assert(external.Calls == 0, "invalid dock command rejects whole batch before launching website");
+Assert(Actions.IsExternal(new("apply_template", Target: "mac-light")) && Actions.Apply(iconsState, new("configure_dock", Enabled: false), screen) == iconsState, "looks remain separate from widget state and history");
+external.RejectTemplate = true;
+try { await controller.ExecuteAsync(new("", [new("open_website", Url: "https://www.bilibili.com/"), new("apply_template", Target: "missing")]), controller.Snapshot.Revision); } catch (ArgumentException) { }
+Assert(external.Calls == 0, "platform template catalog preflight runs before any external effect");
+var clockState = Actions.Apply(DesktopState.Initial, new("set_clock_count", Count: 1), screen);
+Assert(clockState.Widgets.Single(widget => widget.Kind == "clock").FontSize == 44, "create one independent clock with readable type");
+Reject(() => Actions.Apply(clockState, new("set_clock_count", Count: 2), screen), "clock count remains bounded");
+var enlargedClock = Actions.Apply(clockState, new("set_font", Target: "clock-1", FontSize: 56), screen);
+Assert(enlargedClock.Widgets.Single(widget => widget.Kind == "clock").FontSize == 56, "clock supports larger type without changing lyrics");
+Reject(() => Actions.Apply(clockState, new("set_appearance", Target: "clock-1", Anchor: "script"), screen), "widget appearance stays within supported modes");
+var rain = DesktopLooks.Templates.Single(template => template.Id == "rain-calm");
+var nonconsecutive = new DesktopState(1, 0, [new("lyrics-2", "lyrics", 36, 80), new("cat-2", "cat", 420, 80)]);
+var recipe = DesktopLooks.WidgetActions(rain, nonconsecutive, screen);
+var rainy = Actions.ValidateAndProject(nonconsecutive, new("", recipe), screen);
+Assert(rainy.Widgets.Length == 2 && rainy.Widgets.Any(widget => widget.Id == "lyrics-2") && rainy.Widgets.Any(widget => widget.Kind == "clock"), "full template replaces families while preserving retained identities");
+Assert(rainy.Widgets.All(widget => widget.X >= 0 && widget.Y >= 0 && widget.X + Actions.Size(widget).Width <= screen.Width && widget.Y + Actions.Size(widget).Height <= screen.Height), "template positions stay within working area");
+var capturedRain = rain with { Widgets = DesktopLooks.CaptureWidgets(rainy, screen) };
+var recreated = Actions.ValidateAndProject(DesktopState.Initial, new("", DesktopLooks.WidgetActions(capturedRain, DesktopState.Initial, screen)), screen);
+Assert(recreated.Widgets.OrderBy(widget => widget.Kind).Zip(rainy.Widgets.OrderBy(widget => widget.Kind)).All(pair => pair.First.Kind == pair.Second.Kind && Math.Abs(pair.First.X - pair.Second.X) < 0.001 && Math.Abs(pair.First.Y - pair.Second.Y) < 0.001 && pair.First.Appearance == pair.Second.Appearance), "saved template recreates component geometry and appearance");
+Reject(() => (rain with { Widgets = [new("clock", double.NaN, 0, 44, "#243443", "light")] }).Validate(), "template rejects malformed component positions");
+Reject(() => (rain with { Dock = null! }).Validate(), "template rejects missing dock without a null dereference");
+var detachedTemplate = rain.Copy(); detachedTemplate.Widgets![0] = detachedTemplate.Widgets[0] with { X = 0.9 };
+Assert(rain.Widgets![0].X == 0.04, "template widget arrays are detached snapshots");
 Console.WriteLine($"{checks} checks passed");
 
 sealed class FakeStore : IStateStore
@@ -103,7 +147,8 @@ sealed class FakeHost : IWidgetHost
 }
 sealed class FakeExternal : IExternalActions
 {
-    public int Calls; public bool Fail;
-    public Task<string> ExecuteAsync(DesktopAction action, CancellationToken cancellation)
+    public int Calls; public bool Fail; public bool RejectTemplate;
+    public void ValidatePlan(ActionPlan plan) { if (RejectTemplate && plan.Actions.Any(action => action.Kind == "apply_template")) throw new ArgumentException("unknown template fixture"); }
+    public Task<string> ExecuteAsync(DesktopAction action, DesktopState state, ScreenArea screen, CancellationToken cancellation)
     { Calls++; if (Fail) throw new IOException("fake launch failure"); return Task.FromResult("launched"); }
 }

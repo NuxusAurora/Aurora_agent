@@ -1,0 +1,42 @@
+[
+  {
+    "id": "mac-light", "name": "清爽 Mac", "description": "浅色居中软件底栏，右侧图标，左侧时钟、日期与歌曲歌词。",
+    "tags": ["Mac", "清爽", "浅色", "简洁"],
+    "dock": { "enabled": true, "style": "light", "icon_size": 44, "items": ["codex", "bilibili", "word", "vscode", "cloudmusic"] },
+    "icon_side": "right", "icon_density": "normal", "sources": ["https://www.winstep.net/nexus.asp", "https://seelen.io/apps/seelen-ui"],
+    "widgets": [
+      { "kind": "clock", "x": 0.04, "y": 0.05, "font_size": 44, "color": "#243443", "appearance": "light" },
+      { "kind": "lyrics", "x": 0.04, "y": 0.80, "font_size": 20, "color": "#243443", "appearance": "light" }
+    ]
+  },
+  {
+    "id": "mac-night", "name": "深色 Mac", "description": "深色居中底栏，右侧紧凑图标与时钟，左下歌曲歌词。",
+    "tags": ["Mac", "深色", "夜间", "紧凑"],
+    "dock": { "enabled": true, "style": "dark", "icon_size": 44, "items": ["codex", "bilibili", "word", "vscode", "cloudmusic"] },
+    "icon_side": "right", "icon_density": "compact", "sources": ["https://www.winstep.net/nexus.asp", "https://seelen.io/apps/seelen-ui"],
+    "widgets": [
+      { "kind": "clock", "x": 0.96, "y": 0.05, "font_size": 44, "color": "#EEF1F5", "appearance": "dark" },
+      { "kind": "lyrics", "x": 0.04, "y": 0.80, "font_size": 20, "color": "#EEF1F5", "appearance": "dark" }
+    ]
+  },
+  {
+    "id": "focus", "name": "专注办公", "description": "Codex、Word、VS Code 小底栏，左侧图标与时钟，右侧歌曲歌词。",
+    "tags": ["办公", "专注", "写作", "编程", "少干扰"],
+    "dock": { "enabled": true, "style": "light", "icon_size": 36, "items": ["codex", "word", "vscode"] },
+    "icon_side": "left", "icon_density": "compact", "sources": ["https://seelen.io/apps/seelen-ui", "https://docs.rainmeter.net/manual/getting-started/using-rainmeter/"],
+    "widgets": [
+      { "kind": "clock", "x": 0.04, "y": 0.05, "font_size": 44, "color": "#243443", "appearance": "light" },
+      { "kind": "lyrics", "x": 0.96, "y": 0.80, "font_size": 20, "color": "#243443", "appearance": "light" }
+    ]
+  },
+  {
+    "id": "rain-calm", "name": "Rainmeter 清爽", "description": "左上时钟与日期、左下歌曲歌词、浅色底栏、右侧舒展图标。",
+    "tags": ["Rainmeter", "时钟", "整套布局", "清爽", "留白"],
+    "dock": { "enabled": true, "style": "light", "icon_size": 40, "items": ["codex", "bilibili", "word", "vscode", "cloudmusic"] },
+    "icon_side": "right", "icon_density": "spacious", "sources": ["https://docs.rainmeter.net/manual/getting-started/using-rainmeter/", "https://seelen.io/apps/seelen-ui"],
+    "widgets": [
+      { "kind": "clock", "x": 0.04, "y": 0.05, "font_size": 48, "color": "#243443", "appearance": "light" },
+      { "kind": "lyrics", "x": 0.04, "y": 0.76, "font_size": 22, "color": "#243443", "appearance": "light" }
+    ]
+  }
+]
