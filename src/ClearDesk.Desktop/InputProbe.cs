@@ -1,4 +1,5 @@
 using System.IO;
+using System.Diagnostics;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
@@ -42,10 +43,20 @@ internal static class InputProbe
                 using var stream = File.Create(Path.Combine(output, name + ".png")); encoder.Save(stream);
             }
             void Require(bool condition, string error) { if (!condition) throw new InvalidOperationException(error); }
-            void Stopped() => Require(!main.IsThinking && !main.ThinkingRotation.HasAnimatedProperties && main.ThinkingRotation.Angle == 0 && main.AgentMark.Opacity == 1, "请求结束后标志仍在旋转或未恢复。");
+            ScaleTransform[] scales = [main.TopFootScale, main.RightFootScale, main.LeftFootScale, main.CenterScale];
+            void Stopped() => Require(!main.IsThinking && !main.ThinkingRotation.HasAnimatedProperties && main.ThinkingRotation.Angle == 0 && main.AgentMark.Opacity == 1 && scales.All(scale => !scale.HasAnimatedProperties && scale.ScaleX == 1 && scale.ScaleY == 1), "请求结束后标志仍在旋转、缩放或未恢复。");
             string[] VisibleText() => Descendants(main).OfType<TextBlock>().Where(text => text.IsVisible && !string.IsNullOrEmpty(text.Text)).Select(text => text.Text).ToArray();
             await Render("idle");
-            var fixedCenter = main.CenterHexagon.TransformToAncestor(main.AgentMark).Transform(new Point(23, 16));
+            Point Center() => main.CenterHexagon.TransformToAncestor(main.AgentMark).Transform(new Point(16, 16));
+            double Clearance()
+            {
+                var center = Center();
+                var innerFoot = main.TopFoot.TransformToAncestor(main.AgentMark).Transform(new Point(16, 8.5));
+                var hexEdge = main.CenterHexagon.TransformToAncestor(main.AgentMark).Transform(new Point(23, 16));
+                return (innerFoot - center).Length - (hexEdge - center).Length;
+            }
+            var fixedCenter = Center();
+            var idleClearance = Clearance();
             Require(main.ThinkingFeet.Children.Count == 3 && main.CenterHexagon.Parent != main.ThinkingFeet, "六边形和三个角块没有独立图层。");
             Stopped();
             Require(main.Height <= 100 && Descendants(main).OfType<TextBox>().Count() == 1 && !Descendants(main).Any(item => item is Button or Slider or ComboBox), "入口不是单个紧凑输入框。");
@@ -73,29 +84,66 @@ internal static class InputProbe
             await Task.Delay(90);
             await Render("starting");
             var rampAngle = main.ThinkingRotation.Angle;
-            Require(!SystemParameters.ClientAreaAnimation || rampAngle is > 0 and < 18, "起转没有经过缓入阶段。");
+            Require(!SystemParameters.ClientAreaAnimation || rampAngle is > 0 and < 6.75, "起转没有经过缓入阶段。");
             await Task.Delay(180);
             await Render();
             Require(VisibleText().Length == 0 && main.IsThinking && (!SystemParameters.ClientAreaAnimation || main.ThinkingRotation.HasAnimatedProperties && main.ThinkingRotation.Angle > 0), "处理时标志没有旋转或仍有冗余状态文字。");
             await Render("thinking");
             var thinkingAngle = main.ThinkingRotation.Angle;
             var frames = new List<object>();
-            for (var frame = 0; frame < 65; frame++)
+            var samples = new List<(double Ms, double Angle, double Scale, double Gap)>();
+            var elapsed = Stopwatch.StartNew();
+            for (var frame = 0; frame < 160; frame++)
             {
                 await Render("frame-" + frame.ToString("D3"));
-                Require(main.CenterHexagon.TransformToAncestor(main.AgentMark).Transform(new Point(23, 16)) == fixedCenter && main.CenterHexagon.RenderTransform.Value.IsIdentity, "中央六边形跟随角块旋转。");
-                frames.Add(new { frame, elapsed = frame * 35, angle = main.ThinkingRotation.Angle });
+                var matrix = main.CenterHexagon.RenderTransform.Value;
+                Require((Center() - fixedCenter).Length < 0.00001 && matrix.M12 == 0 && matrix.M21 == 0, "中央六边形发生位移或跟随角块旋转。");
+                var size = main.CenterScale.ScaleX;
+                Require(scales.All(scale => Math.Abs(scale.ScaleX - size) < 0.00001 && Math.Abs(scale.ScaleY - size) < 0.00001) && size is >= 0.7199 and <= 1.0001, "三个角块与六边形未同步缩放或尺寸越界。");
+                var footCenter = main.TopFoot.TransformToAncestor(main.AgentMark).Transform(new Point(16, 6));
+                Require(Math.Abs((footCenter - fixedCenter).Length - 8.75) < 0.0001, "角块缩小改变了轨道，空隙没有通过局部收缩扩大。");
+                var milliseconds = elapsed.Elapsed.TotalMilliseconds;
+                var angle = main.ThinkingRotation.Angle;
+                var gap = Clearance();
+                samples.Add((milliseconds, angle, size, gap));
+                frames.Add(new { frame, elapsed_ms = milliseconds, angle, scale = size, clearance = gap });
                 await Task.Delay(35);
             }
             Require(!SystemParameters.ClientAreaAnimation || main.ThinkingRotation.Angle != thinkingAngle, "思考标志没有持续旋转。");
+            var speeds = new List<(double Degrees, double Scale)>();
+            for (var index = 4; index < samples.Count; index++)
+            {
+                var earlier = samples[index - 4]; var current = samples[index];
+                var delta = ((current.Angle - earlier.Angle) % 360 + 360) % 360;
+                speeds.Add((delta * 1000 / (current.Ms - earlier.Ms), samples.Skip(index - 4).Take(5).Average(sample => sample.Scale)));
+            }
+            double Median(IEnumerable<double> values)
+            {
+                var sorted = values.Order().ToArray();
+                return sorted.Length == 0 ? 0 : sorted[sorted.Length / 2];
+            }
+            var slowSpeed = Median(speeds.Where(speed => speed.Scale > 0.95).Select(speed => speed.Degrees));
+            var fastSpeed = Median(speeds.Where(speed => speed.Scale < 0.78).Select(speed => speed.Degrees));
+            var expansions = 0; var contracted = false;
+            foreach (var sample in samples)
+            {
+                if (sample.Scale < 0.75) contracted = true;
+                else if (contracted && sample.Scale > 0.96) { expansions++; contracted = false; }
+            }
+            Require(!SystemParameters.ClientAreaAnimation || samples.Min(sample => sample.Scale) < 0.74 && samples.Max(sample => sample.Scale) > 0.99 && expansions >= 2 && samples.Max(sample => sample.Gap) > idleClearance + 2, "周期收缩/恢复或空隙扩大不明显。");
+            Require(!SystemParameters.ClientAreaAnimation || slowSpeed is > 40 and < 120 && fastSpeed is > 180 and < 280 && fastSpeed > slowSpeed * 1.8, "收缩时加速、展开时减速没有实际发生。");
+            if (SystemParameters.ClientAreaAnimation)
+                for (var attempt = 0; main.CenterScale.ScaleX > 0.8 && attempt < 80; attempt++) { await Task.Delay(35); await Render(); }
             var angleBeforeCancel = main.ThinkingRotation.Angle;
+            var scaleBeforeCancel = main.CenterScale.ScaleX;
             await main.RunRequestAsync("取消");
             await Render(); // Let the cancelled planner continuation enter its finally block.
             var stopDifference = Math.Abs(main.ThinkingRotation.Angle - angleBeforeCancel) % 360;
             Require(!main.IsThinking && (!SystemParameters.ClientAreaAnimation || Math.Min(stopDifference, 360 - stopDifference) < 10), "结束时仍思考或发生突然角度跳变。");
+            Require(!SystemParameters.ClientAreaAnimation || Math.Abs(main.CenterScale.ScaleX - scaleBeforeCancel) < 0.04, "结束时大小发生突然跳变。");
             await Task.Delay(70);
             await Render("settling");
-            Require(!SystemParameters.ClientAreaAnimation || main.ThinkingRotation.HasAnimatedProperties, "结束回正没有过渡动画。");
+            Require(!SystemParameters.ClientAreaAnimation || main.ThinkingRotation.HasAnimatedProperties && main.CenterScale.HasAnimatedProperties && main.CenterScale.ScaleX > scaleBeforeCancel && main.CenterScale.ScaleX < 1, "结束回正/恢复大小没有过渡动画。");
             await pending;
             await Render();
             Require(VisibleText().Length == 0 && !main.IsThinking && !main.ThinkingRotation.HasAnimatedProperties && main.ThinkingRotation.Angle == 0, "取消后标志没有停止或入口没有恢复简洁状态。");
@@ -104,8 +152,8 @@ internal static class InputProbe
             await Render();
             Require(VisibleText().Length == 0, "再次成功后仍有旧提示。");
             Stopped();
-            File.WriteAllText(Path.Combine(output, "input-smoke.json"), JsonSerializer.Serialize(new { passed = true, single_input = true, idle_and_success_no_text = true, clarification_inside_input = true, typing_hides_feedback = true, planner_and_execution_errors_visible = true, cancellation_cleans_feedback = true, fixed_hexagon = true, three_rotating_feet = true, thinking_rotation = SystemParameters.ClientAreaAnimation, ramp_angle = rampAngle, thinking_angle = thinkingAngle, steady_rotation_seconds = 1.8, exit_transition_ms = 240, stop_has_no_angle_jump = true, stopped_after_success_clarification_errors_cancel = true, width = main.ActualWidth, height = main.ActualHeight, main_native = DesktopLayer.Verify(main), frames }, JsonData.Options));
-            main.Closed += (_, _) => File.WriteAllText(Path.Combine(output, "quit-motion.json"), JsonSerializer.Serialize(new { passed = !main.IsBusy && !main.IsThinking && !main.ThinkingRotation.HasAnimatedProperties && main.ThinkingRotation.Angle == 0, shutdown_cleans_request_and_animation = true }, JsonData.Options));
+            File.WriteAllText(Path.Combine(output, "input-smoke.json"), JsonSerializer.Serialize(new { passed = true, single_input = true, idle_and_success_no_text = true, clarification_inside_input = true, typing_hides_feedback = true, planner_and_execution_errors_visible = true, cancellation_cleans_feedback = true, fixed_hexagon_position = true, hexagon_does_not_rotate = true, three_rotating_feet = true, synchronized_local_scaling = true, thinking_rotation = SystemParameters.ClientAreaAnimation, ramp_angle = rampAngle, thinking_angle = thinkingAngle, cycle_seconds = 2.4, minimum_scale = samples.Min(sample => sample.Scale), expanded_scale = samples.Max(sample => sample.Scale), completed_expansions = expansions, idle_clearance = idleClearance, maximum_clearance = samples.Max(sample => sample.Gap), expanded_speed = slowSpeed, contracted_speed = fastSpeed, exit_transition_ms = 240, stop_has_no_angle_or_scale_jump = true, stopped_after_success_clarification_errors_cancel = true, width = main.ActualWidth, height = main.ActualHeight, main_native = DesktopLayer.Verify(main), frames }, JsonData.Options));
+            main.Closed += (_, _) => File.WriteAllText(Path.Combine(output, "quit-motion.json"), JsonSerializer.Serialize(new { passed = !main.IsBusy && !main.IsThinking && !main.ThinkingRotation.HasAnimatedProperties && main.ThinkingRotation.Angle == 0 && scales.All(scale => !scale.HasAnimatedProperties && scale.ScaleX == 1 && scale.ScaleY == 1), shutdown_cleans_request_and_animation = true }, JsonData.Options));
             await main.RunRequestAsync("退出验收");
         }
         catch (Exception error) { File.WriteAllText(Path.Combine(output, "error.txt"), error.ToString()); Application.Current.Shutdown(1); }

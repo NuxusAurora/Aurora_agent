@@ -20,6 +20,8 @@ public partial class MainWindow : Window
     private bool _closeAfterRequest;
     private int _markGeneration;
     private TaskCompletionSource? _markSettled;
+    private ClockGroup? _markClock;
+    private IEnumerable<ScaleTransform> MarkScales => [TopFootScale, RightFootScale, LeftFootScale, CenterScale];
     internal bool IsBusy => _request is not null;
     internal bool IsThinking { get; private set; }
     internal void ShowExternalError(string text) => ShowFeedback(text);
@@ -95,15 +97,21 @@ public partial class MainWindow : Window
     {
         IsThinking = true; var generation = ++_markGeneration;
         if (!SystemParameters.ClientAreaAnimation) { AgentMark.Opacity = 0.55; return; }
-        // Ramp to 200 degrees/second once; the loop itself stays linear across turns.
+        // Ease into the cycle's slowest speed (75 degrees/second).
         var from = ThinkingRotation.Angle;
-        var entry = new DoubleAnimation(from, from + 18, TimeSpan.FromMilliseconds(180)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn } };
+        var entry = new DoubleAnimation(from, from + 6.75, TimeSpan.FromMilliseconds(180)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn } };
         entry.Completed += (_, _) =>
         {
             if (!IsThinking || generation != _markGeneration) return;
-            var steady = new DoubleAnimation(from + 18, from + 378, TimeSpan.FromSeconds(1.8)) { RepeatBehavior = RepeatBehavior.Forever };
-            Timeline.SetDesiredFrameRate(steady, 60);
-            ThinkingRotation.BeginAnimation(RotateTransform.AngleProperty, steady);
+            var duration = TimeSpan.FromSeconds(2.4);
+            var cycle = new ParallelTimeline { Duration = duration, RepeatBehavior = RepeatBehavior.Forever };
+            cycle.Children.Add(new DoubleAnimation(from + 6.75, from + 366.75, duration) { EasingFunction = new ThinkingPaceEase { EasingMode = EasingMode.EaseIn } });
+            var breath = new DoubleAnimationUsingKeyFrames { Duration = duration };
+            breath.KeyFrames.Add(new DiscreteDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+            breath.KeyFrames.Add(new EasingDoubleKeyFrame(0.72, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(1.2))) { EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } });
+            breath.KeyFrames.Add(new EasingDoubleKeyFrame(1, KeyTime.FromTimeSpan(duration)) { EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } });
+            cycle.Children.Add(breath);
+            ApplyMarkClock(cycle);
         };
         Timeline.SetDesiredFrameRate(entry, 60);
         ThinkingRotation.BeginAnimation(RotateTransform.AngleProperty, entry);
@@ -115,21 +123,53 @@ public partial class MainWindow : Window
         var from = ThinkingRotation.Angle;
         // The three identical feet have three equivalent resting orientations.
         var target = Math.Round(from / 120) * 120;
-        if (Math.Abs(target - from) < 0.1) return Task.CompletedTask;
+        var size = CenterScale.ScaleX;
+        if (Math.Abs(target - from) < 0.1 && Math.Abs(size - 1) < 0.001) return Task.CompletedTask;
         var settled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _markSettled = settled;
-        var exit = new DoubleAnimation(from, target, TimeSpan.FromMilliseconds(240)) { EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } };
+        var duration = TimeSpan.FromMilliseconds(240);
+        var exit = new ParallelTimeline { Duration = duration };
+        exit.Children.Add(new DoubleAnimation(from, target, duration) { EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } });
+        exit.Children.Add(new DoubleAnimation(size, 1, duration) { EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } });
         exit.Completed += (_, _) => settled.TrySetResult();
-        Timeline.SetDesiredFrameRate(exit, 60);
-        ThinkingRotation.BeginAnimation(RotateTransform.AngleProperty, exit);
+        ApplyMarkClock(exit);
         return settled.Task;
     }
     private void ResetMark()
     {
         ++_markGeneration;
         _markSettled?.TrySetResult(); _markSettled = null;
+        _markClock?.Controller?.Remove(); _markClock = null;
         ThinkingRotation.BeginAnimation(RotateTransform.AngleProperty, null);
+        foreach (var scale in MarkScales)
+        {
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            scale.ScaleX = scale.ScaleY = 1;
+        }
         ThinkingRotation.Angle = 0; AgentMark.Opacity = 1;
+    }
+    private void ApplyMarkClock(ParallelTimeline motion)
+    {
+        Timeline.SetDesiredFrameRate(motion, 60);
+        var previous = _markClock;
+        _markClock = (ClockGroup)motion.CreateClock(true);
+        ThinkingRotation.ApplyAnimationClock(RotateTransform.AngleProperty, (AnimationClock)_markClock.Children[0]);
+        var breath = (AnimationClock)_markClock.Children[1];
+        foreach (var scale in MarkScales)
+        {
+            scale.ApplyAnimationClock(ScaleTransform.ScaleXProperty, breath);
+            scale.ApplyAnimationClock(ScaleTransform.ScaleYProperty, breath);
+        }
+        _markClock.Controller?.Begin();
+        previous?.Controller?.Remove();
+    }
+    private sealed class ThinkingPaceEase : EasingFunctionBase
+    {
+        // Integrate a periodic speed curve: 75 -> 225 -> 75 degrees/second,
+        // with continuous velocity across the repeat boundary.
+        protected override double EaseInCore(double progress) => progress - Math.Sin(2 * Math.PI * progress) / (4 * Math.PI);
+        protected override Freezable CreateInstanceCore() => new ThinkingPaceEase();
     }
     private void ShowFeedback(string text)
     {
@@ -230,8 +270,8 @@ public partial class MainWindow : Window
             Closed += (_, _) =>
             {
                 var jobs = Path.Combine(output, "data", "ai-jobs");
-                var cleaned = _request is null && !IsThinking && !ThinkingRotation.HasAnimatedProperties && ThinkingRotation.Angle == 0 && (!Directory.Exists(jobs) || !Directory.EnumerateDirectories(jobs).Any());
-                File.WriteAllText(Path.Combine(output, "close-smoke.json"), JsonSerializer.Serialize(new { passed = cleaned, waited_for_request_cleanup = cleaned, thinking_stopped_before_close = cleaned }, JsonData.Options));
+                var cleaned = _request is null && !IsThinking && _markClock is null && !ThinkingRotation.HasAnimatedProperties && ThinkingRotation.Angle == 0 && MarkScales.All(scale => !scale.HasAnimatedProperties && scale.ScaleX == 1 && scale.ScaleY == 1) && (!Directory.Exists(jobs) || !Directory.EnumerateDirectories(jobs).Any());
+                File.WriteAllText(Path.Combine(output, "close-smoke.json"), JsonSerializer.Serialize(new { passed = cleaned, waited_for_request_cleanup = cleaned, thinking_stopped_before_close = cleaned, scale_clocks_removed_before_close = cleaned }, JsonData.Options));
             };
             var pending = RunRequestAsync("再加一份歌词");
             await Task.Delay(250);
