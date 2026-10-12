@@ -5,9 +5,15 @@ using ClearDesk.Core;
 
 namespace ClearDesk.Desktop;
 
-public sealed record MusicView(string Title, string Artist, string Line, string Hint, bool Playing);
+public sealed record MusicView(string Title, string Artist, string Line, string Hint, bool Playing, bool HasSong = false);
 
-public sealed class MusicSource : IDisposable
+public interface IMusicViewSource
+{
+    MusicView Current { get; }
+    event Action<MusicView>? Changed;
+}
+
+public sealed class MusicSource : IMusicViewSource, IDisposable
 {
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private GlobalSystemMediaTransportControlsSessionManager? _manager;
@@ -41,6 +47,7 @@ public sealed class MusicSource : IDisposable
             if (_boundSong != "" && _boundSong != song) { _lyrics = []; _filename = ""; }
             _boundSong = song;
             var info = _session.GetPlaybackInfo();
+            var hasSong = HasCurrentSong(properties.Title, info.PlaybackStatus);
             var timeline = _session.GetTimelineProperties();
             var playing = info.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
             var position = timeline.Position;
@@ -49,12 +56,14 @@ public sealed class MusicSource : IDisposable
             if (timeline.EndTime > TimeSpan.Zero && position > timeline.EndTime) position = timeline.EndTime;
             var line = _lyrics.Length > 0 ? Lrc.Current(_lyrics, position) : "等待歌词";
             Publish(new(properties.Title, properties.Artist, string.IsNullOrWhiteSpace(line) ? "♪" : line,
-                _lyrics.Length > 0 ? $"{(playing ? "正在播放" : "已暂停")} · {_filename}" : "已连接歌曲信息；请导入对应 LRC 歌词。", playing));
+                _lyrics.Length > 0 ? $"{(playing ? "正在播放" : "已暂停")} · {_filename}" : "已连接歌曲信息；请导入对应 LRC 歌词。", playing, hasSong));
         }
         catch (Exception)
         { if (!_disposed) Publish(new("网易云音乐", "", "等待连接", "暂时无法读取系统媒体会话；可先导入 LRC。", false)); }
         finally { _updating = false; }
     }
+    internal static bool HasCurrentSong(string? title, GlobalSystemMediaTransportControlsSessionPlaybackStatus status) =>
+        !string.IsNullOrWhiteSpace(title) && status != GlobalSystemMediaTransportControlsSessionPlaybackStatus.Closed;
     public void Import(string path)
     {
         if (new FileInfo(path).Length > 1_048_576) throw new ArgumentException("歌词文件超过 1 MB。");

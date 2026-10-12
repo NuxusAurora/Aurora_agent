@@ -23,7 +23,9 @@
 
 ## 音乐与当前范围
 
-输入「导入」加本地 .lrc 文件的完整路径，AI 生成导入动作。执行器只读取本次原话中明确写出的本地绝对路径，拒绝网络路径和其他文件类型；最大 1 MB。没有网易云媒体会话时只展示 LRC 预览，提示等待播放；检测到网易云后按系统播放时间显示。换歌后清除前一首导入的歌词，避免显示错误内容。LRC 文件不会在重启后自动重载。
+没有歌曲时，歌词界面自动收起，位置、字号、颜色和份数仍会保存；检测到网易云系统媒体会话中的歌曲后恢复，暂停时保留显示。未检测到会话、歌曲标题为空、媒体关闭或暂时读取失败时收起。收起期间仍可通过对话细调配置；小猫和对话入口照常显示。
+
+输入「导入」加本地 .lrc 文件的完整路径，AI 生成导入动作。执行器只读取本次原话中明确写出的本地绝对路径，拒绝网络路径和其他文件类型；最大 1 MB。无歌曲时导入也不会打开歌词卡片；检测到歌曲后按系统播放时间显示，缺少歌词时提示导入。换歌后清除前一首导入的歌词，避免显示错误内容。LRC 文件不会在重启后自动重载。
 
 已实现：桌面嵌入、Win+D 保留、纯文字对话入口、真实模型的结构化动作、0–4 份独立歌词窗口、0–3 只小猫、位置/字号/颜色/移除、对话撤销、明确路径 LRC 导入、对话取消与退出、本地配置、Bilibili 等限定 HTTPS 网站和常用已安装软件启动。提供网易云系统媒体会话适配器及播放/暂停/上下首命令；本机测试时未检测到网易云会话，真实播放兼容性尚待验收。
 
@@ -41,6 +43,7 @@
 | src/ClearDesk.Desktop/DesktopLayer.cs、DesktopProbe.cs、NativeProbe.cs | 查找 Explorer；创建自己的原生容器承接现代桌面合成、WPF 挂载及 DPI/圆角；原生位置和生命周期验收 |
 | src/ClearDesk.Desktop/CodexPlanner.cs | Codex CLI 推理适配器、受约束 JSON、禁用工具、超时/取消清理 |
 | src/ClearDesk.Desktop/StateStore.cs、WindowsActions.cs、MusicSource.cs | 原子存储、限定网站/软件启动、网易云媒体适配 |
+| src/ClearDesk.Desktop/MusicVisibilityProbe.cs | 明确启用的模拟音乐源；真实原生窗口的无曲收起、有曲恢复及清理验收 |
 | tests/ClearDesk.Checks/Program.cs | 核心边界与失败行为检查 |
 | scripts/run.ps1、启动清桌.cmd | 无构建产物时自动发布并启动 |
 
@@ -66,9 +69,11 @@ Get-Content -LiteralPath (Join-Path $taskSmoke 'smoke.json') -Encoding UTF8
 
 `main.png` 和各组件 PNG 是运行中实际 WPF 控件的渲染，不是完整桌面截图，也不包含原生容器圆角的裁剪结果。`NativeProbe.cs` 另查原生 HWND、Windows 可见样式与物理窗口矩形；探针也检查容器、alpha=255 重定向和 SoftwareOnly。样式、点命中和离屏渲染均不能独立证明桌面上的实际像素正确显示，需实际桌面观察。
 
-将 `--smoke-test` 换为 `--capture-preview` 可只恢复对应测试目录 `data/desktop.json` 并生成外观预览，避免重复 AI 请求和网站启动。该模式输出 render.json，不证明 AI 执行。
+将 `--smoke-test` 换为 `--capture-preview` 可只恢复对应测试目录 `data/desktop.json` 并生成外观预览，避免重复 AI 请求和网站启动。该模式输出 render.json，用 configured_widgets 和 rendered_widgets 分别记录已保存配置数和当前实际显示数；无歌曲时两者可以不同，不证明 AI 执行。
 
 `--host-smoke <独立目录>` 不调用 AI、网页或模拟键盘。通过同一控制器创建两份歌词和小猫，移动第二份并读回真实屏幕位置，删除时确认原生容器已销毁，撤销重新创建，最后清空并确认资源释放；输出 host-smoke.json。测试时使用独立配置，正式实例需先退出，结束后重新打开正式实例。每个组件的层级为 Explorer → ClearDesk.DesktopHost → WPF；现代桌面仅给自己的容器加不透明 alpha 重定向，不修改 Explorer 样式。
+
+`--smoke-test` 和 `--host-smoke` 的歌词显示检查需要网易云媒体会话中已有歌曲，否则明确失败。没有会话时使用 `--music-visibility-smoke <独立目录>`：只在该模式注入模拟音乐状态，核验真实窗口的无曲收起、有曲恢复、暂停保留、隐藏期间细调、布局副本隔离、已删除歌词不恢复、猫不受影响及退出清理，输出 music-visibility.json。它不调用 AI、音乐客户端或键盘，不证明网易云兼容性。正式实例使用真实 MusicSource，不使用模拟源。
 
 `--desktop-smoke <独立目录>` 不调用 AI；创建自己的普通验收窗口，实际发送 Win+D，核验其最小化及桌面组件点命中，并只向本程序已获得原生焦点的输入框发送测试字符，然后再次 Win+D 恢复软件、关闭自己的验收窗口并恢复鼠标位置。输出 desktop-smoke.json。`--close-smoke <独立目录>` 验证请求途中关闭会先等待 AI 取消/清理，再关闭主入口，输出 close-smoke.json。
 

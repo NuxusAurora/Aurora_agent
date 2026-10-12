@@ -122,7 +122,8 @@ public partial class MainWindow : Window
             var lrcPath = Path.Combine(output, "original-test.lrc");
             File.WriteAllText(lrcPath, "[00:00.00]清桌测试原创歌词");
             var import = await _controller.ExecuteAsync(new("", [new("import_lrc", LrcPath: lrcPath)]), _controller.Snapshot.Revision, userRequest: "导入 " + lrcPath);
-            if (!import.Success || _host.Windows.Where(x => x.Model.Kind == "lyrics").Any(x => x.Line.Text != "清桌测试原创歌词")) throw new InvalidOperationException("原生歌词导入未同步显示。");
+            var lyricWindows = _host.Windows.Where(x => x.Model.Kind == "lyrics").ToArray();
+            if (!import.Success || lyricWindows.Length != 2 || lyricWindows.Any(x => x.Line.Text != "清桌测试原创歌词")) throw new InvalidOperationException("原生歌词导入未同步显示；此验收需已有歌曲的网易云媒体会话。");
             File.WriteAllText(Path.Combine(output, "smoke.json"), JsonSerializer.Serialize(new { passed = true, conversation_only = true, chat_cancellation = true, native_lrc_import = true, plan, report, state, follow, undo, windows = _host.Windows.Select(NativeProbe.Verify) }, JsonData.Options));
             var exit = await _controller.ExecuteAsync(new("", [new("quit")]), _controller.Snapshot.Revision);
             if (!exit.Success) throw new InvalidOperationException(exit.Message);
@@ -150,7 +151,7 @@ public partial class MainWindow : Window
             await Dispatcher.InvokeAsync(() => { UpdateLayout(); foreach (var window in _host.Windows) window.UpdateLayout(); }, System.Windows.Threading.DispatcherPriority.Render);
             VerifyConversationOnly(this); Capture(this, Path.Combine(output, "main.png"));
             foreach (var window in _host.Windows) { NativeProbe.Verify(window); VerifyConversationOnly(window); Capture(window, Path.Combine(output, window.Model.Id + ".png")); }
-            File.WriteAllText(Path.Combine(output, "render.json"), JsonSerializer.Serialize(new { rendered = true, conversation_only = true, restored_widgets = _controller.Snapshot.Widgets.Length, main_native = DesktopLayer.Verify(this), windows = _host.Windows.Select(NativeProbe.Verify) }, JsonData.Options));
+            File.WriteAllText(Path.Combine(output, "render.json"), JsonSerializer.Serialize(new { rendered = true, conversation_only = true, configured_widgets = _controller.Snapshot.Widgets.Length, rendered_widgets = _host.Windows.Count, main_native = DesktopLayer.Verify(this), windows = _host.Windows.Select(NativeProbe.Verify) }, JsonData.Options));
             Application.Current.Shutdown(0);
         }
         catch (Exception error) { File.WriteAllText(Path.Combine(output, "error.txt"), error.ToString()); Application.Current.Shutdown(1); }
@@ -186,6 +187,7 @@ public partial class MainWindow : Window
                 await Dispatcher.InvokeAsync(() => { UpdateLayout(); foreach (var window in _host.Windows) window.UpdateLayout(); }, System.Windows.Threading.DispatcherPriority.Render);
             }
             await Apply(new("set_lyrics_count", Count: 2), new("set_cat_count", Count: 1));
+            if (_host.Windows.Count(x => x.Model.Kind == "lyrics") != 2) throw new InvalidOperationException("此歌词容器验收需已有歌曲；无媒体会话请运行 --music-visibility-smoke 验证显示生命周期。");
             await Apply(new("move_widget", Target: "lyrics-2", Anchor: "absolute", X: 100, Y: 300), new("set_font", Target: "lyrics-2", FontSize: 28));
             foreach (var window in _host.Windows) { NativeProbe.VerifyPlacement(window); NativeProbe.Verify(window); }
             var beforeRemoval = _controller.Snapshot;

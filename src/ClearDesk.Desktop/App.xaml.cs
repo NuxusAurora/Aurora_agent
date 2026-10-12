@@ -20,19 +20,21 @@ public partial class App : Application
             var work = SystemParameters.WorkArea;
             var screen = new ScreenArea(work.Left, work.Top, work.Width, work.Height);
             var dataRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClearDesk");
-            if (e.Args.Length == 2 && e.Args[0] is "--smoke-test" or "--capture-preview" or "--close-smoke" or "--desktop-smoke" or "--host-smoke") dataRoot = Path.Combine(Path.GetFullPath(e.Args[1]), "data");
+            if (e.Args.Length == 2 && e.Args[0] is "--smoke-test" or "--capture-preview" or "--close-smoke" or "--desktop-smoke" or "--host-smoke" or "--music-visibility-smoke") dataRoot = Path.Combine(Path.GetFullPath(e.Args[1]), "data");
             var store = new StateStore(dataRoot, screen);
             var state = store.Load(out var warning);
             _music = new MusicSource();
             var desktop = new DesktopLayer();
-            _host = new WidgetHost(_music, desktop);
+            var visibilityTest = e.Args.Length == 2 && e.Args[0] == "--music-visibility-smoke" ? new TestMusicViewSource() : null;
+            _host = new WidgetHost(visibilityTest is null ? _music : visibilityTest, desktop);
             var external = new WindowsActions(_music);
             var controller = new DesktopController(state, screen, store, _host, external);
             var window = new MainWindow(controller, _host, new CodexPlanner(dataRoot), screen, warning);
             MainWindow = window;
             window.Show();
             desktop.Attach(window, screen.X + Math.Max(0, screen.Width - window.Width - 24), screen.Y + Math.Max(0, screen.Height - window.Height - 24), 6, 16);
-            _music.Start();
+            if (visibilityTest is null) _music.Start();
+            else _ = MusicVisibilityProbe.RunAsync(Path.GetFullPath(e.Args[1]), _host, visibilityTest, screen);
             if (e.Args.Length == 2 && e.Args[0] == "--smoke-test")
                 _ = window.RunSmokeAsync(Path.GetFullPath(e.Args[1]));
             if (e.Args.Length == 2 && e.Args[0] == "--capture-preview")

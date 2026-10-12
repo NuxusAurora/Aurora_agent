@@ -84,7 +84,7 @@ public sealed class DesktopController
 
     private static string Describe(DesktopAction action, DesktopState state) => action.Kind switch
     {
-        "set_lyrics_count" => $"桌面现在有 {state.Widgets.Count(x => x.Kind == "lyrics")} 份歌词窗口。",
+        "set_lyrics_count" => $"歌词已设为 {state.Widgets.Count(x => x.Kind == "lyrics")} 份。",
         "set_cat_count" => $"桌面现在有 {state.Widgets.Count(x => x.Kind == "cat")} 只小猫。",
         "move_widget" => $"已移动{TargetName(action.Target)}。",
         "set_font" => $"已把{TargetName(action.Target)}的字号设为 {action.FontSize:0}。",
