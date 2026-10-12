@@ -27,7 +27,7 @@ internal static class DesktopProbe
     public static async Task<object> VerifyAsync(MainWindow main, IReadOnlyCollection<WidgetWindow> widgets)
     {
         var work = SystemParameters.WorkArea;
-        var canary = new Window { Title = "清桌验收窗口", Width = 230, Height = 130, Left = work.Left + work.Width / 2, Top = work.Top + 40, Content = "正在验证 Win+D", ShowInTaskbar = true };
+        var canary = new Window { Title = "Aurora验收窗口", Width = 230, Height = 130, Left = work.Left + work.Width / 2, Top = work.Top + 40, Content = "正在验证 Win+D", ShowInTaskbar = true };
         var toggled = false;
         GetCursorPos(out var cursor);
         try

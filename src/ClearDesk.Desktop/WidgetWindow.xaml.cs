@@ -36,7 +36,7 @@ public partial class WidgetWindow : Window
         var (width, height) = Actions.Size(model); Width = width; Height = height;
         Left = model.X; Top = model.Y;
         var name = model.Kind switch { "lyrics" => "歌词 ", "clock" => "时钟 ", _ => "小猫 " };
-        Title = "清桌 · " + name + model.Id.Split('-')[1];
+        Title = "Aurora · " + name + model.Id.Split('-')[1];
         Label.Text = model.Kind == "clock" ? "今天" : name + model.Id.Split('-')[1];
         Line.FontSize = model.FontSize;
         var color = (SolidColorBrush)new BrushConverter().ConvertFromString(model.Color)!;

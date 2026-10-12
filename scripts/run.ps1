@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
-$application = Join-Path $projectRoot 'artifacts\app\ClearDesk.exe'
+$application = Join-Path $projectRoot 'artifacts\app\Aurora.exe'
 try {
     if (-not (Test-Path -LiteralPath $application)) {
         $buildOutput = Join-Path $projectRoot 'artifacts\build'
@@ -11,6 +11,6 @@ try {
     Start-Process -FilePath $application -WindowStyle Normal
 } catch {
     Add-Type -AssemblyName PresentationFramework
-    [System.Windows.MessageBox]::Show($_.Exception.Message, 'ClearDesk') | Out-Null
+    [System.Windows.MessageBox]::Show($_.Exception.Message, 'Aurora') | Out-Null
     exit 1
 }

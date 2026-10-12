@@ -15,7 +15,7 @@ public partial class App : Application
     {
         base.OnStartup(e);
         _instance = new Mutex(true, "Local\\ClearDeskDesktopAgent", out var first);
-        if (!first) { MessageBox.Show("清桌已经在运行。按 Win+D 可看到桌面对话入口。", "清桌"); Shutdown(); return; }
+        if (!first) { MessageBox.Show("Aurora已经在运行。按 Win+D 可看到桌面对话入口。", "Aurora"); Shutdown(); return; }
         try
         {
             var work = SystemParameters.WorkArea;
@@ -73,7 +73,7 @@ public partial class App : Application
         {
             if (e.Args.Length == 2 && e.Args[0].StartsWith("--", StringComparison.Ordinal))
             { var output = Path.GetFullPath(e.Args[1]); Directory.CreateDirectory(output); File.WriteAllText(Path.Combine(output, "error.txt"), error.ToString()); }
-            else MessageBox.Show("启动失败：" + error.Message, "清桌");
+            else MessageBox.Show("启动失败：" + error.Message, "Aurora");
             Shutdown(1);
         }
     }

@@ -68,7 +68,7 @@ public sealed class DesktopLayer
             { found = handle; return false; }
             return true;
         }, IntPtr.Zero);
-        return found != IntPtr.Zero ? found : throw new InvalidOperationException("没有找到 Windows 桌面容器。请确认资源管理器正在运行，再启动清桌。");
+        return found != IntPtr.Zero ? found : throw new InvalidOperationException("没有找到 Windows 桌面容器。请确认资源管理器正在运行，再启动Aurora。");
     }
     internal static string ClassName(IntPtr handle)
     { var name = new StringBuilder(256); GetClassName(handle, name, name.Capacity); return name.ToString(); }
@@ -76,7 +76,7 @@ public sealed class DesktopLayer
     public void Attach(Window window, double x, double y, double inset, double radius, uint? transparentColor = null)
     {
         if (window.AllowsTransparency) throw new InvalidOperationException("桌面组件不能使用 WPF 逐像素透明绘制。");
-        if (!IsWindow(_parent)) throw new InvalidOperationException("Windows 桌面容器已变化，请重新打开清桌。");
+        if (!IsWindow(_parent)) throw new InvalidOperationException("Windows 桌面容器已变化，请重新打开Aurora。");
         if (_hosts.ContainsKey(window)) throw new InvalidOperationException("组件已经挂载。");
         var handle = new WindowInteropHelper(window).Handle;
         if (handle == IntPtr.Zero) throw new InvalidOperationException("组件窗口尚未创建。");

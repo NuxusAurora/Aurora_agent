@@ -1,4 +1,4 @@
-# 清桌 · Windows 桌面 Agent
+# Aurora · Windows 桌面 Agent
 
 Windows 自用应用，清爽 Mac 风格。用户要求真实 AI 理解并操作桌面，同时保留细调入口。主代理开发，不使用子代理。开始对应任务前读取下表技能，用户的新要求优先。
 

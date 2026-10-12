@@ -111,7 +111,7 @@ internal sealed class DesktopLookService : IDisposable
         catch (Exception error)
         {
             try { Commit(before, CancellationToken.None); }
-            catch (Exception rollback) { throw new InvalidOperationException("模板未完成，底栏恢复也失败，请重新启动清桌。", new AggregateException(error, rollback)); }
+            catch (Exception rollback) { throw new InvalidOperationException("模板未完成，底栏恢复也失败，请重新启动Aurora。", new AggregateException(error, rollback)); }
             throw;
         }
         return "已应用“" + template.Name + "”模板：组件布局、底栏和图标排列已调整。";
@@ -150,7 +150,7 @@ internal sealed class DesktopLookService : IDisposable
         catch (Exception error)
         {
             try { _surface.Apply(before.Dock.Copy()); }
-            catch (Exception rollback) { throw new InvalidOperationException("底栏调整失败且未完全恢复，请重新打开清桌。", new AggregateException(error, rollback)); }
+            catch (Exception rollback) { throw new InvalidOperationException("底栏调整失败且未完全恢复，请重新打开Aurora。", new AggregateException(error, rollback)); }
             throw;
         }
     }

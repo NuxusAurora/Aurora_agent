@@ -22,7 +22,7 @@ internal sealed class DockWindow : Window
     public DockWindow(Func<DockIntent, bool> intent)
     {
         _intent = intent;
-        Title = "清桌 · 软件底栏"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
+        Title = "Aurora · 软件底栏"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
         AllowsTransparency = false; ShowInTaskbar = false; ShowActivated = false;
         Background = new SolidColorBrush(Color.FromRgb(1, 2, 3));
         AllowDrop = true; DragOver += OnDragOver; Drop += OnDrop;

@@ -186,10 +186,10 @@ public partial class MainWindow : Window
             if (Status.Text != "已停止" || !_controller.Snapshot.Widgets.SequenceEqual(state.Widgets)) throw new InvalidOperationException("对话取消没有生效。");
             if (Directory.EnumerateDirectories(Path.Combine(output, "data", "ai-jobs")).Any()) throw new InvalidOperationException("取消后 AI 临时目录未清理。");
             var lrcPath = Path.Combine(output, "original-test.lrc");
-            File.WriteAllText(lrcPath, "[00:00.00]清桌测试原创歌词");
+            File.WriteAllText(lrcPath, "[00:00.00]Aurora测试原创歌词");
             var import = await _controller.ExecuteAsync(new("", [new("import_lrc", LrcPath: lrcPath)]), _controller.Snapshot.Revision, userRequest: "导入 " + lrcPath);
             var lyricWindows = _host.Windows.Where(x => x.Model.Kind == "lyrics").ToArray();
-            if (!import.Success || lyricWindows.Length != 2 || lyricWindows.Any(x => x.Line.Text != "清桌测试原创歌词")) throw new InvalidOperationException("原生歌词导入未同步显示；此验收需已有歌曲的网易云媒体会话。");
+            if (!import.Success || lyricWindows.Length != 2 || lyricWindows.Any(x => x.Line.Text != "Aurora测试原创歌词")) throw new InvalidOperationException("原生歌词导入未同步显示；此验收需已有歌曲的网易云媒体会话。");
             File.WriteAllText(Path.Combine(output, "smoke.json"), JsonSerializer.Serialize(new { passed = true, conversation_only = true, chat_cancellation = true, native_lrc_import = true, plan, report, state, follow, undo, windows = _host.Windows.Select(NativeProbe.Verify) }, JsonData.Options));
             var exit = await _controller.ExecuteAsync(new("", [new("quit")]), _controller.Snapshot.Revision);
             if (!exit.Success) throw new InvalidOperationException(exit.Message);

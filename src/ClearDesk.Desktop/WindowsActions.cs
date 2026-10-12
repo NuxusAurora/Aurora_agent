@@ -21,7 +21,7 @@ internal sealed class WindowsActions(MusicSource music, DesktopIconService icons
         if (action.Kind == "quit")
         {
             _ = System.Windows.Application.Current.Dispatcher.InvokeAsync(() => System.Windows.Application.Current.Shutdown(), System.Windows.Threading.DispatcherPriority.ContextIdle);
-            return "已退出清桌。";
+            return "已退出Aurora。";
         }
         if (action.Kind == "media_control") return await music.ControlAsync(action.Target!, cancellation);
         if (action.Kind == "open_website")
