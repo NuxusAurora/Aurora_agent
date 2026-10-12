@@ -1,0 +1,42 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace ClearDesk.Core;
+
+public sealed record Widget(string Id, string Kind, double X, double Y, double FontSize = 20, string Color = "#243443", bool Pinned = false);
+public sealed record DesktopState(int Version, int Revision, Widget[] Widgets)
+{
+    public static DesktopState Initial => new(1, 0, [new("lyrics-1", "lyrics", 36, 80)]);
+    public DesktopState Copy() => this with { Widgets = [.. Widgets] };
+}
+public sealed record ScreenArea(double X, double Y, double Width, double Height);
+public sealed record DesktopAction(
+    string Kind, string? Target = null, int? Count = null, string? Anchor = null,
+    string? Reference = null, double? X = null, double? Y = null, double? FontSize = null,
+    string? Color = null, bool? Enabled = null, string? Url = null, string? App = null, string? LrcPath = null);
+public sealed record ActionPlan(string Reply, DesktopAction[] Actions);
+public sealed record ActionResult(string Kind, bool Success, string Message);
+public sealed record ExecutionReport(ActionResult[] Results)
+{
+    public bool Success => Results.All(x => x.Success);
+    public string Message => string.Join("\n", Results.Select(x => (x.Success ? "✓ " : "未完成：") + x.Message));
+}
+
+public interface IPlanner
+{
+    Task<ActionPlan> PlanAsync(string request, DesktopState state, ScreenArea screen, CancellationToken cancellation);
+}
+public interface IStateStore { void Save(DesktopState state); }
+public interface IWidgetHost { void Apply(DesktopState state); }
+public interface IExternalActions { Task<string> ExecuteAsync(DesktopAction action, CancellationToken cancellation); }
+
+public static class JsonData
+{
+    public static readonly JsonSerializerOptions Options = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+        PropertyNameCaseInsensitive = false,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        WriteIndented = true
+    };
+}

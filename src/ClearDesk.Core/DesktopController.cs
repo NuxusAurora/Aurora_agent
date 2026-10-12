@@ -1,0 +1,102 @@
+namespace ClearDesk.Core;
+
+public sealed class DesktopController
+{
+    private readonly IStateStore _store;
+    private readonly IWidgetHost _host;
+    private readonly IExternalActions _external;
+    private readonly ScreenArea _screen;
+    private readonly Stack<DesktopState> _history = new();
+    private DesktopState _state;
+    public DesktopState Snapshot => _state.Copy();
+    public bool CanUndo => _history.Count > 0;
+
+    public DesktopController(DesktopState initial, ScreenArea screen, IStateStore store, IWidgetHost host, IExternalActions external)
+    {
+        _screen = screen; _store = store; _host = host; _external = external;
+        _state = Actions.ValidateStored(initial, screen); _host.Apply(_state.Copy());
+    }
+
+    public async Task<ExecutionReport> ExecuteAsync(ActionPlan plan, int expectedRevision, CancellationToken cancellation = default, string? userRequest = null)
+    {
+        if (expectedRevision != _state.Revision) throw new InvalidOperationException("桌面刚刚发生了变化，请重新发送这句话。");
+        Actions.ValidateAndProject(_state, plan, _screen);
+        foreach (var import in plan.Actions.Where(x => x.Kind == "import_lrc"))
+            if (userRequest is null || !userRequest.Contains(import.LrcPath!, StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("只能导入你在这句话里明确提供的 LRC 路径。");
+        var before = _state.Copy();
+        var results = new List<ActionResult>();
+        var remembered = false;
+        foreach (var action in plan.Actions)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            try
+            {
+                if (action.Kind == "undo")
+                {
+                    if (!CanUndo) results.Add(new("undo", false, "还没有可以撤销的组件调整。"));
+                    else { Undo(); results.Add(new("undo", true, "已恢复上一组组件调整。")); }
+                }
+                else if (Actions.IsExternal(action))
+                {
+                    var message = await _external.ExecuteAsync(action, cancellation);
+                    results.Add(new(action.Kind, true, message));
+                }
+                else
+                {
+                    var next = Actions.Apply(_state, action, _screen);
+                    Commit(next);
+                    if (!remembered) { _history.Push(before); remembered = true; }
+                    results.Add(new(action.Kind, true, Describe(action, next)));
+                }
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception error)
+            {
+                results.Add(new(action.Kind, false, error.Message));
+                // Later actions may reference an instance that failed to be created.
+                // Stop, report partial completion, and keep successful operations undoable.
+                break;
+            }
+        }
+        return new([.. results]);
+    }
+
+    public void Undo()
+    {
+        if (_history.Count == 0) return;
+        var next = _history.Peek() with { Revision = checked(_state.Revision + 1) };
+        Commit(next); _history.Pop();
+    }
+
+    private void Commit(DesktopState next)
+    {
+        _store.Save(next.Copy());
+        try { _host.Apply(next.Copy()); }
+        catch
+        {
+            try { _store.Save(_state.Copy()); }
+            finally { _host.Apply(_state.Copy()); }
+            throw;
+        }
+        _state = next.Copy();
+    }
+
+    private static string Describe(DesktopAction action, DesktopState state) => action.Kind switch
+    {
+        "set_lyrics_count" => $"桌面现在有 {state.Widgets.Count(x => x.Kind == "lyrics")} 份歌词窗口。",
+        "set_cat_count" => $"桌面现在有 {state.Widgets.Count(x => x.Kind == "cat")} 只小猫。",
+        "move_widget" => $"已移动{TargetName(action.Target)}。",
+        "set_font" => $"已把{TargetName(action.Target)}的字号设为 {action.FontSize:0}。",
+        "set_color" => $"已调整{TargetName(action.Target)}的颜色。",
+        "remove_widget" => "已移除所选组件。",
+        _ => "操作已完成。"
+    };
+    private static string TargetName(string? target) => target switch
+    {
+        "all_lyrics" => "所有歌词", "all_cats" => "所有小猫", "all_widgets" => "桌面组件", "last_created" => "新加的组件",
+        _ when target?.StartsWith("lyrics-", StringComparison.Ordinal) == true => "第 " + target.Split('-')[1] + " 份歌词",
+        _ when target?.StartsWith("cat-", StringComparison.Ordinal) == true => "第 " + target.Split('-')[1] + " 只小猫",
+        _ => "所选组件"
+    };
+}

@@ -1,0 +1,193 @@
+using System.IO;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using ClearDesk.Core;
+
+namespace ClearDesk.Desktop;
+
+public partial class MainWindow : Window
+{
+    private readonly DesktopController _controller;
+    private readonly WidgetHost _host;
+    private readonly IPlanner _planner;
+    private readonly ScreenArea _screen;
+    private CancellationTokenSource? _request;
+    private bool _closeAfterRequest;
+    public MainWindow(DesktopController controller, WidgetHost host, IPlanner planner, ScreenArea screen, string warning)
+    {
+        InitializeComponent(); _controller = controller; _host = host; _planner = planner; _screen = screen;
+        Left = screen.X + Math.Max(0, screen.Width - Width - 24);
+        Top = screen.Y + Math.Max(0, screen.Height - Height - 24);
+        if (warning != "") Result.Text = warning;
+        Loaded += (_, _) => Request.Focus();
+        Closing += (_, args) =>
+        {
+            if (_request is null) return;
+            args.Cancel = true; _closeAfterRequest = true; _request.Cancel();
+        };
+    }
+    private async void Request_OnPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        // IME composition uses ImeProcessed; it must not submit unfinished Chinese text.
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        await RunRequestAsync(Request.Text);
+    }
+    public async Task<(ActionPlan? Plan, ExecutionReport? Report)> RunRequestAsync(string text)
+    {
+        text = text.Trim();
+        if (text.Length == 0) return (null, null);
+        if (_request is not null)
+        {
+            if (text is "取消" or "停止" or "算了") { Request.Clear(); _request.Cancel(); Status.Text = "正在停止…"; }
+            else Result.Text = "我还在处理上一句。可以先说「取消」。";
+            return (null, null);
+        }
+        Request.Clear();
+        using var request = new CancellationTokenSource();
+        _request = request;
+        Status.Text = "正在理解…";
+        Result.Text = text;
+        try
+        {
+            var snapshot = _controller.Snapshot;
+            var plan = await _planner.PlanAsync(text, snapshot, _screen, request.Token);
+            request.Token.ThrowIfCancellationRequested();
+            if (plan.Actions.Length == 0) { Result.Text = plan.Reply; Status.Text = "等你补充"; return (plan, null); }
+            Status.Text = "正在调整…";
+            var report = await _controller.ExecuteAsync(plan, snapshot.Revision, request.Token, text);
+            Result.Text = report.Success && report.Results.Length > 3 ? $"已完成 {report.Results.Length} 项操作。" :
+                report.Success ? string.Join(" ", report.Results.Select(x => x.Message)) :
+                string.Join(" ", report.Results.Where(x => !x.Success).Select(x => x.Message));
+            Status.Text = report.Success ? "好了" : "有操作未完成";
+            return (plan, report);
+        }
+        catch (OperationCanceledException) { Status.Text = "已停止"; Result.Text = "已停止剩余操作。已完成的组件调整可以说「撤销」。"; }
+        catch (Exception error) { Status.Text = "暂未完成"; Result.Text = error.Message; }
+        finally { _request = null; if (_closeAfterRequest) Close(); }
+        return (null, null);
+    }
+
+    public async Task RunSmokeAsync(string output)
+    {
+        Directory.CreateDirectory(output);
+        try
+        {
+            CodexPlanner.ValidateEvents("{\"type\":\"item.completed\",\"item\":{\"type\":\"error\",\"message\":\"startup diagnostic\"}}");
+            try
+            {
+                CodexPlanner.ValidateEvents("{\"type\":\"item.completed\",\"item\":{\"type\":\"command_execution\"}}");
+                throw new Exception("AI 工具调用保护失效。");
+            }
+            catch (InvalidOperationException) { }
+            const string first = "让歌词变成两份，在边上加一只小猫，打开bilibili";
+            Request.Text = first;
+            var firstRun = await RunRequestAsync(Request.Text);
+            var plan = firstRun.Plan ?? throw new InvalidOperationException(Result.Text);
+            var report = firstRun.Report ?? throw new InvalidOperationException(Result.Text);
+            if (!report.Success) throw new InvalidOperationException(report.Message);
+            var state = _controller.Snapshot;
+            if (state.Widgets.Count(x => x.Kind == "lyrics") != 2 || state.Widgets.Count(x => x.Kind == "cat") != 1 || !plan.Actions.Any(x => x.Kind == "open_website"))
+                throw new InvalidOperationException("真实 AI 未正确理解复合指令。");
+            Result.Text = "已放好两份歌词和一只小猫，并发送 Bilibili 打开请求。"; Status.Text = "好了";
+            await Dispatcher.InvokeAsync(() => { UpdateLayout(); foreach (var window in _host.Windows) window.UpdateLayout(); }, System.Windows.Threading.DispatcherPriority.Render);
+            VerifyConversationOnly(this);
+            Capture(this, Path.Combine(output, "main.png"));
+            foreach (var window in _host.Windows)
+            {
+                NativeProbe.Verify(window); VerifyConversationOnly(window);
+                Capture(window, Path.Combine(output, window.Model.Id + ".png"));
+            }
+            const string adjustment = "只把第二份歌词放大到28号，再把小猫放在第一份歌词下方";
+            var fineRun = await RunRequestAsync(adjustment);
+            var follow = fineRun.Plan ?? throw new InvalidOperationException(Result.Text);
+            var adjusted = fineRun.Report ?? throw new InvalidOperationException(Result.Text);
+            var changed = _controller.Snapshot;
+            if (!adjusted.Success || changed.Widgets.Single(x => x.Id == "lyrics-2").FontSize != 28 || changed.Widgets.Single(x => x.Id == "lyrics-1").FontSize != state.Widgets.Single(x => x.Id == "lyrics-1").FontSize || changed.Widgets.Single(x => x.Id == "cat-1").Y != Math.Min(_screen.Y + _screen.Height - 188, changed.Widgets.Single(x => x.Id == "lyrics-1").Y + 210))
+                throw new InvalidOperationException("真实 AI 细调、相邻定位或实例隔离失败。");
+            var undoRun = await RunRequestAsync("撤销刚才的修改");
+            var undo = undoRun.Plan ?? throw new InvalidOperationException(Result.Text);
+            var restored = undoRun.Report ?? throw new InvalidOperationException(Result.Text);
+            if (!restored.Success || undo.Actions is not [{ Kind: "undo" }] || !_controller.Snapshot.Widgets.SequenceEqual(state.Widgets)) throw new InvalidOperationException("对话撤销失败。");
+            var pending = RunRequestAsync("再加一份歌词");
+            await Task.Delay(250);
+            await RunRequestAsync("取消");
+            await pending;
+            if (Status.Text != "已停止" || !_controller.Snapshot.Widgets.SequenceEqual(state.Widgets)) throw new InvalidOperationException("对话取消没有生效。");
+            if (Directory.EnumerateDirectories(Path.Combine(output, "data", "ai-jobs")).Any()) throw new InvalidOperationException("取消后 AI 临时目录未清理。");
+            var lrcPath = Path.Combine(output, "original-test.lrc");
+            File.WriteAllText(lrcPath, "[00:00.00]清桌测试原创歌词");
+            var import = await _controller.ExecuteAsync(new("", [new("import_lrc", LrcPath: lrcPath)]), _controller.Snapshot.Revision, userRequest: "导入 " + lrcPath);
+            if (!import.Success || _host.Windows.Where(x => x.Model.Kind == "lyrics").Any(x => x.Line.Text != "清桌测试原创歌词")) throw new InvalidOperationException("原生歌词导入未同步显示。");
+            File.WriteAllText(Path.Combine(output, "smoke.json"), JsonSerializer.Serialize(new { passed = true, conversation_only = true, chat_cancellation = true, native_lrc_import = true, plan, report, state, follow, undo, windows = _host.Windows.Select(NativeProbe.Verify) }, JsonData.Options));
+            var exit = await _controller.ExecuteAsync(new("", [new("quit")]), _controller.Snapshot.Revision);
+            if (!exit.Success) throw new InvalidOperationException(exit.Message);
+        }
+        catch (Exception error)
+        { File.WriteAllText(Path.Combine(output, "error.txt"), error.ToString()); Application.Current.Shutdown(1); }
+    }
+    private static void VerifyConversationOnly(DependencyObject root)
+    {
+        if (root is Button or Slider or ComboBox || root is Window { ResizeMode: not ResizeMode.NoResize })
+            throw new InvalidOperationException("界面仍然包含手动调整控件。");
+        for (var n = 0; n < VisualTreeHelper.GetChildrenCount(root); n++) VerifyConversationOnly(VisualTreeHelper.GetChild(root, n));
+    }
+    private static void Capture(Window window, string path)
+    {
+        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(window.ActualWidth), (int)Math.Ceiling(window.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(window); var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var stream = File.Create(path); encoder.Save(stream);
+    }
+    public async Task RunCapturePreviewAsync(string output)
+    {
+        Directory.CreateDirectory(output);
+        try
+        {
+            await Dispatcher.InvokeAsync(() => { UpdateLayout(); foreach (var window in _host.Windows) window.UpdateLayout(); }, System.Windows.Threading.DispatcherPriority.Render);
+            VerifyConversationOnly(this); Capture(this, Path.Combine(output, "main.png"));
+            foreach (var window in _host.Windows) { NativeProbe.Verify(window); VerifyConversationOnly(window); Capture(window, Path.Combine(output, window.Model.Id + ".png")); }
+            File.WriteAllText(Path.Combine(output, "render.json"), JsonSerializer.Serialize(new { rendered = true, conversation_only = true, restored_widgets = _controller.Snapshot.Widgets.Length }, JsonData.Options));
+            Application.Current.Shutdown(0);
+        }
+        catch (Exception error) { File.WriteAllText(Path.Combine(output, "error.txt"), error.ToString()); Application.Current.Shutdown(1); }
+    }
+    public async Task RunCloseSmokeAsync(string output)
+    {
+        Directory.CreateDirectory(output);
+        try
+        {
+            Closed += (_, _) =>
+            {
+                var jobs = Path.Combine(output, "data", "ai-jobs");
+                var cleaned = _request is null && (!Directory.Exists(jobs) || !Directory.EnumerateDirectories(jobs).Any());
+                File.WriteAllText(Path.Combine(output, "close-smoke.json"), JsonSerializer.Serialize(new { passed = cleaned, waited_for_request_cleanup = cleaned }, JsonData.Options));
+            };
+            var pending = RunRequestAsync("再加一份歌词");
+            await Task.Delay(250);
+            Close();
+            if (!IsVisible) throw new InvalidOperationException("关闭没有等待请求清理。");
+            await pending;
+        }
+        catch (Exception error) { File.WriteAllText(Path.Combine(output, "error.txt"), error.ToString()); Application.Current.Shutdown(1); }
+    }
+    public async Task RunDesktopSmokeAsync(string output)
+    {
+        Directory.CreateDirectory(output);
+        try
+        {
+            var report = await _controller.ExecuteAsync(new("", [new("set_lyrics_count", Count: 2), new("set_cat_count", Count: 1)]), _controller.Snapshot.Revision);
+            if (!report.Success) throw new InvalidOperationException(report.Message);
+            await Dispatcher.InvokeAsync(() => { UpdateLayout(); foreach (var window in _host.Windows) window.UpdateLayout(); }, System.Windows.Threading.DispatcherPriority.Render);
+            var desktop = await DesktopProbe.VerifyAsync(this, _host.Windows);
+            Capture(this, Path.Combine(output, "main.png"));
+            foreach (var window in _host.Windows) Capture(window, Path.Combine(output, window.Model.Id + ".png"));
+            File.WriteAllText(Path.Combine(output, "desktop-smoke.json"), JsonSerializer.Serialize(desktop, JsonData.Options));
+            Application.Current.Shutdown(0);
+        }
+        catch (Exception error) { File.WriteAllText(Path.Combine(output, "error.txt"), error.ToString()); Application.Current.Shutdown(1); }
+    }
+}

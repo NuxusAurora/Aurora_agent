@@ -1,0 +1,75 @@
+# 运行说明
+
+程序：清桌，嵌入本机 Windows 11 桌面的 Agent，清爽浅色界面。对话入口、歌词、小猫均为 Explorer 桌面容器的子窗口；Win+D 后保留，普通软件显示在上方。第一单元范围见 [实施计划](docs/plans/desktop-agent-v01.md)。
+
+## 给使用者
+
+双击项目根目录的 `启动清桌.cmd`。发布程序是 `artifacts/app/ClearDesk.exe`，也可以直接双击它。当前电脑已安装 .NET 10 桌面运行时，并已登录 Codex CLI 0.149.0；无需在本程序填写密钥。
+
+界面只有一个对话输入框。输入一句需求，按 Enter 发送。比如：
+
+- 让歌词变成两份，在边上加一只小猫，打开 Bilibili。
+- 只把第二份歌词放大到 28 号，把小猫放到第一份下方。
+- 把第一份歌词移到右上角，再改成蓝色。
+- 移除小猫。 / 把所有歌词移到右边。
+- 撤销刚才的修改。 / 退出清桌。
+- 导入 C:\Music\song.lrc。（换成你自己的完整文件路径。）
+
+每份组件是桌面容器内的独立原生子窗口，没有任务栏应用窗口。没有功能按钮、滑块、下拉选择、关闭按钮或拖动入口；位置、字号、颜色、移除与撤销都通过 AI 对话执行。对话面板固定在主屏幕右下方，按 Win+D 即可看到。AI 正在处理时，输入「取消」「停止」或「算了」会立即取消本次请求。输入「退出清桌」关闭本程序及其组件。
+
+网页和软件启动无法通过组件撤销关闭。网页回执表示 Windows 接受了默认浏览器打开请求，不代表网页已经加载成功。软件仅在其注册安装路径或已接入的常用安装位置可用时启动，否则明确报告找不到。
+
+桌面配置保存在 `%LOCALAPPDATA%/ClearDesk/desktop.json`。每条 AI 请求使用同目录 `ai-jobs/<随机ID>/`，请求结束或取消后清理。程序不读取或复制登录凭据，也不修改 Codex 全局配置。每次理解需要联网，使用已有 Codex 账户额度；网络问题会显示失败或最多 3 分钟超时。
+
+## 音乐与当前范围
+
+输入「导入」加本地 .lrc 文件的完整路径，AI 生成导入动作。执行器只读取本次原话中明确写出的本地绝对路径，拒绝网络路径和其他文件类型；最大 1 MB。没有网易云媒体会话时只展示 LRC 预览，提示等待播放；检测到网易云后按系统播放时间显示。换歌后清除前一首导入的歌词，避免显示错误内容。LRC 文件不会在重启后自动重载。
+
+已实现：桌面嵌入、Win+D 保留、纯文字对话入口、真实模型的结构化动作、0–4 份独立歌词窗口、0–3 只小猫、位置/字号/颜色/移除、对话撤销、明确路径 LRC 导入、对话取消与退出、本地配置、Bilibili 等限定 HTTPS 网站和常用已安装软件启动。提供网易云系统媒体会话适配器及播放/暂停/上下首命令；本机测试时未检测到网易云会话，真实播放兼容性尚待验收。
+
+待实现：网易云歌单和自动歌词获取、四象限真实软件布局与跨应用内容拖拽、通用新组件、伙伴自定义形象、主题/壁纸创作与搜索、语音输入、多显示器布局。当前组件按主屏幕可用区域保存和限制位置。桌面模式不支持全局置顶；旧配置的 Pinned 标志读入时归零。Explorer 桌面容器是 Windows shell 的实现细节，目前只在本机 Windows 11 验收；资源管理器重启后需重新打开程序，自动恢复与其他 Windows 版本待验收。
+
+## 源码入口
+
+| 路径 | 职责 |
+| --- | --- |
+| src/ClearDesk.Core/Contracts.cs、Actions.cs、DesktopController.cs | 动作、不可变组件记录、只读快照副本、完整计划预检、执行及撤销 |
+| src/ClearDesk.Core/PlanSchema.cs、Lyrics.cs | JSON Schema 与 LRC 时间轴 |
+| src/ClearDesk.Desktop/App.xaml.cs | 平台组合入口、单实例、全局生命周期 |
+| src/ClearDesk.Desktop/MainWindow.xaml(.cs) | 唯一对话入口、简短实际回执、取消；内置原生验收路径 |
+| src/ClearDesk.Desktop/WidgetWindow.xaml(.cs)、WidgetHost.cs | 独立歌词/猫窗口及音乐显示订阅 |
+| src/ClearDesk.Desktop/DesktopLayer.cs、DesktopProbe.cs | 桌面容器查找、自己的子窗口挂载与 DPI 定位；显式 Win+D 及真实输入验收 |
+| src/ClearDesk.Desktop/CodexPlanner.cs | Codex CLI 推理适配器、受约束 JSON、禁用工具、超时/取消清理 |
+| src/ClearDesk.Desktop/StateStore.cs、WindowsActions.cs、MusicSource.cs | 原子存储、限定网站/软件启动、网易云媒体适配 |
+| tests/ClearDesk.Checks/Program.cs | 核心边界与失败行为检查 |
+| scripts/run.ps1、启动清桌.cmd | 无构建产物时自动发布并启动 |
+
+## 开发与验证
+
+在根目录运行；修改前按 workbook 登记独立缓存及使用的输出位置。下面的 artifacts 位置是约定的本地输出，均不提交 Git。
+
+```powershell
+rtk proxy dotnet publish src/ClearDesk.Desktop/ClearDesk.Desktop.csproj -c Release --self-contained false --artifacts-path artifacts/build -o artifacts/app --nologo
+rtk proxy dotnet run --project tests/ClearDesk.Checks/ClearDesk.Checks.csproj --artifacts-path artifacts/checks --nologo
+```
+
+真实原生验收会调用 AI、创建测试窗口并实际发送一次 Bilibili 打开请求。使用独立临时目录，测试配置不写入正式配置；测试结束自动退出，结果为 `smoke.json` 或 `error.txt`。
+
+```powershell
+$taskSmoke = Join-Path ([IO.Path]::GetTempPath()) ('cleardesk-smoke-' + [Guid]::NewGuid().ToString('N'))
+$taskApp = Join-Path (Get-Location) 'artifacts/app/ClearDesk.exe'
+$taskProcess = Start-Process -FilePath $taskApp -ArgumentList "--smoke-test `"$taskSmoke`"" -WindowStyle Normal -PassThru
+$taskProcess.WaitForExit()
+$taskProcess.ExitCode
+Get-Content -LiteralPath (Join-Path $taskSmoke 'smoke.json') -Encoding UTF8
+```
+
+`main.png` 和各组件 PNG 是运行中实际 WPF 控件的渲染，不是合成桌面截图。`NativeProbe.cs` 另查原生 HWND、Windows 可见样式与物理窗口矩形；可见样式不表示窗口始终未被其他软件遮挡。
+
+将 `--smoke-test` 换为 `--capture-preview` 可只恢复对应测试目录 `data/desktop.json` 并生成外观预览，避免重复 AI 请求和网站启动。该模式输出 render.json，不证明 AI 执行。
+
+`--desktop-smoke <独立目录>` 不调用 AI；创建自己的普通验收窗口，实际发送 Win+D，核验其最小化及桌面组件点命中，并只向本程序已获得原生焦点的输入框发送测试字符，然后再次 Win+D 恢复软件、关闭自己的验收窗口并恢复鼠标位置。输出 desktop-smoke.json。`--close-smoke <独立目录>` 验证请求途中关闭会先等待 AI 取消/清理，再关闭主入口，输出 close-smoke.json。
+
+正式交付证据将保存在 `artifacts/evidence/`，结论与保留项集中记录于 `docs/verification-v01.md`。
+
+AI 接入采用 [Codex 官方非交互模式](https://learn.chatgpt.com/docs/non-interactive-mode) 的结构化输出；透明视图采用 [WPF AllowsTransparency](https://learn.microsoft.com/dotnet/api/system.windows.window.allowstransparency)，桌面子窗口挂载遵守 [SetParent 的样式与 DPI 约束](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setparent)。

@@ -1,0 +1,57 @@
+using System.IO;
+using System.Threading;
+using System.Windows;
+using ClearDesk.Core;
+
+namespace ClearDesk.Desktop;
+
+public partial class App : Application
+{
+    private Mutex? _instance;
+    private WidgetHost? _host;
+    private MusicSource? _music;
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        _instance = new Mutex(true, "Local\\ClearDeskDesktopAgent", out var first);
+        if (!first) { MessageBox.Show("清桌已经在运行。按 Win+D 可看到桌面对话入口。", "清桌"); Shutdown(); return; }
+        try
+        {
+            var work = SystemParameters.WorkArea;
+            var screen = new ScreenArea(work.Left, work.Top, work.Width, work.Height);
+            var dataRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClearDesk");
+            if (e.Args.Length == 2 && e.Args[0] is "--smoke-test" or "--capture-preview" or "--close-smoke" or "--desktop-smoke") dataRoot = Path.Combine(Path.GetFullPath(e.Args[1]), "data");
+            var store = new StateStore(dataRoot, screen);
+            var state = store.Load(out var warning);
+            _music = new MusicSource();
+            var desktop = new DesktopLayer();
+            _host = new WidgetHost(_music, desktop);
+            var external = new WindowsActions(_music);
+            var controller = new DesktopController(state, screen, store, _host, external);
+            var window = new MainWindow(controller, _host, new CodexPlanner(dataRoot), screen, warning);
+            MainWindow = window;
+            window.Show();
+            desktop.Attach(window, screen.X + Math.Max(0, screen.Width - window.Width - 24), screen.Y + Math.Max(0, screen.Height - window.Height - 24));
+            _music.Start();
+            if (e.Args.Length == 2 && e.Args[0] == "--smoke-test")
+                _ = window.RunSmokeAsync(Path.GetFullPath(e.Args[1]));
+            if (e.Args.Length == 2 && e.Args[0] == "--capture-preview")
+                _ = window.RunCapturePreviewAsync(Path.GetFullPath(e.Args[1]));
+            if (e.Args.Length == 2 && e.Args[0] == "--close-smoke")
+                _ = window.RunCloseSmokeAsync(Path.GetFullPath(e.Args[1]));
+            if (e.Args.Length == 2 && e.Args[0] == "--desktop-smoke")
+                _ = window.RunDesktopSmokeAsync(Path.GetFullPath(e.Args[1]));
+        }
+        catch (Exception error)
+        {
+            if (e.Args.Length == 2 && e.Args[0].StartsWith("--", StringComparison.Ordinal))
+            { var output = Path.GetFullPath(e.Args[1]); Directory.CreateDirectory(output); File.WriteAllText(Path.Combine(output, "error.txt"), error.ToString()); }
+            else MessageBox.Show("启动失败：" + error.Message, "清桌");
+            Shutdown(1);
+        }
+    }
+    protected override void OnExit(ExitEventArgs e)
+    {
+        _host?.Dispose(); _music?.Dispose(); _instance?.Dispose(); base.OnExit(e);
+    }
+}

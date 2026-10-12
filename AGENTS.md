@@ -1,0 +1,31 @@
+# 清桌 · Windows 桌面 Agent
+
+Windows 自用应用，清爽 Mac 风格。用户要求真实 AI 理解并操作桌面，同时保留细调入口。主代理开发，不使用子代理。开始对应任务前读取下表技能，用户的新要求优先。
+
+## 项目技能
+
+2026-10-12 按新项目规则扫描了本会话完整技能目录、实际 C:/Users/jacky/.codex/skills（含 .system）、C:/Users/jacky/.agents/skills、项目技能目录及本会话各已启用插件的精确版本技能目录。项目内技能目录不存在。额外本地技能 review-agent、teach 已纳入候选，没有当前用途。未扫描其他插件缓存历史版本或整个磁盘。
+
+采用 .NET 10 / WPF 原生 Windows 窗口；Apple 相关技能只采用界面原则，不引入 Apple API、Xcode 或 Swift 技术栈。ChatGPT Pets 面向另一个产品，不适用于本程序的小猫。
+
+| 技能 | 触发条件 | 项目用途 | 有效路径 |
+| --- | --- | --- | --- |
+| brainstorming | 需求、产品或交互仍有实质歧义 | 初步讨论已执行；后续范围变化时使用 | C:/Users/jacky/.codex/skills/brainstorming/SKILL.md |
+| project-workbook | 修改项目或共享产物前 | 登记范围及独立临时产物，结束清理 | C:/Users/jacky/.codex/skills/project-workbook/SKILL.md |
+| decoupling-check | 功能、修复、代码计划 | 前置责任契约和后置实际调用链审查 | C:/Users/jacky/.codex/skills/decoupling-check/SKILL.md |
+| writing-plans | 跨模块实施或复杂依赖 | 在 docs/plans 保存范围和验收约定 | C:/Users/jacky/.codex/skills/writing-plans/SKILL.md |
+| ios-hig-design | 新增、修改或审查 UI | 清晰层级、系统字体、克制颜色、可访问性 | C:/Users/jacky/.codex/skills/ios-hig-design/SKILL.md |
+| widgetkit | 紧凑组件、悬浮面板 | 组件尺寸、信息优先级及空/失败状态 | C:/Users/jacky/.codex/skills/widgetkit/SKILL.md |
+| avoid-ai-design | 页面或前端 UI 设计与复查 | 避免模板化视觉，尊重用户 Mac 风格选择 | C:/Users/jacky/.agents/skills/avoid-ai-design/SKILL.md |
+| openai-docs | Codex AI 接入 | 查官方文档并核对本机 CLI 能力 | C:/Users/jacky/.codex/skills/.system/openai-docs/SKILL.md |
+| systematic-debugging | 缺陷、失败或意外行为 | 先复现和定位原因再修复 | C:/Users/jacky/.codex/skills/systematic-debugging/SKILL.md |
+| verification-before-completion | 交付功能前 | 核实构建、测试、真实窗口和视觉证据 | C:/Users/jacky/.codex/skills/verification-before-completion/SKILL.md |
+| maintaining-handoff-docs | 实质开发完成 | 更新 HANDOFF.md 和 RUNBOOK.md | C:/Users/jacky/.codex/skills/maintaining-handoff-docs/SKILL.md |
+
+## 边界与完成
+
+- Core 不依赖 WPF、Win32 或 Codex。UI 通过命令修改状态，歌词源由独立适配器提供。
+- 模型只输出受约束动作；本地验证整个计划，执行器不接受 shell 命令或任意文件路径。
+- 不展示伪造的实时歌词；无来源时显示等待/导入提示。窗口创建成功与音乐接入完成分开报告。
+- 保留已有更改；临时数据在 workbook 指定的独立缓存区。最终发布输出在 artifacts/，不提交生成文件。
+- 新项目维护 HANDOFF.md、RUNBOOK.md。完成单元验证后本地提交；仅对已配置的当前远端正常推送一次，失败停止，无远端则报告。

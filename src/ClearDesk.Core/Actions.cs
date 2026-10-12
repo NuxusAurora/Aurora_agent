@@ -1,0 +1,178 @@
+using System.Text.RegularExpressions;
+
+namespace ClearDesk.Core;
+
+public static partial class Actions
+{
+    public static readonly string[] Kinds = ["set_lyrics_count", "set_cat_count", "move_widget", "set_font", "set_color", "remove_widget", "open_website", "open_app", "media_control", "undo", "import_lrc", "quit"];
+    public static readonly string[] Apps = ["cloudmusic", "vscode", "word", "codex"];
+    private static readonly HashSet<string> WebHosts = new(StringComparer.OrdinalIgnoreCase)
+    { "www.bilibili.com", "bilibili.com", "music.163.com", "github.com", "chatgpt.com", "www.bing.com", "www.google.com" };
+
+    public static bool IsExternal(DesktopAction action) => action.Kind is "open_website" or "open_app" or "media_control" or "import_lrc" or "quit";
+    public static (double Width, double Height) Size(Widget widget) => widget.Kind == "lyrics" ? (360, 194) : (178, 188);
+
+    public static DesktopState ValidateAndProject(DesktopState state, ActionPlan plan, ScreenArea screen)
+    {
+        if (plan.Actions is null || plan.Actions.Length > 12) throw new ArgumentException("一次最多执行 12 个操作。");
+        if (plan.Actions.Any(x => x?.Kind is "undo" or "quit") && plan.Actions.Length != 1)
+            throw new ArgumentException("撤销或退出需要单独说一句。");
+        var projected = state.Copy();
+        foreach (var action in plan.Actions) projected = Apply(projected, action, screen);
+        return projected;
+    }
+
+    public static DesktopState ValidateStored(DesktopState state, ScreenArea screen)
+    {
+        if (state.Version != 1 || state.Widgets is null || state.Widgets.Length > 7 || state.Revision < 0)
+            throw new ArgumentException("桌面配置版本或内容不受支持。");
+        if (state.Widgets.Any(x => x is null)) throw new ArgumentException("桌面配置含有空组件。");
+        if (state.Widgets.Select(x => x.Id).Distinct().Count() != state.Widgets.Length)
+            throw new ArgumentException("组件身份重复。");
+        foreach (var widget in state.Widgets)
+        {
+            if (widget is null || widget.Kind is not ("lyrics" or "cat") || widget.Id is null || !IdPattern().IsMatch(widget.Id) || !widget.Id.StartsWith(widget.Kind + "-", StringComparison.Ordinal) ||
+                !double.IsFinite(widget.X) || !double.IsFinite(widget.Y) || !double.IsFinite(widget.FontSize) ||
+                widget.FontSize is < 12 or > 38 || widget.Color is null || !ColorPattern().IsMatch(widget.Color))
+                throw new ArgumentException("桌面配置包含无效组件。");
+        }
+        if (state.Widgets.Count(x => x.Kind == "lyrics") > 4 || state.Widgets.Count(x => x.Kind == "cat") > 3)
+            throw new ArgumentException("组件数量超出范围。");
+        return state with { Widgets = state.Widgets.Select(x => Clamp(x with { Pinned = false }, screen)).ToArray() };
+    }
+
+    public static DesktopState Apply(DesktopState state, DesktopAction action, ScreenArea screen)
+    {
+        if (action is null || !Kinds.Contains(action.Kind)) throw new ArgumentException("这个桌面操作暂不支持。");
+        if (!double.IsFinite(screen.Width) || !double.IsFinite(screen.Height) || screen.Width < 360 || screen.Height < 240)
+            throw new ArgumentException("屏幕范围不可用。");
+        var list = state.Widgets.ToList();
+        switch (action.Kind)
+        {
+            case "undo":
+            case "quit":
+                return state;
+            case "import_lrc":
+                ValidateLrcPath(action.LrcPath); return state;
+            case "open_website":
+                ValidateUrl(action.Url); return state;
+            case "open_app":
+                if (action.App is null || !Apps.Contains(action.App)) throw new ArgumentException("只能打开已接入的软件。");
+                return state;
+            case "media_control":
+                if (action.Target is not ("play_pause" or "next" or "previous")) throw new ArgumentException("音乐操作无效。");
+                return state;
+            case "set_lyrics_count":
+            case "set_cat_count":
+                var kind = action.Kind == "set_lyrics_count" ? "lyrics" : "cat";
+                var max = kind == "lyrics" ? 4 : 3;
+                if (action.Count is null || action.Count < 0 || action.Count > max) throw new ArgumentException($"{(kind == "lyrics" ? "歌词" : "小猫")}数量需要在 0–{max} 之间。");
+                var existing = list.Where(x => x.Kind == kind).ToArray();
+                foreach (var excess in existing.Skip(action.Count.Value)) list.Remove(excess);
+                for (var n = existing.Length; n < action.Count; n++)
+                {
+                    var index = 1;
+                    while (list.Any(x => x.Id == $"{kind}-{index}")) index++;
+                    var basis = existing.FirstOrDefault();
+                    var widget = basis is null ? new Widget($"{kind}-{index}", kind, screen.X + 36, screen.Y + 80) : basis with { Id = $"{kind}-{index}", X = basis.X + 380 * n };
+                    if (kind == "cat")
+                    {
+                        var lyric = list.LastOrDefault(x => x.Kind == "lyrics");
+                        if (lyric is not null) widget = widget with { X = lyric.X + Size(lyric).Width + 16, Y = lyric.Y };
+                    }
+                    list.Add(Clamp(widget, screen));
+                }
+                break;
+            default:
+                var targets = Resolve(list, action.Target);
+                foreach (var widget in targets)
+                {
+                    Widget changed = widget;
+                    switch (action.Kind)
+                    {
+                        case "remove_widget": list.Remove(widget); continue;
+                        case "set_font":
+                            if (action.FontSize is null || !double.IsFinite(action.FontSize.Value) || action.FontSize is < 12 or > 38)
+                                throw new ArgumentException("歌词字号需要在 12–38 之间。");
+                            if (widget.Kind != "lyrics") throw new ArgumentException("小猫不使用歌词字号。");
+                            changed = widget with { FontSize = action.FontSize.Value }; break;
+                        case "set_color":
+                            if (action.Color is null || !ColorPattern().IsMatch(action.Color)) throw new ArgumentException("颜色需要使用 #RRGGBB。");
+                            changed = widget with { Color = action.Color }; break;
+                        case "move_widget": changed = Move(widget, action, list, screen); break;
+                    }
+                    list[list.FindIndex(x => x.Id == widget.Id)] = Clamp(changed, screen);
+                }
+                break;
+        }
+        return state with { Revision = checked(state.Revision + 1), Widgets = [.. list] };
+    }
+
+    public static Uri ValidateUrl(string? url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != "https" ||
+            !string.IsNullOrEmpty(uri.UserInfo) || !uri.IsDefaultPort || !WebHosts.Contains(uri.IdnHost))
+            throw new ArgumentException("第一版支持 Bilibili、网易云、GitHub、ChatGPT、Bing 和 Google 的 HTTPS 网页。");
+        return uri;
+    }
+
+    public static void ValidateLrcPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path) ||
+            path.StartsWith(@"\\", StringComparison.Ordinal) || !string.Equals(Path.GetExtension(path), ".lrc", StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("请在这句话中写出本地 LRC 文件的完整路径。");
+    }
+
+    private static Widget[] Resolve(List<Widget> widgets, string? target)
+    {
+        var results = target switch
+        {
+            "all_lyrics" => widgets.Where(x => x.Kind == "lyrics").ToArray(),
+            "all_cats" => widgets.Where(x => x.Kind == "cat").ToArray(),
+            "all_widgets" => widgets.ToArray(),
+            "last_created" => widgets.TakeLast(1).ToArray(),
+            _ => widgets.Where(x => x.Id == target).ToArray()
+        };
+        if (results.Length == 0) throw new ArgumentException("没有找到要调整的组件，请先添加它。");
+        return results;
+    }
+
+    private static Widget Move(Widget widget, DesktopAction action, List<Widget> list, ScreenArea screen)
+    {
+        var (w, h) = Size(widget);
+        double x = widget.X, y = widget.Y;
+        if (action.Anchor is "left_of" or "right_of" or "above" or "below")
+        {
+            var reference = list.FirstOrDefault(t => t.Id == action.Reference);
+            if (reference is null || reference.Id == widget.Id) throw new ArgumentException("相邻定位需要另一个已存在的组件。");
+            var (rw, rh) = Size(reference);
+            (x, y) = action.Anchor switch
+            {
+                "left_of" => (reference.X - w - 16, reference.Y),
+                "right_of" => (reference.X + rw + 16, reference.Y),
+                "above" => (reference.X, reference.Y - h - 16),
+                _ => (reference.X, reference.Y + rh + 16)
+            };
+        }
+        else (x, y) = action.Anchor switch
+        {
+            "top_left" => (screen.X + 28, screen.Y + 28),
+            "top_right" => (screen.X + screen.Width - w - 28, screen.Y + 28),
+            "bottom_left" => (screen.X + 28, screen.Y + screen.Height - h - 28),
+            "bottom_right" => (screen.X + screen.Width - w - 28, screen.Y + screen.Height - h - 28),
+            "center" => (screen.X + (screen.Width - w) / 2, screen.Y + (screen.Height - h) / 2),
+            "absolute" when action.X is not null && action.Y is not null => (action.X.Value, action.Y.Value),
+            "offset" when action.X is not null && action.Y is not null => (widget.X + action.X.Value, widget.Y + action.Y.Value),
+            _ => throw new ArgumentException("组件位置没有说清楚。")
+        };
+        if (!double.IsFinite(x) || !double.IsFinite(y)) throw new ArgumentException("组件坐标无效。");
+        return widget with { X = x, Y = y };
+    }
+    private static Widget Clamp(Widget widget, ScreenArea screen)
+    {
+        var (w, h) = Size(widget);
+        return widget with { X = Math.Clamp(widget.X, screen.X, screen.X + Math.Max(0, screen.Width - w)), Y = Math.Clamp(widget.Y, screen.Y, screen.Y + Math.Max(0, screen.Height - h)) };
+    }
+    [GeneratedRegex("^#[0-9A-Fa-f]{6}$")] private static partial Regex ColorPattern();
+    [GeneratedRegex("^(lyrics|cat)-[1-9][0-9]*$")] private static partial Regex IdPattern();
+}

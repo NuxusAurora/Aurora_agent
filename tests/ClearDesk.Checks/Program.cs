@@ -1,0 +1,89 @@
+using System.Text.Json;
+using ClearDesk.Core;
+
+var screen = new ScreenArea(0, 0, 1920, 1040);
+var checks = 0;
+void Assert(bool value, string name) { if (!value) throw new Exception("FAIL: " + name); checks++; Console.WriteLine("PASS " + name); }
+void Reject(Action run, string name) { try { run(); } catch (ArgumentException) { Assert(true, name); return; } throw new Exception("FAIL accepted: " + name); }
+var store = new FakeStore(); var host = new FakeHost(); var external = new FakeExternal();
+var controller = new DesktopController(DesktopState.Initial, screen, store, host, external);
+var report = await controller.ExecuteAsync(new("", [new("set_lyrics_count", Count: 2), new("set_cat_count", Count: 1)]), 0);
+Assert(report.Success && host.Current.Widgets.Length == 3, "create two distinct lyrics windows and a cat");
+var original = controller.Snapshot;
+Assert(original.Widgets.Select(x => x.Id).Distinct().Count() == 3, "stable unique instance identities");
+await controller.ExecuteAsync(new("", [new("set_font", Target: "lyrics-2", FontSize: 28), new("move_widget", Target: "cat-1", Anchor: "below", Reference: "lyrics-1")]), original.Revision);
+Assert(controller.Snapshot.Widgets.Single(x => x.Id == "lyrics-1").FontSize == 20 && controller.Snapshot.Widgets.Single(x => x.Id == "lyrics-2").FontSize == 28, "instance styles stay independent");
+Assert(controller.Snapshot.Widgets.Single(x => x.Id == "cat-1").Y == 290, "relative placement uses referenced bounds");
+var undone = await controller.ExecuteAsync(new("", [new("undo")]), controller.Snapshot.Revision);
+Assert(undone.Success && controller.Snapshot.Widgets.SequenceEqual(original.Widgets), "AI undo action restores full compound adjustment");
+Reject(() => Actions.ValidateAndProject(controller.Snapshot, new("", [new("undo"), new("open_website", Url: "https://www.bilibili.com/")]), screen), "undo cannot mix with external actions");
+Reject(() => Actions.ValidateAndProject(controller.Snapshot, new("", [new("quit"), new("set_cat_count", Count: 0)]), screen), "quit cannot discard pending operations");
+var empty = new DesktopController(DesktopState.Initial, screen, new FakeStore(), new FakeHost(), new FakeExternal());
+Assert(!(await empty.ExecuteAsync(new("", [new("undo")]), 0)).Success, "no history undo reports no change truthfully");
+var importPlan = new ActionPlan("", [new("open_website", Url: "https://www.bilibili.com/"), new("import_lrc", LrcPath: @"C:\Music\song.lrc")]);
+try { await controller.ExecuteAsync(importPlan, controller.Snapshot.Revision, userRequest: "导入歌词"); throw new Exception("invented path accepted"); } catch (ArgumentException) { Assert(external.Calls == 0, "invented file path rejects entire batch before launching website"); }
+Reject(() => Actions.ValidateLrcPath(@"\\server\music\song.lrc"), "network LRC paths are rejected");
+Reject(() => Actions.ValidateLrcPath(@"C:\Music\script.ps1"), "import accepts only LRC");
+Reject(() => Actions.ValidateLrcPath("song.lrc"), "import requires full local path");
+var imported = await controller.ExecuteAsync(new("", [new("import_lrc", LrcPath: @"C:\Music\song.lrc")]), controller.Snapshot.Revision, userRequest: @"导入 C:\Music\song.lrc");
+Assert(imported.Success && external.Calls == 1 && controller.Snapshot.Widgets.SequenceEqual(original.Widgets), "explicit user path reaches import adapter without changing layout");
+external.Calls = 0;
+var copied = controller.Snapshot; copied.Widgets[0] = copied.Widgets[0] with { FontSize = 38 };
+Assert(controller.Snapshot.Widgets[0].FontSize == 20, "snapshot array cannot mutate controller state");
+Reject(() => Actions.ValidateAndProject(controller.Snapshot, new("", [new("open_website", Url: "https://www.bilibili.com/"), new("set_lyrics_count", Count: 500)]), screen), "whole plan rejects excessive windows");
+try { await controller.ExecuteAsync(new("", [new("open_website", Url: "https://www.bilibili.com/"), new("move_widget", Target: "missing", Anchor: "center")]), controller.Snapshot.Revision); } catch (ArgumentException) { }
+Assert(external.Calls == 0, "invalid later action prevents preceding external side effect");
+foreach (var badUrl in new[] { "file:///C:/Windows/System32/cmd.exe", "javascript:alert(1)", "https://www.bilibili.com.evil.example/", "https://user:password@www.bilibili.com/", "https://127.0.0.1/", "https://www.bilibili.com:8443/" })
+    Reject(() => Actions.ValidateUrl(badUrl), "reject unsafe URL " + badUrl.Split(':')[0]);
+Assert(Actions.ValidateUrl("https://www.bilibili.com/").Host == "www.bilibili.com", "accept actual Bilibili HTTPS");
+Reject(() => Actions.Apply(controller.Snapshot, new("move_widget", Target: "lyrics-1", Anchor: "absolute", X: double.NaN, Y: 0), screen), "reject non-finite coordinate");
+await controller.ExecuteAsync(new("", [new("move_widget", Target: "lyrics-1", Anchor: "absolute", X: -9999, Y: 9999)]), controller.Snapshot.Revision);
+Assert(controller.Snapshot.Widgets[0].X == 0 && controller.Snapshot.Widgets[0].Y == 846, "clamp against working area and widget size");
+try { await controller.ExecuteAsync(new("", [new("set_cat_count", Count: 3)]), original.Revision); throw new Exception("stale accepted"); } catch (InvalidOperationException) { Assert(true, "reject stale AI plan after a newer adjustment"); }
+var beforeFailure = controller.Snapshot;
+store.Fail = true;
+var failedSave = await controller.ExecuteAsync(new("", [new("set_lyrics_count", Count: 4)]), beforeFailure.Revision);
+Assert(!failedSave.Success && controller.Snapshot.Widgets.SequenceEqual(beforeFailure.Widgets) && host.Current.Widgets.SequenceEqual(beforeFailure.Widgets), "storage failure keeps state and rendered widgets consistent");
+store.Fail = false; host.FailNext = true;
+var failedHost = await controller.ExecuteAsync(new("", [new("set_cat_count", Count: 2)]), beforeFailure.Revision);
+Assert(!failedHost.Success && store.Current!.Widgets.SequenceEqual(beforeFailure.Widgets) && controller.Snapshot.Widgets.SequenceEqual(beforeFailure.Widgets), "host failure rolls storage and state back");
+external.Fail = true;
+var externalFail = await controller.ExecuteAsync(new("", [new("set_cat_count", Count: 2), new("open_website", Url: "https://www.bilibili.com/"), new("set_font", Target: "lyrics-1", FontSize: 30)]), controller.Snapshot.Revision);
+Assert(externalFail.Results.Length == 2 && !externalFail.Success && controller.Snapshot.Widgets[0].FontSize == 20, "external failure reports actual partial completion and stops remaining actions");
+controller.Undo(); Assert(controller.Snapshot.Widgets.SequenceEqual(beforeFailure.Widgets), "successful part remains undoable after external failure");
+using (var cancel = new CancellationTokenSource())
+{
+    cancel.Cancel();
+    try { await controller.ExecuteAsync(new("", [new("set_cat_count", Count: 3)]), controller.Snapshot.Revision, cancel.Token); } catch (OperationCanceledException) { }
+    Assert(controller.Snapshot.Widgets.SequenceEqual(beforeFailure.Widgets), "cancellation before execution leaves state unchanged");
+}
+var saved = JsonSerializer.Serialize(controller.Snapshot, JsonData.Options);
+Assert(Actions.ValidateStored(JsonSerializer.Deserialize<DesktopState>(saved, JsonData.Options)!, screen).Widgets.SequenceEqual(controller.Snapshot.Widgets), "versioned state round trips");
+Reject(() => Actions.ValidateStored(new(9, 0, []), screen), "unknown persistence version rejected");
+Reject(() => Actions.ValidateStored(new(1, 0, [null!]), screen), "null stored widget rejected cleanly");
+Reject(() => Actions.ValidateStored(new(1, 0, [new("cat-1", "lyrics", 0, 0)]), screen), "persisted identity must match kind");
+Assert(!Actions.ValidateStored(new(1, 0, [new("lyrics-1", "lyrics", 36, 80, Pinned: true)]), screen).Widgets[0].Pinned, "legacy floating pin normalizes to desktop mode");
+Reject(() => Actions.Apply(controller.Snapshot, new("set_pinned", Target: "all_widgets", Enabled: true), screen), "desktop mode cannot create topmost overlays");
+using var schema = JsonDocument.Parse(PlanSchema.Create());
+Assert(schema.RootElement.GetProperty("additionalProperties").GetBoolean() == false && schema.RootElement.GetProperty("properties").GetProperty("actions").GetProperty("items").GetProperty("properties").GetProperty("kind").GetProperty("enum").GetArrayLength() == Actions.Kinds.Length, "schema derives supported actions from shared contract");
+var lines = Lrc.Parse("[offset:500]\n[00:01.00][00:03.00]自写的第一行\n[00:05.50]自写的第二行");
+Assert(lines.Length == 3 && Lrc.Current(lines, TimeSpan.FromSeconds(0.6)) == "自写的第一行" && Lrc.Current(lines, TimeSpan.FromSeconds(5.1)) == "自写的第二行", "LRC supports multiple timestamps and offsets");
+Reject(() => Lrc.Parse("no timestamp"), "invalid lyrics rejected instead of fake playback");
+Console.WriteLine($"{checks} checks passed");
+
+sealed class FakeStore : IStateStore
+{
+    public bool Fail; public DesktopState? Current;
+    public void Save(DesktopState state) { if (Fail) throw new IOException("fake storage failure"); Current = state.Copy(); }
+}
+sealed class FakeHost : IWidgetHost
+{
+    public bool FailNext; public DesktopState Current = DesktopState.Initial;
+    public void Apply(DesktopState state) { if (FailNext) { FailNext = false; throw new InvalidOperationException("fake host failure"); } Current = state.Copy(); }
+}
+sealed class FakeExternal : IExternalActions
+{
+    public int Calls; public bool Fail;
+    public Task<string> ExecuteAsync(DesktopAction action, CancellationToken cancellation)
+    { Calls++; if (Fail) throw new IOException("fake launch failure"); return Task.FromResult("launched"); }
+}
