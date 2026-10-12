@@ -26,7 +26,25 @@
 
 网页和软件启动无法通过组件撤销关闭。网页回执表示 Windows 接受了默认浏览器打开请求，不代表网页已经加载成功。软件仅在其注册安装路径或已接入的常用安装位置可用时启动，否则明确报告找不到。
 
-Aurora 沿用原有 ClearDesk 本机数据目录、内部命名空间、窗口容器身份和单实例互斥量，已有配置与旧实例保持兼容。桌面配置保存在 `%LOCALAPPDATA%/ClearDesk/desktop.json`。每条 AI 请求使用同目录 `ai-jobs/<随机ID>/`，请求结束或取消后清理。程序不读取或复制登录凭据，也不修改 Codex 全局配置。每次理解需要联网，使用已有 Codex 账户额度；网络问题会显示失败或最多 3 分钟超时。
+Aurora 沿用原有 ClearDesk 本机数据目录、内部命名空间、窗口容器身份和单实例互斥量，已有配置与旧实例保持兼容。桌面配置保存在 `%LOCALAPPDATA%/ClearDesk/desktop.json`。每条 AI 请求使用同目录 `ai-jobs/<随机ID>/`，请求结束或取消后清理；新建文件的默认持久工作区为 `agent-workspace/`。程序不读取或复制登录凭据，也不修改 Codex 全局配置。请求需要联网并使用已有 Codex 账户额度；最多 10 分钟后停止剩余工作，已经完成的系统操作可能保留。
+
+## 替我批准与系统操作
+
+Aurora 使用 Codex CLI 0.149.0 的原生「替我批准」模式：工作区内可执行命令与文件编辑，越界请求交给 Codex 自动审批，网络仍受工作区权限限制。可以说“亮一点”“把屏幕亮度调到50%”或“现在亮度是多少”；实际查询设备能力，执行后读回验证。系统操作成功不显示回执，查询答案、澄清或失败使用现有输入框反馈。无法执行时说明真实原因，不以关闭沙箱或改成完全访问重试。
+
+组件、底栏和模板仍使用已有本地动作；系统工具不会直接修改 Aurora 配置。组件撤销不回滚亮度、文件或其他系统操作；取消/退出会结束剩余工作并清理进程树。两类操作不构成跨系统的整体事务。权限模式等同于 Codex 替我批准；本轮开放的是 Shell、文件编辑和网页搜索，原生鼠标/浏览器界面、应用连接器和自主子代理未接入。
+
+调用参数为 `exec --approve-for-me -c default_permissions=":workspace"`，保留本机登录而忽略用户 config.toml，仅本次进程使用指定配置。实际生效的是 `on-request` + `auto_review` + `:workspace`；新版 CLI 的旧 sandbox_policy 字段可仍显示 read-only，应核对 active_permission_profile 及文件系统策略。不要同时传 --sandbox，它与 --approve-for-me 互斥。自动审批需要保留会话供 reviewer 分叉，记录按 Codex 默认存入 `%USERPROFILE%/.codex/sessions/`；每请求临时文件清理不等于删除这些会话记录。需要更新的 CLI 不会静默降级权限。
+
+源码入口仍为 `src/ClearDesk.Desktop/CodexPlanner.cs`；跨进程契约、失败与取消检查在 `tests/ClearDesk.AgentChecks/`。验证说明及真实调光证据见 [自动审批验证](docs/auto-review-verification.md)。独立交付构建为 `artifacts/auto-review-app/Aurora.exe`，正式 artifacts/app 的更新按 workbook 的活动任务资源约定串行进行。
+
+```powershell
+rtk proxy dotnet run --project tests/ClearDesk.AgentChecks/ClearDesk.AgentChecks.csproj --artifacts-path <本任务独立构建目录> -- <本任务独立测试目录>
+rtk proxy dotnet run --project tests/ClearDesk.AgentChecks/ClearDesk.AgentChecks.csproj --artifacts-path <本任务独立构建目录> -- --real <本任务独立测试目录>
+rtk proxy dotnet run --project tests/ClearDesk.AgentChecks/ClearDesk.AgentChecks.csproj --artifacts-path <本任务独立构建目录> -- --brightness <本任务独立测试目录>
+```
+
+`--real` 查询真实亮度并验证既有组件规划；`--brightness` 通过生产规划器实际改动 1 个百分点，在 finally 恢复原值并读回，证据写入测试目录 brightness-write.json。测试不启动额外 WPF 入口、不写正式组件配置，不证明所有硬件或其他系统任务都兼容。
 
 ## 一句话桌面模板
 

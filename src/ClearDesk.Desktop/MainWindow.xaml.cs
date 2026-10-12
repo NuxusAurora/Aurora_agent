@@ -183,11 +183,11 @@ public partial class MainWindow : Window
         Directory.CreateDirectory(output);
         try
         {
-            CodexPlanner.ValidateEvents("{\"type\":\"item.completed\",\"item\":{\"type\":\"error\",\"message\":\"startup diagnostic\"}}");
+            CodexPlanner.ValidateEvents("{\"type\":\"item.completed\",\"item\":{\"type\":\"command_execution\",\"status\":\"completed\",\"exit_code\":0}}\n{\"type\":\"turn.completed\"}");
             try
             {
-                CodexPlanner.ValidateEvents("{\"type\":\"item.completed\",\"item\":{\"type\":\"command_execution\"}}");
-                throw new Exception("AI 工具调用保护失效。");
+                CodexPlanner.ValidateEvents("{\"type\":\"turn.failed\",\"error\":{\"message\":\"approval denied\"}}");
+                throw new Exception("AI 失败计划保护失效。");
             }
             catch (InvalidOperationException) { }
             const string first = "让歌词变成两份，在边上加一只小猫，打开bilibili";
