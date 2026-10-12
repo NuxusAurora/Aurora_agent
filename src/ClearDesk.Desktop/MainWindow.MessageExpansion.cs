@@ -1,0 +1,193 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Threading;
+
+namespace ClearDesk.Desktop;
+
+// Presentation state only: requests, persisted layouts and native hosts keep their owners.
+public partial class MainWindow
+{
+    private const double CompactHeight = 44;
+    private string _fullFeedback = "";
+    private bool _messageExpanded;
+    private bool _messageOverflow;
+    private bool _messageClosed;
+    private int _messageMotionGeneration;
+    private AnimationClock? _messageHintClock;
+    private AnimationClock? _messageClickClock;
+    private DispatcherOperation? _messageRefresh;
+    private Action<double, double>? _placeInput;
+    internal bool MessageExpanded => _messageExpanded;
+    internal bool MessageOverflow => _messageOverflow;
+    internal string FullFeedback => _fullFeedback;
+    internal bool MessageMotionClean => _messageHintClock is null && _messageClickClock is null && !MessageRotation.HasAnimatedProperties;
+
+    private void InitializeMessageExpansion()
+    {
+        Request.TextChanged += (_, _) => QueueMessageRefresh();
+        Request.SizeChanged += (_, _) => QueueMessageRefresh();
+        Loaded += (_, _) => QueueMessageRefresh();
+        FeedbackScroll.IsHitTestVisible = false;
+        FeedbackScroll.PreviewMouseLeftButtonDown += (_, _) => Request.Focus();
+    }
+
+    internal void BindInputPlacement(Action<double, double> place)
+    {
+        _placeInput = place;
+        QueueMessageRefresh();
+    }
+
+    private void SetFeedback(string text)
+    {
+        _fullFeedback = text;
+        Feedback.Text = CompactText(text);
+        _messageExpanded = false;
+        FeedbackScroll.ScrollToTop();
+        QueueMessageRefresh();
+    }
+
+    private void ClearFeedback() => SetFeedback("");
+    private static string CompactText(string text) => string.Join(" ", text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    private void QueueMessageRefresh()
+    {
+        if (_messageClosed || _messageRefresh is { Status: DispatcherOperationStatus.Pending }) return;
+        _messageRefresh = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            _messageRefresh = null;
+            if (!_messageClosed) RefreshMessageExpansion();
+        }));
+    }
+
+    private FormattedText MeasureMessage(string text, bool input)
+    {
+        var control = input ? (Control)Request : null;
+        var measure = new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection,
+            new Typeface(control?.FontFamily ?? Feedback.FontFamily, control?.FontStyle ?? Feedback.FontStyle,
+                control?.FontWeight ?? Feedback.FontWeight, control?.FontStretch ?? Feedback.FontStretch),
+            control?.FontSize ?? Feedback.FontSize, Brushes.White, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        return measure;
+    }
+
+    private void RefreshMessageExpansion()
+    {
+        var input = Request.Text.Length > 0;
+        var text = input ? Request.Text : _fullFeedback;
+        var available = Math.Max(1, Request.ActualWidth - 4);
+        // Measure the complete string against the compact viewport, even while expanded.
+        // A manual line break also carries information hidden by the one-line view.
+        _messageOverflow = text.Length > 0 && (text.Contains('\n') || text.Contains('\r') || MeasureMessage(text, input).WidthIncludingTrailingWhitespace > available);
+        if (!_messageOverflow) _messageExpanded = false;
+        MarkToggle.IsEnabled = _messageOverflow;
+        AutomationProperties.SetName(MarkToggle, _messageExpanded ? "收起完整文字" : "展开完整文字");
+        AutomationProperties.SetHelpText(MarkToggle, _messageOverflow ? "单行未显示全部文字，点击标志展开或收起。" : "Aurora");
+        Request.TextWrapping = _messageExpanded ? TextWrapping.Wrap : TextWrapping.NoWrap;
+        Request.VerticalContentAlignment = _messageExpanded ? VerticalAlignment.Top : VerticalAlignment.Center;
+        Request.CaretBrush = !input && _fullFeedback.Length > 0 ? Brushes.Transparent : (Brush)FindResource("InputInk");
+        Request.VerticalScrollBarVisibility = _messageExpanded ? ScrollBarVisibility.Hidden : ScrollBarVisibility.Disabled;
+        Feedback.Text = _messageExpanded ? _fullFeedback : CompactText(_fullFeedback);
+        Feedback.TextWrapping = _messageExpanded ? TextWrapping.Wrap : TextWrapping.NoWrap;
+        Feedback.TextTrimming = _messageExpanded ? TextTrimming.None : TextTrimming.CharacterEllipsis;
+        Feedback.MaxHeight = _messageExpanded ? double.PositiveInfinity : 22;
+        Feedback.VerticalAlignment = _messageExpanded ? VerticalAlignment.Top : VerticalAlignment.Center;
+        FeedbackScroll.IsHitTestVisible = _messageExpanded && !input;
+        var height = CompactHeight;
+        if (_messageExpanded)
+        {
+            // Use the actual WPF control's wrapping and font fallback for height;
+            // this avoids both clipping and excess space around mixed Chinese/Latin text.
+            FrameworkElement content = input ? Request : Feedback;
+            content.Measure(new Size(Math.Max(1, Request.ActualWidth), double.PositiveInfinity));
+            height = Math.Clamp(Math.Ceiling(content.DesiredSize.Height) + 22, CompactHeight, Math.Max(CompactHeight, Math.Min(240, _screen.Height - 48)));
+        }
+        if (Math.Abs(Height - height) > 0.1)
+        {
+            Height = height;
+            var x = _screen.X + Math.Max(0, _screen.Width - Width - 24);
+            var y = _screen.Y + Math.Max(0, _screen.Height - height - 24);
+            if (_placeInput is { } place) place(x, y);
+            else { Left = x; Top = y; }
+        }
+        RefreshMessageHint();
+    }
+
+    private void MarkToggle_OnClick(object sender, RoutedEventArgs e)
+    {
+        RefreshMessageExpansion();
+        if (!_messageOverflow) return;
+        _messageExpanded = !_messageExpanded;
+        RefreshMessageExpansion();
+        FeedbackScroll.ScrollToTop();
+        Request.Focus();
+        if (IsBusy || !SystemParameters.ClientAreaAnimation) return;
+        // Opposite to the clockwise thinking motion. 120 degrees ends at the same
+        // visible orientation because the three identical feet are symmetric.
+        var generation = ++_messageMotionGeneration;
+        var from = ThinkingRotation.Angle;
+        var target = Math.Floor(from / 120) * 120 - 120;
+        var motion = new DoubleAnimation(from, target, TimeSpan.FromMilliseconds(360))
+        { EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } };
+        motion.Completed += (_, _) =>
+        {
+            if (_messageClosed || generation != _messageMotionGeneration) return;
+            StopMessageClick();
+        };
+        Timeline.SetDesiredFrameRate(motion, 60);
+        var previous = _messageClickClock;
+        _messageClickClock = (AnimationClock)motion.CreateClock(true);
+        ThinkingRotation.ApplyAnimationClock(RotateTransform.AngleProperty, _messageClickClock);
+        _messageClickClock.Controller?.Begin();
+        previous?.Controller?.Remove();
+    }
+
+    private void RefreshMessageHint()
+    {
+        var hint = _messageOverflow && !_messageExpanded && !IsBusy;
+        if (!hint || !SystemParameters.ClientAreaAnimation)
+        {
+            StopMessageHint();
+            AgentMark.Opacity = !IsBusy && hint ? 0.7 : IsBusy ? AgentMark.Opacity : 1;
+            return;
+        }
+        AgentMark.Opacity = 1;
+        if (_messageHintClock is not null) return;
+        var motion = new DoubleAnimation(0, 360, TimeSpan.FromSeconds(3)) { RepeatBehavior = RepeatBehavior.Forever };
+        Timeline.SetDesiredFrameRate(motion, 60);
+        _messageHintClock = (AnimationClock)motion.CreateClock(true);
+        MessageRotation.ApplyAnimationClock(RotateTransform.AngleProperty, _messageHintClock);
+        _messageHintClock.Controller?.Begin();
+    }
+
+    private void StopMessageHint()
+    {
+        _messageHintClock?.Controller?.Remove(); _messageHintClock = null;
+        MessageRotation.BeginAnimation(RotateTransform.AngleProperty, null);
+        MessageRotation.Angle = 0;
+    }
+
+    private void StopMessageClick()
+    {
+        _messageClickClock?.Controller?.Remove(); _messageClickClock = null;
+        ThinkingRotation.BeginAnimation(RotateTransform.AngleProperty, null);
+        ThinkingRotation.Angle = 0;
+    }
+
+    private void StopMessageMotion()
+    {
+        ++_messageMotionGeneration;
+        StopMessageHint();
+        StopMessageClick();
+    }
+
+    private void CloseMessageExpansion()
+    {
+        _messageClosed = true;
+        _messageRefresh?.Abort(); _messageRefresh = null;
+        _placeInput = null;
+        StopMessageMotion();
+    }
+}

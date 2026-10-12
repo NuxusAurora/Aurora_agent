@@ -31,8 +31,9 @@ public partial class MainWindow : Window
         Left = screen.X + Math.Max(0, screen.Width - Width - 24);
         Top = screen.Y + Math.Max(0, screen.Height - Height - 24);
         if (warning != "") ShowFeedback(warning);
+        InitializeMessageExpansion();
         Loaded += (_, _) => Request.Focus();
-        Closed += (_, _) => ResetMark();
+        Closed += (_, _) => { CloseMessageExpansion(); ResetMark(); };
         Closing += (_, args) =>
         {
             if (_request is null) return;
@@ -57,7 +58,7 @@ public partial class MainWindow : Window
             return (null, null);
         }
         Request.Clear();
-        Feedback.Text = "";
+        ClearFeedback();
         using var request = new CancellationTokenSource();
         var quitting = false;
         _request = request;
@@ -80,21 +81,22 @@ public partial class MainWindow : Window
                 string.Join(" ", report.Results.Where(x => !x.Success).Select(x => x.Message));
             Status.Text = report.Success ? "好了" : "有操作未完成";
             if (!report.Success) ShowFeedback(Result.Text);
-            else Feedback.Text = "";
+            else ClearFeedback();
             return (plan, report);
         }
-        catch (OperationCanceledException) { Status.Text = "已停止"; Feedback.Text = ""; Result.Text = "已停止剩余操作。已完成的组件调整可以说「撤销」。"; }
+        catch (OperationCanceledException) { Status.Text = "已停止"; ClearFeedback(); Result.Text = "已停止剩余操作。已完成的组件调整可以说「撤销」。"; }
         catch (Exception error) { Status.Text = "暂未完成"; ShowFeedback(error.Message); }
         finally
         {
             IsThinking = false;
             try { if (!_closeAfterRequest && !quitting) await SettleMarkAsync(); }
-            finally { ResetMark(); _request = null; if (_closeAfterRequest) Close(); }
+            finally { ResetMark(); _request = null; if (_closeAfterRequest) Close(); else QueueMessageRefresh(); }
         }
         return (null, null);
     }
     private void StartThinking()
     {
+        StopMessageMotion();
         IsThinking = true; var generation = ++_markGeneration;
         if (!SystemParameters.ClientAreaAnimation) { AgentMark.Opacity = 0.55; return; }
         // Ease into the cycle's slowest speed (75 degrees/second).
@@ -174,8 +176,7 @@ public partial class MainWindow : Window
     private void ShowFeedback(string text)
     {
         Result.Text = text;
-        var compact = string.Join(" ", text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        Feedback.Text = compact.Length <= 120 ? compact : compact[..117] + "…";
+        SetFeedback(text);
     }
 
     public async Task RunSmokeAsync(string output)
@@ -239,7 +240,7 @@ public partial class MainWindow : Window
     }
     private static void VerifyConversationOnly(DependencyObject root)
     {
-        if (root is Button or Slider or ComboBox || root is Window { ResizeMode: not ResizeMode.NoResize })
+        if (root is Button button && !(Window.GetWindow(button) is MainWindow main && button == main.MarkToggle) || root is Slider or ComboBox || root is Window { ResizeMode: not ResizeMode.NoResize })
             throw new InvalidOperationException("界面仍然包含手动调整控件。");
         for (var n = 0; n < VisualTreeHelper.GetChildrenCount(root); n++) VerifyConversationOnly(VisualTreeHelper.GetChild(root, n));
     }
@@ -270,7 +271,7 @@ public partial class MainWindow : Window
             Closed += (_, _) =>
             {
                 var jobs = Path.Combine(output, "data", "ai-jobs");
-                var cleaned = _request is null && !IsThinking && _markClock is null && !ThinkingRotation.HasAnimatedProperties && ThinkingRotation.Angle == 0 && MarkScales.All(scale => !scale.HasAnimatedProperties && scale.ScaleX == 1 && scale.ScaleY == 1) && (!Directory.Exists(jobs) || !Directory.EnumerateDirectories(jobs).Any());
+                var cleaned = _request is null && !IsThinking && _markClock is null && MessageMotionClean && !ThinkingRotation.HasAnimatedProperties && ThinkingRotation.Angle == 0 && MarkScales.All(scale => !scale.HasAnimatedProperties && scale.ScaleX == 1 && scale.ScaleY == 1) && (!Directory.Exists(jobs) || !Directory.EnumerateDirectories(jobs).Any());
                 File.WriteAllText(Path.Combine(output, "close-smoke.json"), JsonSerializer.Serialize(new { passed = cleaned, waited_for_request_cleanup = cleaned, thinking_stopped_before_close = cleaned, scale_clocks_removed_before_close = cleaned }, JsonData.Options));
             };
             var pending = RunRequestAsync("再加一份歌词");

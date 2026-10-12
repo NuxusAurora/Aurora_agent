@@ -9,7 +9,9 @@
   <Border Background="{StaticResource InputSurface}" BorderBrush="{StaticResource InputStroke}" BorderThickness="1" CornerRadius="16" Margin="6" Padding="12,3">
     <Grid>
       <Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-      <Viewbox x:Name="AgentMark" Width="28" Height="28" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.Name="Aurora">
+      <Button x:Name="MarkToggle" Width="32" Height="28" HorizontalAlignment="Left" VerticalAlignment="Top" Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand" IsEnabled="False" Click="MarkToggle_OnClick" AutomationProperties.Name="展开完整文字">
+        <Button.Template><ControlTemplate TargetType="Button"><Border Background="Transparent"><ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/></Border></ControlTemplate></Button.Template>
+      <Viewbox x:Name="AgentMark" Width="28" Height="28" IsHitTestVisible="False" AutomationProperties.Name="Aurora">
         <Grid Width="32" Height="32">
           <Grid x:Name="ThinkingFeet" RenderTransformOrigin="0.5,0.5">
             <Grid.RenderTransform><RotateTransform x:Name="ThinkingRotation"/></Grid.RenderTransform>
@@ -24,14 +26,16 @@
             </Path>
           </Grid>
           <Path x:Name="CenterHexagon" Fill="{StaticResource InputInk}" Data="M 12.5,9.9378 L 19.5,9.9378 L 23,16 L 19.5,22.0622 L 12.5,22.0622 L 9,16 Z">
-            <Path.RenderTransform><ScaleTransform x:Name="CenterScale" CenterX="16" CenterY="16"/></Path.RenderTransform>
+            <Path.RenderTransform><TransformGroup><ScaleTransform x:Name="CenterScale" CenterX="16" CenterY="16"/><RotateTransform x:Name="MessageRotation" CenterX="16" CenterY="16"/></TransformGroup></Path.RenderTransform>
           </Path>
         </Grid>
       </Viewbox>
+      </Button>
       <TextBox x:Name="Request" Grid.Column="1" BorderThickness="0" Background="Transparent" Foreground="{StaticResource InputInk}" CaretBrush="{StaticResource InputInk}" SelectionBrush="#586273" Padding="0" FontSize="14" TextWrapping="NoWrap" AcceptsReturn="False" MaxLength="4000" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Hidden" VerticalContentAlignment="Center" AutomationProperties.Name="告诉Aurora你的需求" PreviewKeyDown="Request_OnPreviewKeyDown"/>
-      <TextBlock x:Name="Feedback" Grid.Column="1" FontSize="13" LineHeight="18" MaxHeight="22" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Foreground="{StaticResource InputMuted}" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.LiveSetting="Polite">
-        <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=Request}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
-      </TextBlock>
+      <ScrollViewer x:Name="FeedbackScroll" Grid.Column="1" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" VerticalAlignment="Stretch">
+        <ScrollViewer.Style><Style TargetType="ScrollViewer"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=Request}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></ScrollViewer.Style>
+        <TextBlock x:Name="Feedback" FontSize="13" LineHeight="18" MaxHeight="22" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Foreground="{StaticResource InputMuted}" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.LiveSetting="Polite"/>
+      </ScrollViewer>
       <TextBlock x:Name="Status" Visibility="Collapsed"/>
       <TextBlock x:Name="Result" Visibility="Collapsed"/>
     </Grid>

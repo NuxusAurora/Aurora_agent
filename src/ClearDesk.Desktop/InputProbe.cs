@@ -59,7 +59,7 @@ internal static class InputProbe
             var idleClearance = Clearance();
             Require(main.ThinkingFeet.Children.Count == 3 && main.CenterHexagon.Parent != main.ThinkingFeet, "六边形和三个角块没有独立图层。");
             Stopped();
-            Require(main.Height <= 100 && Descendants(main).OfType<TextBox>().Count() == 1 && !Descendants(main).Any(item => item is Button or Slider or ComboBox), "入口不是单个紧凑输入框。");
+            Require(main.Height <= 100 && Descendants(main).OfType<TextBox>().Count() == 1 && !Descendants(main).Any(item => item is Slider or ComboBox || item is Button button && button != main.MarkToggle), "入口不是单个紧凑输入框。");
             Require(VisibleText().Length == 0, "空闲入口仍有冗余文字。");
             var success = await main.RunRequestAsync("显示时钟");
             await Render("success");

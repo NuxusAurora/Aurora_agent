@@ -1,0 +1,125 @@
+using System.IO;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using ClearDesk.Core;
+
+namespace ClearDesk.Desktop;
+
+// Explicit isolated UI probe, with no real AI, desktop icon changes or input injection.
+internal static class MessageExpandProbe
+{
+    internal static async Task RunCloseAsync(string output, MainWindow main)
+    {
+        Directory.CreateDirectory(output);
+        try
+        {
+            main.ShowExternalError(string.Concat(Enumerable.Repeat("展开这句较长的说明，检查关闭时是否清理动画。", 8)));
+            await main.Dispatcher.InvokeAsync(main.UpdateLayout, DispatcherPriority.ApplicationIdle);
+            main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, main.MarkToggle));
+            await Task.Delay(80);
+            main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, main.MarkToggle));
+            await Task.Delay(80);
+            var activeHint = main.MessageRotation.HasAnimatedProperties;
+            var activeFeet = main.ThinkingRotation.HasAnimatedProperties;
+            if (SystemParameters.ClientAreaAnimation && (!activeHint || !activeFeet)) throw new InvalidOperationException("关闭验收没有同时启动提示和反向过渡。");
+            main.Closed += (_, _) => File.WriteAllText(Path.Combine(output, "active-close.json"), JsonSerializer.Serialize(new
+            { passed = main.MessageMotionClean && !main.ThinkingRotation.HasAnimatedProperties, active_hint_before_close = activeHint, active_feet_before_close = activeFeet, all_clocks_removed = main.MessageMotionClean }, JsonData.Options));
+            main.Close();
+        }
+        catch (Exception error) { File.WriteAllText(Path.Combine(output, "error.txt"), error.ToString()); Application.Current.Shutdown(1); }
+    }
+
+    internal static async Task RunAsync(string output, MainWindow main, DesktopController controller)
+    {
+        Directory.CreateDirectory(output);
+        try
+        {
+            void Require(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
+            async Task Render(string? name = null)
+            {
+                await main.Dispatcher.InvokeAsync(main.UpdateLayout, DispatcherPriority.ApplicationIdle);
+                if (name is null) return;
+                var bitmap = new RenderTargetBitmap((int)Math.Ceiling(main.ActualWidth), (int)Math.Ceiling(main.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+                bitmap.Render(main); var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                using var file = File.Create(Path.Combine(output, name + ".png")); encoder.Save(file);
+            }
+            void Click() => main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, main.MarkToggle));
+            IconRect Bounds() => ShellDesktopIcons.Bounds(new WindowInteropHelper(main).Handle) ?? throw new InvalidOperationException("没有原生输入窗口。");
+            await Render("idle");
+            var compactBounds = Bounds();
+            main.ShowExternalError("请稍后再试。");
+            await Render("short");
+            Require(!main.MessageOverflow && !main.MessageExpanded && !main.MarkToggle.IsEnabled && main.MessageMotionClean, "短句错误启动展开提示。");
+            Click(); await Render();
+            Require(main.Height == 44 && !main.MessageExpanded, "短句点击改变了尺寸。");
+            const string sentence = "可以把时钟放到左上角，歌词放到右侧，再在底栏里保留 Codex、Bilibili、Word 和 VS Code。你也可以继续告诉我每个组件的位置、大小和颜色，我会按你的要求逐项调整，并保留这段完整说明。";
+            main.ShowExternalError(sentence);
+            await Render("overflow");
+            Require(main.FullFeedback == sentence && main.Feedback.Text == sentence && main.MessageOverflow && !main.MessageExpanded && main.Height == 44, "长句内容丢失或自动展开。");
+            await Task.Delay(120); await Render(); var hintFrom = main.MessageRotation.Angle;
+            await Task.Delay(120); await Render("hint"); var hintTo = main.MessageRotation.Angle;
+            Require(!SystemParameters.ClientAreaAnimation || hintTo > hintFrom && main.ThinkingRotation.Angle == 0, "没有单独旋转中央六边形。");
+            var fixedCenter = main.CenterHexagon.TransformToAncestor(main.AgentMark).Transform(new Point(16, 16));
+            Require((fixedCenter - new Point(14, 14)).Length < 0.001, "六边形旋转偏离标志中心。");
+            Click(); await Task.Delay(140); await Render("expanded");
+            var reversedAngle = main.ThinkingRotation.Angle;
+            var expandedBounds = Bounds();
+            Require(main.MessageExpanded && main.Height > 44 && main.Feedback.Text == sentence && main.Feedback.TextTrimming == TextTrimming.None && !main.MessageRotation.HasAnimatedProperties, "点击后没有展开完整文字或六边形未停止提示。");
+            Require(!SystemParameters.ClientAreaAnimation || reversedAngle < -1, "外侧三角块没有反向旋转。");
+            var dpi = VisualTreeHelper.GetDpi(main).DpiScaleY;
+            Require(expandedBounds.Width == compactBounds.Width && Math.Abs(expandedBounds.Height - main.Height * dpi) <= 1 && Math.Abs((expandedBounds.Y + expandedBounds.Height) - (compactBounds.Y + compactBounds.Height)) <= 1, "展开原生容器未同步变大或下沿移动。");
+            var expandedNative = DesktopLayer.Verify(main);
+            await Task.Delay(280); await Render();
+            Require(main.MessageMotionClean && main.ThinkingRotation.Angle == 0, "展开过渡未清理。");
+            Click(); await Render("collapsed");
+            Require(!main.MessageExpanded && main.Height == 44 && main.FullFeedback == sentence, "第二次点击没有收起或丢失全文。");
+            // Rapid toggles must reverse from the current angle, retain final state,
+            // and finish at a symmetric resting orientation without a stale callback.
+            await Task.Delay(70); var beforeRapid = main.ThinkingRotation.Angle;
+            Click(); await Render(); var afterRapid = main.ThinkingRotation.Angle;
+            Require(!SystemParameters.ClientAreaAnimation || Math.Abs(afterRapid - beforeRapid) < 12, "连续点击出现角度跳变。");
+            await Task.Delay(70); Click(); await Task.Delay(450); await Render();
+            Require(!main.MessageExpanded && main.ThinkingRotation.Angle == 0 && main.MessageOverflow, "连续点击留下过渡或旧状态。");
+            main.Request.Text = sentence;
+            await Render("long-input");
+            Click(); await Task.Delay(400); await Render("input-expanded");
+            Require(main.MessageExpanded && main.Request.Text == sentence && main.Request.TextWrapping == TextWrapping.Wrap && !main.Feedback.IsVisible, "长输入不能完整展开或旧提示叠加。");
+            main.Request.Text = "左上角";
+            await Render();
+            Require(!main.MessageExpanded && !main.MessageOverflow && main.Height == 44 && main.MessageMotionClean, "改成短输入没有恢复紧凑入口。");
+            main.Request.Clear();
+            var enormous = string.Join('\n', Enumerable.Repeat(sentence, 18));
+            main.ShowExternalError(enormous); await Render(); Click(); await Task.Delay(400); await Render("scrollable");
+            Require(main.MessageExpanded && main.Height <= 240 && main.FullFeedback == enormous && main.Feedback.Text == enormous && main.FeedbackScroll.ScrollableHeight > 0, "超长全文丢失或超出可用空间。");
+            main.FeedbackScroll.ScrollToBottom(); await Render();
+            Require(main.FeedbackScroll.VerticalOffset > 0, "超长句不可滚动查看末尾。");
+            main.Request.Text = sentence; await Render();
+            var pending = main.RunRequestAsync("等待"); await Task.Delay(280); await Render("thinking-priority");
+            Require(main.IsThinking && main.MessageMotionClean && main.MessageRotation.Angle == 0 && main.Height == 44, "提交时未清理提示/展开动画。");
+            main.Request.Text = sentence; await Render(); Click(); await Render();
+            Require(main.MessageExpanded && main.IsThinking && main.MessageRotation.Angle == 0 && (!SystemParameters.ClientAreaAnimation || main.ThinkingRotation.Angle > 0), "思考时查看长输入干扰了原来的正向旋转。");
+            await main.RunRequestAsync("取消"); await pending; await Render("cancelled");
+            Require(!main.IsThinking && main.Height == 44 && main.MessageMotionClean && !main.MessageOverflow, "取消后仍然展开或旋转。");
+            File.WriteAllText(Path.Combine(output, "message-expand.json"), JsonSerializer.Serialize(new
+            {
+                passed = true, full_text_preserved = true, short_text_no_hint = true,
+                overflow_hexagon_rotation = SystemParameters.ClientAreaAnimation, hint_from = hintFrom, hint_to = hintTo,
+                reverse_feet_on_click = SystemParameters.ClientAreaAnimation, reversed_angle = reversedAngle,
+                click_expands_second_click_collapses = true, rapid_click_continuity = true,
+                editable_long_input = true, long_text_scrolls = true, thinking_takes_priority = true,
+                cancellation_cleans_expansion = true, width = main.Width, compact_height = 44,
+                compact_bounds = compactBounds, expanded_bounds = expandedBounds, expanded_native = expandedNative
+            }, JsonData.Options));
+            main.Closed += (_, _) => File.WriteAllText(Path.Combine(output, "message-close.json"), JsonSerializer.Serialize(new { passed = main.MessageMotionClean && !main.IsBusy && !main.ThinkingRotation.HasAnimatedProperties, closes_all_message_motion = main.MessageMotionClean }, JsonData.Options));
+            // Existing thinking/clarification/error lifecycle checks run on this same
+            // isolated production window; they finish by quitting the application.
+            await InputProbe.RunAsync(Path.Combine(output, "input"), main, controller);
+        }
+        catch (Exception error) { File.WriteAllText(Path.Combine(output, "error.txt"), error.ToString()); Application.Current.Shutdown(1); }
+    }
+}
