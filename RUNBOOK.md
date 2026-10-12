@@ -61,6 +61,8 @@ rtk proxy dotnet run --project tests/ClearDesk.AgentChecks/ClearDesk.AgentChecks
 
 底栏与组件均使用原来的原生桌面容器，Win+D 后保留。底栏只显示图标，可单击打开；应用响应完整矩形区域，图标内部透明处及四周留白也能点击、起拖和接收拖入，底栏外侧空白仍穿透。把桌面入口拖到底栏图标上固定，在栏内拖动调整顺序，拖到桌面空白处松手移除，Esc 取消拖动。原桌面文件保留，不移动或删除。AI 调整时暂拒绝拖动，避免覆盖正在执行的布局；单击打开仍可用。移除最后一个图标后底栏收起，说“显示底栏”恢复默认名单。失败简短显示在对话框内。
 
+鼠标悬停时，仅当前应用图标在 160ms 内放大到 112% 并上移 3 个 WPF 逻辑像素，移开后 180ms 恢复；连续切换从当前大小自然衔接。命中矩形保持固定，图标不因放大抢占相邻应用。Windows 关闭界面动画时即时切换选中大小，仍可识别目标。拖动开始清除悬停，重新布局和关闭清理所有动画。使用方式及本机预览/验证范围见 [悬停动画验证](docs/dock-hover-verification.md)。
+
 软件图标从本机安装取出；未找到入口时显示淡化的替代图标，单击给出实际原因，名称留给屏幕阅读器。“打开 B 站/打开 VS Code”等仍走软件/网页启动动作。B 站使用本地绘制的网页标记。Codex 支持本机 Microsoft Store 包的图标读取和按注册身份激活，未接入的软件不会伪装已安装。底栏不替换或隐藏 Windows 任务栏。
 
 主动拖入的桌面快捷方式、文件和文件夹，以及此电脑/回收站/网络入口，登记在 `%LOCALAPPDATA%/ClearDesk/dock-entries.json`；仅接受当前用户或公共桌面的直接入口，不接受网络路径、嵌套文件和链接目录。原入口被移动或删除后，单击会提示重新拖入。AI 只收到这些已登记入口的 ID 和名称，路径留在本机；可以说“打开底栏里的某某”或调整其顺序。拖出后本地登记保留，以便个人模板再次调用。
@@ -107,6 +109,7 @@ rtk proxy dotnet run --project tests/ClearDesk.AgentChecks/ClearDesk.AgentChecks
 | src/ClearDesk.Desktop/ShellDesktopIcons.cs、DesktopIconService.cs | Shell 视图/图标身份、物理坐标、原子备份、恢复及失败回滚；每次操作释放 COM/PIDL |
 | src/ClearDesk.Desktop/DesktopIconProbe.cs | 替换 Shell、真实桌面及真实 AI 图标验收；始终恢复原排列 |
 | src/ClearDesk.Desktop/DesktopLookService.cs、DockHost.cs、DockIcons.cs、AppCatalog.cs | 独立外观配置/个人模板、Dock 生命周期、后台图标提取、限定安装与软件激活 |
+| src/ClearDesk.Desktop/DockHoverMotion.cs | 底栏显示层缩放/上移动画、系统动画偏好与完成/销毁清理；由 DockWindow 的固定输入区域驱动 |
 | src/ClearDesk.Desktop/DockEntries.cs、DockDropData.cs、DockInteractions.cs、DockInteractionProbe.cs | 显式桌面拖入登记、FileDrop/Shell PIDL 解析、点击/排序/移除意图、替换启动器及真实 AI 验收 |
 | src/ClearDesk.Desktop/DesktopLookProbe.cs | 模板/存储/表面故障及取消、实际整套布局、真实 AI 与原图标恢复验收 |
 | tests/ClearDesk.Checks/Program.cs | 核心边界与失败行为检查 |
