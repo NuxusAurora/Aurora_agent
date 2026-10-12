@@ -18,6 +18,8 @@ public partial class MainWindow : Window
     private readonly ScreenArea _screen;
     private CancellationTokenSource? _request;
     private bool _closeAfterRequest;
+    private int _markGeneration;
+    private TaskCompletionSource? _markSettled;
     internal bool IsBusy => _request is not null;
     internal bool IsThinking { get; private set; }
     internal void ShowExternalError(string text) => ShowFeedback(text);
@@ -28,6 +30,7 @@ public partial class MainWindow : Window
         Top = screen.Y + Math.Max(0, screen.Height - Height - 24);
         if (warning != "") ShowFeedback(warning);
         Loaded += (_, _) => Request.Focus();
+        Closed += (_, _) => ResetMark();
         Closing += (_, args) =>
         {
             if (_request is null) return;
@@ -54,17 +57,17 @@ public partial class MainWindow : Window
         Request.Clear();
         Feedback.Text = "";
         using var request = new CancellationTokenSource();
+        var quitting = false;
         _request = request;
         Status.Text = "正在理解…";
         Result.Text = text;
         try
         {
-            IsThinking = true;
-            if (SystemParameters.ClientAreaAnimation) ThinkingRotation.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(0, 360, TimeSpan.FromSeconds(1.2)) { RepeatBehavior = RepeatBehavior.Forever });
-            else AgentMark.Opacity = 0.55;
+            StartThinking();
             var snapshot = _controller.Snapshot;
             var plan = await _planner.PlanAsync(text, snapshot, _screen, request.Token);
             request.Token.ThrowIfCancellationRequested();
+            quitting = plan.Actions is [{ Kind: "quit" }];
             if (plan.Actions.Length == 0) { ShowFeedback(plan.Reply); Status.Text = "等你补充"; return (plan, null); }
             Status.Text = "正在调整…";
             var report = await _controller.ExecuteAsync(plan, snapshot.Revision, request.Token, text);
@@ -80,8 +83,53 @@ public partial class MainWindow : Window
         }
         catch (OperationCanceledException) { Status.Text = "已停止"; Feedback.Text = ""; Result.Text = "已停止剩余操作。已完成的组件调整可以说「撤销」。"; }
         catch (Exception error) { Status.Text = "暂未完成"; ShowFeedback(error.Message); }
-        finally { IsThinking = false; ThinkingRotation.BeginAnimation(RotateTransform.AngleProperty, null); ThinkingRotation.Angle = 0; AgentMark.Opacity = 1; _request = null; if (_closeAfterRequest) Close(); }
+        finally
+        {
+            IsThinking = false;
+            try { if (!_closeAfterRequest && !quitting) await SettleMarkAsync(); }
+            finally { ResetMark(); _request = null; if (_closeAfterRequest) Close(); }
+        }
         return (null, null);
+    }
+    private void StartThinking()
+    {
+        IsThinking = true; var generation = ++_markGeneration;
+        if (!SystemParameters.ClientAreaAnimation) { AgentMark.Opacity = 0.55; return; }
+        // Ramp to 200 degrees/second once; the loop itself stays linear across turns.
+        var from = ThinkingRotation.Angle;
+        var entry = new DoubleAnimation(from, from + 18, TimeSpan.FromMilliseconds(180)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn } };
+        entry.Completed += (_, _) =>
+        {
+            if (!IsThinking || generation != _markGeneration) return;
+            var steady = new DoubleAnimation(from + 18, from + 378, TimeSpan.FromSeconds(1.8)) { RepeatBehavior = RepeatBehavior.Forever };
+            Timeline.SetDesiredFrameRate(steady, 60);
+            ThinkingRotation.BeginAnimation(RotateTransform.AngleProperty, steady);
+        };
+        Timeline.SetDesiredFrameRate(entry, 60);
+        ThinkingRotation.BeginAnimation(RotateTransform.AngleProperty, entry);
+    }
+    private Task SettleMarkAsync()
+    {
+        ++_markGeneration;
+        if (!SystemParameters.ClientAreaAnimation || !ThinkingRotation.HasAnimatedProperties) return Task.CompletedTask;
+        var from = ThinkingRotation.Angle;
+        // The three identical feet have three equivalent resting orientations.
+        var target = Math.Round(from / 120) * 120;
+        if (Math.Abs(target - from) < 0.1) return Task.CompletedTask;
+        var settled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _markSettled = settled;
+        var exit = new DoubleAnimation(from, target, TimeSpan.FromMilliseconds(240)) { EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } };
+        exit.Completed += (_, _) => settled.TrySetResult();
+        Timeline.SetDesiredFrameRate(exit, 60);
+        ThinkingRotation.BeginAnimation(RotateTransform.AngleProperty, exit);
+        return settled.Task;
+    }
+    private void ResetMark()
+    {
+        ++_markGeneration;
+        _markSettled?.TrySetResult(); _markSettled = null;
+        ThinkingRotation.BeginAnimation(RotateTransform.AngleProperty, null);
+        ThinkingRotation.Angle = 0; AgentMark.Opacity = 1;
     }
     private void ShowFeedback(string text)
     {

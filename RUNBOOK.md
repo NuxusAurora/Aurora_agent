@@ -6,7 +6,7 @@
 
 双击项目根目录的 `启动清桌.cmd`。发布程序是 `artifacts/app/ClearDesk.exe`，也可以直接双击它。当前电脑已安装 .NET 10 桌面运行时，并已登录 Codex CLI 0.149.0；无需在本程序填写密钥。
 
-界面只有一个 400×88 的紧凑对话输入框，没有标题、状态文字、示例或成功回执。左侧是黑色三角形与三条白色条纹；AI 理解和执行时持续旋转，成功、澄清、失败、取消及关闭后停下。关闭 Windows 动画时改用淡化表示处理状态。需要补充信息或操作失败时，简短提示出现在框内，开始输入后自动让位。输入一句需求，按 Enter 发送。比如：
+界面只有一个 400×88 的紧凑对话输入框，没有标题、状态文字、示例或成功回执。左侧标志按最新参考图由黑色六边形中心和三个外侧三角角块组成，中间以浅色空隙分隔。六边形保持固定，AI 理解和执行时仅外侧角块旋转：180 毫秒起转，随后 1.8 秒一圈，结束后用 240 毫秒平滑回位。成功、澄清、失败和取消都清理动画，关闭或退出直接清理。关闭 Windows 动画时保留淡化反馈。需要补充信息或操作失败时，简短提示出现在框内，开始输入后自动让位。输入一句需求，按 Enter 发送。比如：
 
 - 让歌词变成两份，在边上加一只小猫，打开 Bilibili。
 - 只把第二份歌词放大到 28 号，把小猫放到第一份下方。
@@ -80,7 +80,7 @@
 | src/ClearDesk.Core/IconGrid.cs | 与平台无关的网格、边界及占用区域避让 |
 | src/ClearDesk.Core/DesktopLooks.cs、Templates/builtin.json | 受约束模板/组件配置、布局展开、归一化捕获和纯 Dock 避让算法 |
 | src/ClearDesk.Desktop/App.xaml.cs | 平台组合入口、单实例、全局生命周期 |
-| src/ClearDesk.Desktop/MainWindow.xaml(.cs)、InputProbe.cs | 单个紧凑输入框、矢量三角条纹标志及请求旋转/清理、框内澄清/失败、取消及实际 UI 状态验收 |
+| src/ClearDesk.Desktop/MainWindow.xaml(.cs)、InputProbe.cs | 单个紧凑输入框、固定六边形/独立角块的矢量标志、起转/稳定旋转/回位/清理、框内澄清/失败及实际 UI 状态验收 |
 | src/ClearDesk.Desktop/WidgetWindow.xaml(.cs)、WidgetHost.cs | 独立歌词/猫/时钟窗口、音乐显示订阅和时钟计时器清理 |
 | src/ClearDesk.Desktop/DesktopLayer.cs、DesktopProbe.cs、NativeProbe.cs | 查找 Explorer；创建自己的原生容器承接现代桌面合成、WPF 挂载及 DPI/圆角；原生位置和生命周期验收 |
 | src/ClearDesk.Desktop/CodexPlanner.cs | Codex CLI 推理适配器、受约束 JSON、禁用工具、超时/取消清理 |
@@ -131,5 +131,7 @@ Get-Content -LiteralPath (Join-Path $taskSmoke 'smoke.json') -Encoding UTF8
 模板验收同样先退出正式实例，传入独立目录：`--look-smoke <目录>` 验证四套完整布局、真实底栏/时钟容器、配置持久化与删除/撤销资源释放；`--look-ai-smoke <目录>` 通过真实 AI 设置深色模板、细调底栏、保存并调用个人模板；`--rain-ai-smoke <目录>` 验证一句话应用 Rainmeter 清爽、时钟字号 50 并保存。三种模式都会实际整理图标，finally 中恢复原位置/标志；输出 look-smoke.json、look-ai-smoke.json 或 rain-ai-smoke.json，并附 look-service-smoke.json 的替换表面/存储/Shell 故障及取消检查。`--input-smoke <目录>` 仅注入替换规划器，检查空闲/成功无字、框内澄清/错误、输入让位和取消；不调用 AI 或整理图标，输出 input-smoke.json 和实际控件预览。当前证据见 [模板与入口验证](docs/mac-templates-verification.md)。
 
 `--dock-interaction-smoke <独立新目录>` 创建真实透明底栏容器，用录制启动器验证实际按钮事件、FileDrop 与原生 Shell 身份解析、排序/移除/取消契约、持久化、原文件保留、容量失败回滚、未知 ID/路径及整个计划预检；调用真实 AI 按名称打开已固定的验收入口，输出 dock-interaction.json。仅在该模式把测试目录 fixtures 视作桌面，不启动实际软件或改动用户桌面文件。它调用生产拖动接收/结束逻辑，不模拟鼠标。`--input-smoke` 现另检查持续旋转及所有结束路径的停转；`--close-smoke` 检查关闭前动画清理。用户已实际 Win+D 后确认新版标志、底栏显示和点击/拖入拖出「都正常」；最新证据见 [底栏与标志验证](docs/dock-interaction-verification.md)。
+
+后续标志按参考图改为固定中心、独立角块，动画入口仍为 MainWindow。`--input-smoke` 现采样实际连续帧，检查中心变换固定、三个角块独立、缓入、持续旋转、结束不跳角、回位和再发送，并输出 quit-motion.json 验证退出请求/动画已清理。`--close-smoke` 保留真实 AI 取消与关闭检查。此轮证据和动态预览见 [角块动画验证](docs/mark-motion-verification.md)；上一单元的“都正常”只证明此前版本。
 
 AI 接入采用 [Codex 官方非交互模式](https://learn.chatgpt.com/docs/non-interactive-mode) 的结构化输出；WPF 逐像素透明已关闭，圆角使用原生区域，现代桌面容器采用 [SetLayeredWindowAttributes](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setlayeredwindowattributes)。仅底栏容器使用颜色键移除背景，主输入框与其他组件保留不透明合成；[透明区域的命中行为](https://learn.microsoft.com/en-us/windows/win32/winmsg/window-features#layered-windows) 由 Windows 管理。桌面子窗口挂载遵守 [SetParent 的样式与 DPI 约束](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setparent)。

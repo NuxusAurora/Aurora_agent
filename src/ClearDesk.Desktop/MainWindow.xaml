@@ -3,11 +3,15 @@
   <Border Background="#F8FAFB" BorderBrush="#CDD5DA" BorderThickness="1" CornerRadius="16" Margin="6" Padding="18,10">
     <Grid>
       <Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-      <Viewbox x:Name="AgentMark" Width="24" Height="24" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.Name="清桌">
-        <Grid Width="24" Height="24" RenderTransformOrigin="0.5,0.5">
-          <Grid.RenderTransform><RotateTransform x:Name="ThinkingRotation"/></Grid.RenderTransform>
-          <Path Fill="#111111" Data="M 12,1 L 23,22 L 1,22 Z"/>
-          <Path Stroke="White" StrokeThickness="1.4" Data="M 9,10 L 15,10 M 7,14 L 17,14 M 5,18 L 19,18"/>
+      <Viewbox x:Name="AgentMark" Width="28" Height="28" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.Name="清桌">
+        <Grid Width="32" Height="32">
+          <Grid x:Name="ThinkingFeet" RenderTransformOrigin="0.5,0.5">
+            <Grid.RenderTransform><RotateTransform x:Name="ThinkingRotation"/></Grid.RenderTransform>
+            <Path Fill="#111111" Data="M 16,1 L 20.3301,8.5 L 11.6699,8.5 Z"/>
+            <Path Fill="#111111" Data="M 28.9904,23.5 L 20.3301,23.5 L 24.6603,16 Z"/>
+            <Path Fill="#111111" Data="M 3.0096,23.5 L 7.3397,16 L 11.6699,23.5 Z"/>
+          </Grid>
+          <Path x:Name="CenterHexagon" Fill="#111111" Data="M 12.5,9.9378 L 19.5,9.9378 L 23,16 L 19.5,22.0622 L 12.5,22.0622 L 9,16 Z"/>
         </Grid>
       </Viewbox>
       <TextBox x:Name="Request" Grid.Column="1" BorderThickness="0" Background="Transparent" Padding="0" FontSize="14" TextWrapping="Wrap" AcceptsReturn="False" MaxLength="4000" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled" VerticalContentAlignment="Center" AutomationProperties.Name="告诉清桌你的需求" PreviewKeyDown="Request_OnPreviewKeyDown"/>
