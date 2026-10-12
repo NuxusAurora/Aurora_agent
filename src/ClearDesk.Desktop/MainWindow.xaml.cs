@@ -150,7 +150,7 @@ public partial class MainWindow : Window
             await Dispatcher.InvokeAsync(() => { UpdateLayout(); foreach (var window in _host.Windows) window.UpdateLayout(); }, System.Windows.Threading.DispatcherPriority.Render);
             VerifyConversationOnly(this); Capture(this, Path.Combine(output, "main.png"));
             foreach (var window in _host.Windows) { NativeProbe.Verify(window); VerifyConversationOnly(window); Capture(window, Path.Combine(output, window.Model.Id + ".png")); }
-            File.WriteAllText(Path.Combine(output, "render.json"), JsonSerializer.Serialize(new { rendered = true, conversation_only = true, restored_widgets = _controller.Snapshot.Widgets.Length }, JsonData.Options));
+            File.WriteAllText(Path.Combine(output, "render.json"), JsonSerializer.Serialize(new { rendered = true, conversation_only = true, restored_widgets = _controller.Snapshot.Widgets.Length, main_native = DesktopLayer.Verify(this), windows = _host.Windows.Select(NativeProbe.Verify) }, JsonData.Options));
             Application.Current.Shutdown(0);
         }
         catch (Exception error) { File.WriteAllText(Path.Combine(output, "error.txt"), error.ToString()); Application.Current.Shutdown(1); }
@@ -171,6 +171,35 @@ public partial class MainWindow : Window
             Close();
             if (!IsVisible) throw new InvalidOperationException("关闭没有等待请求清理。");
             await pending;
+        }
+        catch (Exception error) { File.WriteAllText(Path.Combine(output, "error.txt"), error.ToString()); Application.Current.Shutdown(1); }
+    }
+    public async Task RunHostSmokeAsync(string output)
+    {
+        Directory.CreateDirectory(output);
+        try
+        {
+            async Task Apply(params DesktopAction[] actions)
+            {
+                var report = await _controller.ExecuteAsync(new("", actions), _controller.Snapshot.Revision);
+                if (!report.Success) throw new InvalidOperationException(report.Message);
+                await Dispatcher.InvokeAsync(() => { UpdateLayout(); foreach (var window in _host.Windows) window.UpdateLayout(); }, System.Windows.Threading.DispatcherPriority.Render);
+            }
+            await Apply(new("set_lyrics_count", Count: 2), new("set_cat_count", Count: 1));
+            await Apply(new("move_widget", Target: "lyrics-2", Anchor: "absolute", X: 100, Y: 300), new("set_font", Target: "lyrics-2", FontSize: 28));
+            foreach (var window in _host.Windows) { NativeProbe.VerifyPlacement(window); NativeProbe.Verify(window); }
+            var beforeRemoval = _controller.Snapshot;
+            var catContainer = NativeProbe.Container(_host.Windows.Single(x => x.Model.Id == "cat-1"));
+            await Apply(new DesktopAction("set_cat_count", Count: 0));
+            if (NativeProbe.IsWindow(catContainer)) throw new InvalidOperationException("删除组件没有销毁自己的原生容器。");
+            await Apply(new DesktopAction("undo"));
+            if (!_controller.Snapshot.Widgets.SequenceEqual(beforeRemoval.Widgets)) throw new InvalidOperationException("撤销删除没有恢复配置。");
+            foreach (var window in _host.Windows) { NativeProbe.VerifyPlacement(window); NativeProbe.Verify(window); }
+            var containers = _host.Windows.Select(NativeProbe.Container).ToArray();
+            await Apply(new("set_cat_count", Count: 0), new("set_lyrics_count", Count: 0));
+            if (_host.Windows.Count != 0 || containers.Any(NativeProbe.IsWindow)) throw new InvalidOperationException("清空组件没有释放容器。");
+            File.WriteAllText(Path.Combine(output, "host-smoke.json"), JsonSerializer.Serialize(new { passed = true, native_move = true, native_container_deleted = true, undo_recreates_widget = true, clear_widgets_releases_containers = true, main_native = DesktopLayer.Verify(this) }, JsonData.Options));
+            Application.Current.Shutdown(0);
         }
         catch (Exception error) { File.WriteAllText(Path.Combine(output, "error.txt"), error.ToString()); Application.Current.Shutdown(1); }
     }

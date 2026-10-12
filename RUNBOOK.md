@@ -1,6 +1,6 @@
 # 运行说明
 
-程序：清桌，嵌入本机 Windows 11 桌面的 Agent，清爽浅色界面。对话入口、歌词、小猫均为 Explorer 桌面容器的子窗口；Win+D 后保留，普通软件显示在上方。第一单元范围见 [实施计划](docs/plans/desktop-agent-v01.md)。
+程序：清桌，嵌入本机 Windows 11 桌面的 Agent，清爽浅色界面。对话入口、歌词、小猫由本程序原生容器挂载在 Explorer 桌面内；Win+D 后保留，普通软件显示在上方。本机的不可见/黑块问题已经修复，用户确认实际桌面显示和输入正常，详见 [桌面显示修复](docs/desktop-visibility-fix.md)。第一单元范围见 [实施计划](docs/plans/desktop-agent-v01.md)。
 
 ## 给使用者
 
@@ -38,7 +38,7 @@
 | src/ClearDesk.Desktop/App.xaml.cs | 平台组合入口、单实例、全局生命周期 |
 | src/ClearDesk.Desktop/MainWindow.xaml(.cs) | 唯一对话入口、简短实际回执、取消；内置原生验收路径 |
 | src/ClearDesk.Desktop/WidgetWindow.xaml(.cs)、WidgetHost.cs | 独立歌词/猫窗口及音乐显示订阅 |
-| src/ClearDesk.Desktop/DesktopLayer.cs、DesktopProbe.cs | 桌面容器查找、自己的子窗口挂载与 DPI 定位；显式 Win+D 及真实输入验收 |
+| src/ClearDesk.Desktop/DesktopLayer.cs、DesktopProbe.cs、NativeProbe.cs | 查找 Explorer；创建自己的原生容器承接现代桌面合成、WPF 挂载及 DPI/圆角；原生位置和生命周期验收 |
 | src/ClearDesk.Desktop/CodexPlanner.cs | Codex CLI 推理适配器、受约束 JSON、禁用工具、超时/取消清理 |
 | src/ClearDesk.Desktop/StateStore.cs、WindowsActions.cs、MusicSource.cs | 原子存储、限定网站/软件启动、网易云媒体适配 |
 | tests/ClearDesk.Checks/Program.cs | 核心边界与失败行为检查 |
@@ -64,12 +64,14 @@ $taskProcess.ExitCode
 Get-Content -LiteralPath (Join-Path $taskSmoke 'smoke.json') -Encoding UTF8
 ```
 
-`main.png` 和各组件 PNG 是运行中实际 WPF 控件的渲染，不是合成桌面截图。`NativeProbe.cs` 另查原生 HWND、Windows 可见样式与物理窗口矩形；可见样式不表示窗口始终未被其他软件遮挡。
+`main.png` 和各组件 PNG 是运行中实际 WPF 控件的渲染，不是完整桌面截图，也不包含原生容器圆角的裁剪结果。`NativeProbe.cs` 另查原生 HWND、Windows 可见样式与物理窗口矩形；探针也检查容器、alpha=255 重定向和 SoftwareOnly。样式、点命中和离屏渲染均不能独立证明桌面上的实际像素正确显示，需实际桌面观察。
 
 将 `--smoke-test` 换为 `--capture-preview` 可只恢复对应测试目录 `data/desktop.json` 并生成外观预览，避免重复 AI 请求和网站启动。该模式输出 render.json，不证明 AI 执行。
+
+`--host-smoke <独立目录>` 不调用 AI、网页或模拟键盘。通过同一控制器创建两份歌词和小猫，移动第二份并读回真实屏幕位置，删除时确认原生容器已销毁，撤销重新创建，最后清空并确认资源释放；输出 host-smoke.json。测试时使用独立配置，正式实例需先退出，结束后重新打开正式实例。每个组件的层级为 Explorer → ClearDesk.DesktopHost → WPF；现代桌面仅给自己的容器加不透明 alpha 重定向，不修改 Explorer 样式。
 
 `--desktop-smoke <独立目录>` 不调用 AI；创建自己的普通验收窗口，实际发送 Win+D，核验其最小化及桌面组件点命中，并只向本程序已获得原生焦点的输入框发送测试字符，然后再次 Win+D 恢复软件、关闭自己的验收窗口并恢复鼠标位置。输出 desktop-smoke.json。`--close-smoke <独立目录>` 验证请求途中关闭会先等待 AI 取消/清理，再关闭主入口，输出 close-smoke.json。
 
 正式交付证据将保存在 `artifacts/evidence/`，结论与保留项集中记录于 `docs/verification-v01.md`。
 
-AI 接入采用 [Codex 官方非交互模式](https://learn.chatgpt.com/docs/non-interactive-mode) 的结构化输出；透明视图采用 [WPF AllowsTransparency](https://learn.microsoft.com/dotnet/api/system.windows.window.allowstransparency)，桌面子窗口挂载遵守 [SetParent 的样式与 DPI 约束](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setparent)。
+AI 接入采用 [Codex 官方非交互模式](https://learn.chatgpt.com/docs/non-interactive-mode) 的结构化输出；WPF 逐像素透明已关闭，圆角使用原生区域，现代桌面容器采用 [SetLayeredWindowAttributes](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setlayeredwindowattributes)。桌面子窗口挂载遵守 [SetParent 的样式与 DPI 约束](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setparent)。

@@ -6,15 +6,37 @@ using System.Windows.Interop;
 
 namespace ClearDesk.Desktop;
 
-// Only this adapter knows Explorer's native desktop hierarchy. No shell window is
-// resized, hidden, destroyed or subclassed; we reparent our own HWNDs only.
+// Explorer owns the desktop. Our native containers own only our WPF children.
+// WPF cannot retain a system-layered style itself: HwndTarget removes that bit
+// when UsesPerPixelOpacity is false. A native container supplies redirection on
+// the modern NOREDIRECTIONBITMAP desktop without changing the Explorer window.
 public sealed class DesktopLayer
 {
+    private const string HostClass = "ClearDesk.DesktopHost";
+    private const long Child = 0x40000000, Popup = 0x80000000, Layered = 0x80000, NoRedirectionBitmap = 0x200000;
     private readonly IntPtr _parent = FindDesktopContainer();
-    private readonly Dictionary<Window, (double X, double Y)> _positions = [];
-    private const long Child = 0x40000000, Popup = 0x80000000;
+    private readonly Dictionary<Window, Host> _hosts = [];
+    private sealed record Host(IntPtr Handle, double Inset, double Radius);
     private delegate bool EnumProc(IntPtr handle, IntPtr parameter);
+    private delegate IntPtr WindowProc(IntPtr handle, uint message, IntPtr wparam, IntPtr lparam);
+    private static readonly WindowProc Procedure = DefWindowProc;
+    private static ushort _atom;
     [StructLayout(LayoutKind.Sequential)] private struct Point { public int X, Y; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] private struct WindowClass
+    {
+        public uint Size, Style;
+        public IntPtr Procedure;
+        public int ClassExtra, WindowExtra;
+        public IntPtr Instance, Icon, Cursor, Background;
+        public string? Menu;
+        public string ClassName;
+        public IntPtr SmallIcon;
+    }
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr GetModuleHandle(string? module);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern ushort RegisterClassEx(ref WindowClass windowClass);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern IntPtr CreateWindowEx(uint extended, string className, string title, uint style, int x, int y, int width, int height, IntPtr parent, IntPtr menu, IntPtr instance, IntPtr parameter);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr DefWindowProc(IntPtr handle, uint message, IntPtr wparam, IntPtr lparam);
+    [DllImport("user32.dll")] private static extern bool DestroyWindow(IntPtr handle);
     [DllImport("user32.dll")] private static extern bool EnumWindows(EnumProc callback, IntPtr parameter);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string className, string? title);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr handle, StringBuilder text, int length);
@@ -28,14 +50,21 @@ public sealed class DesktopLayer
     [DllImport("user32.dll", SetLastError = true)] private static extern bool SetWindowPos(IntPtr handle, IntPtr after, int x, int y, int width, int height, uint flags);
     [DllImport("user32.dll")] private static extern bool ScreenToClient(IntPtr handle, ref Point point);
     [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr handle);
+    [DllImport("user32.dll", SetLastError = true)] private static extern bool SetLayeredWindowAttributes(IntPtr handle, uint color, byte alpha, uint flags);
+    [DllImport("user32.dll")] private static extern bool GetLayeredWindowAttributes(IntPtr handle, out uint color, out byte alpha, out uint flags);
+    [DllImport("gdi32.dll", SetLastError = true)] private static extern IntPtr CreateRoundRectRgn(int left, int top, int right, int bottom, int ellipseWidth, int ellipseHeight);
+    [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr handle);
+    [DllImport("user32.dll", SetLastError = true)] private static extern int SetWindowRgn(IntPtr handle, IntPtr region, bool redraw);
+    [DllImport("gdi32.dll")] private static extern IntPtr CreateRectRgn(int left, int top, int right, int bottom);
+    [DllImport("user32.dll")] private static extern int GetWindowRgn(IntPtr handle, IntPtr region);
+    [DllImport("gdi32.dll")] private static extern bool PtInRegion(IntPtr region, int x, int y);
 
     private static IntPtr FindDesktopContainer()
     {
         IntPtr found = IntPtr.Zero;
         EnumWindows((handle, _) =>
         {
-            var name = ClassName(handle);
-            if (name is "Progman" or "WorkerW" && IsWindowVisible(handle) && FindWindowEx(handle, IntPtr.Zero, "SHELLDLL_DefView", null) != IntPtr.Zero)
+            if (ClassName(handle) is "Progman" or "WorkerW" && IsWindowVisible(handle) && FindWindowEx(handle, IntPtr.Zero, "SHELLDLL_DefView", null) != IntPtr.Zero)
             { found = handle; return false; }
             return true;
         }, IntPtr.Zero);
@@ -44,46 +73,96 @@ public sealed class DesktopLayer
     internal static string ClassName(IntPtr handle)
     { var name = new StringBuilder(256); GetClassName(handle, name, name.Capacity); return name.ToString(); }
 
-    public void Attach(Window window, double x, double y)
+    public void Attach(Window window, double x, double y, double inset, double radius)
     {
+        if (window.AllowsTransparency) throw new InvalidOperationException("桌面组件不能使用 WPF 逐像素透明绘制。");
         if (!IsWindow(_parent)) throw new InvalidOperationException("Windows 桌面容器已变化，请重新打开清桌。");
+        if (_hosts.ContainsKey(window)) throw new InvalidOperationException("组件已经挂载。");
         var handle = new WindowInteropHelper(window).Handle;
         if (handle == IntPtr.Zero) throw new InvalidOperationException("组件窗口尚未创建。");
-        var previous = GetStyle(handle, -16).ToInt64();
-        SetStyle(handle, -16, new IntPtr((previous & ~Popup) | Child));
-        Marshal.SetLastPInvokeError(0);
-        SetParent(handle, _parent);
-        if (GetParent(handle) != _parent)
+        var target = HwndSource.FromHwnd(handle)?.CompositionTarget ?? throw new InvalidOperationException("组件渲染目标尚未创建。");
+        target.RenderMode = RenderMode.SoftwareOnly;
+        var instance = GetModuleHandle(null);
+        if (_atom == 0)
         {
-            var error = Marshal.GetLastPInvokeError();
-            SetStyle(handle, -16, new IntPtr(previous));
-            throw new Win32Exception(error, "无法把组件嵌入 Windows 桌面。");
+            var windowClass = new WindowClass { Size = (uint)Marshal.SizeOf<WindowClass>(), Procedure = Marshal.GetFunctionPointerForDelegate(Procedure), Instance = instance, ClassName = HostClass };
+            _atom = RegisterClassEx(ref windowClass);
+            if (_atom == 0) throw new Win32Exception(Marshal.GetLastPInvokeError(), "桌面组件容器注册失败。");
         }
-        var extended = GetStyle(handle, -20).ToInt64();
-        SetStyle(handle, -20, new IntPtr((extended & ~0x40000L & ~0x8L) | 0x80L));
-        _positions[window] = (x, y);
-        window.Closed += (_, _) => _positions.Remove(window);
-        Place(window, x, y);
+        var redirected = (GetStyle(_parent, -20).ToInt64() & NoRedirectionBitmap) != 0;
+        var host = CreateWindowEx((uint)(0x80 | (redirected ? Layered : 0)), HostClass, window.Title, (uint)(Child | 0x02000000 | 0x04000000), 0, 0, 1, 1, _parent, IntPtr.Zero, instance, IntPtr.Zero);
+        if (host == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastPInvokeError(), "桌面组件容器创建失败。");
+        var previousStyle = GetStyle(handle, -16).ToInt64();
+        var previousParent = GetParent(handle);
+        try
+        {
+            if (redirected && !SetLayeredWindowAttributes(host, 0, 255, 2)) throw new Win32Exception(Marshal.GetLastPInvokeError(), "桌面组件合成方式设置失败。");
+            SetStyle(handle, -16, new IntPtr((previousStyle & ~Popup) | Child));
+            SetParent(handle, host);
+            if (GetParent(handle) != host) throw new Win32Exception(Marshal.GetLastPInvokeError(), "组件无法进入桌面容器。");
+            var extended = GetStyle(handle, -20).ToInt64();
+            SetStyle(handle, -20, new IntPtr((extended & ~0x40000L & ~0x8L) | 0x80L));
+            _hosts.Add(window, new(host, inset, radius));
+            Place(window, x, y);
+        }
+        catch
+        {
+            _hosts.Remove(window);
+            SetParent(handle, previousParent);
+            SetStyle(handle, -16, new IntPtr(previousStyle));
+            DestroyWindow(host);
+            throw;
+        }
+        window.Closed += (_, _) => { _hosts.Remove(window); if (IsWindow(host)) DestroyWindow(host); };
     }
     public void Place(Window window, double x, double y)
     {
         var handle = new WindowInteropHelper(window).Handle;
-        if (!_positions.ContainsKey(window) || GetParent(handle) != _parent) throw new InvalidOperationException("组件没有嵌入桌面。");
-        var scale = GetDpiForWindow(handle) / 96.0;
+        if (!_hosts.TryGetValue(window, out var host) || GetParent(handle) != host.Handle || GetParent(host.Handle) != _parent)
+            throw new InvalidOperationException("组件没有嵌入桌面。");
+        var scale = GetDpiForWindow(host.Handle) / 96.0;
         var point = new Point { X = (int)Math.Round(x * scale), Y = (int)Math.Round(y * scale) };
         if (!ScreenToClient(_parent, ref point)) throw new Win32Exception(Marshal.GetLastPInvokeError());
-        // HWND_TOP orders our child within the desktop, never above normal apps.
-        if (!SetWindowPos(handle, IntPtr.Zero, point.X, point.Y, (int)Math.Round(window.Width * scale), (int)Math.Round(window.Height * scale), 0x10 | 0x20 | 0x40))
+        var width = (int)Math.Round(window.Width * scale);
+        var height = (int)Math.Round(window.Height * scale);
+        // The WPF child stays at its container's origin. Only our container is
+        // positioned in Explorer; HWND_TOP never raises it above ordinary apps.
+        if (!SetWindowPos(handle, IntPtr.Zero, 0, 0, width, height, 0x10 | 0x20 | 0x40) ||
+            !SetWindowPos(host.Handle, IntPtr.Zero, point.X, point.Y, width, height, 0x10 | 0x20 | 0x40))
             throw new Win32Exception(Marshal.GetLastPInvokeError(), "桌面组件定位失败。");
-        _positions[window] = (x, y);
+        var inset = (int)Math.Round(host.Inset * scale);
+        var diameter = (int)Math.Round(host.Radius * 2 * scale);
+        var region = CreateRoundRectRgn(inset, inset, width - inset + 1, height - inset + 1, diameter, diameter);
+        if (region == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastPInvokeError(), "桌面组件圆角区域创建失败。");
+        if (SetWindowRgn(host.Handle, region, true) == 0)
+        { var error = Marshal.GetLastPInvokeError(); DeleteObject(region); throw new Win32Exception(error, "桌面组件圆角区域设置失败。"); }
+        // Windows owns the region after success and releases it on replacement.
     }
     public static object Verify(Window window)
     {
         var handle = new WindowInteropHelper(window).Handle;
-        var parent = GetParent(handle);
-        var embedded = parent != IntPtr.Zero && ClassName(parent) is "Progman" or "WorkerW" &&
-            (GetStyle(handle, -16).ToInt64() & Child) != 0 && (GetStyle(handle, -16).ToInt64() & Popup) == 0;
-        if (!embedded || !IsWindowVisible(handle) || IsIconic(handle)) throw new InvalidOperationException("桌面嵌入或可见性验证失败。");
-        return new { title = window.Title, embedded, desktop_parent = parent.ToInt64(), parent_class = ClassName(parent), visible = true, minimized = false };
+        var host = GetParent(handle);
+        var parent = GetParent(host);
+        var embedded = ClassName(host) == HostClass && ClassName(parent) is "Progman" or "WorkerW" &&
+            (GetStyle(handle, -16).ToInt64() & Child) != 0 && (GetStyle(handle, -16).ToInt64() & Popup) == 0 &&
+            (GetStyle(host, -16).ToInt64() & Child) != 0;
+        var raisedDesktop = (GetStyle(parent, -20).ToInt64() & NoRedirectionBitmap) != 0;
+        var layered = (GetStyle(host, -20).ToInt64() & Layered) != 0;
+        var redirected = layered && GetLayeredWindowAttributes(host, out _, out var alpha, out var flags) && alpha == 255 && flags == 2;
+        var compositionCompatible = raisedDesktop ? redirected : !layered;
+        var softwareRendering = HwndSource.FromHwnd(handle)?.CompositionTarget?.RenderMode == RenderMode.SoftwareOnly;
+        var region = CreateRectRgn(0, 0, 0, 0);
+        if (region == IntPtr.Zero) throw new InvalidOperationException("无法检查桌面组件区域。");
+        bool roundedRegion;
+        try
+        {
+            var scale = GetDpiForWindow(host) / 96.0;
+            roundedRegion = GetWindowRgn(host, region) == 3 && !PtInRegion(region, 0, 0) &&
+                PtInRegion(region, (int)(window.Width * scale / 2), (int)(window.Height * scale / 2));
+        }
+        finally { DeleteObject(region); }
+        if (!embedded || !compositionCompatible || !softwareRendering || !roundedRegion || !IsWindowVisible(handle) || !IsWindowVisible(host) || IsIconic(handle))
+            throw new InvalidOperationException("桌面挂载、合成方式或圆角区域验证失败。");
+        return new { title = window.Title, embedded, native_container = host.ToInt64(), desktop_parent = parent.ToInt64(), parent_class = ClassName(parent), visible_style = true, minimized = false, raised_desktop = raisedDesktop, opaque_alpha_redirected = redirected, software_rendering = softwareRendering, rounded_region = roundedRegion };
     }
 }

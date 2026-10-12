@@ -20,7 +20,7 @@ public partial class App : Application
             var work = SystemParameters.WorkArea;
             var screen = new ScreenArea(work.Left, work.Top, work.Width, work.Height);
             var dataRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClearDesk");
-            if (e.Args.Length == 2 && e.Args[0] is "--smoke-test" or "--capture-preview" or "--close-smoke" or "--desktop-smoke") dataRoot = Path.Combine(Path.GetFullPath(e.Args[1]), "data");
+            if (e.Args.Length == 2 && e.Args[0] is "--smoke-test" or "--capture-preview" or "--close-smoke" or "--desktop-smoke" or "--host-smoke") dataRoot = Path.Combine(Path.GetFullPath(e.Args[1]), "data");
             var store = new StateStore(dataRoot, screen);
             var state = store.Load(out var warning);
             _music = new MusicSource();
@@ -31,7 +31,7 @@ public partial class App : Application
             var window = new MainWindow(controller, _host, new CodexPlanner(dataRoot), screen, warning);
             MainWindow = window;
             window.Show();
-            desktop.Attach(window, screen.X + Math.Max(0, screen.Width - window.Width - 24), screen.Y + Math.Max(0, screen.Height - window.Height - 24));
+            desktop.Attach(window, screen.X + Math.Max(0, screen.Width - window.Width - 24), screen.Y + Math.Max(0, screen.Height - window.Height - 24), 6, 16);
             _music.Start();
             if (e.Args.Length == 2 && e.Args[0] == "--smoke-test")
                 _ = window.RunSmokeAsync(Path.GetFullPath(e.Args[1]));
@@ -41,6 +41,8 @@ public partial class App : Application
                 _ = window.RunCloseSmokeAsync(Path.GetFullPath(e.Args[1]));
             if (e.Args.Length == 2 && e.Args[0] == "--desktop-smoke")
                 _ = window.RunDesktopSmokeAsync(Path.GetFullPath(e.Args[1]));
+            if (e.Args.Length == 2 && e.Args[0] == "--host-smoke")
+                _ = window.RunHostSmokeAsync(Path.GetFullPath(e.Args[1]));
         }
         catch (Exception error)
         {

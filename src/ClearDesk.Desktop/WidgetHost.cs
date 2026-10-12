@@ -18,7 +18,7 @@ public sealed class WidgetHost : IWidgetHost, IDisposable
             if (!_windows.TryGetValue(widget.Id, out var window))
             {
                 window = new WidgetWindow(widget, _music.Current);
-                try { window.Show(); _desktop.Attach(window, widget.X, widget.Y); _windows.Add(widget.Id, window); }
+                try { window.Show(); _desktop.Attach(window, widget.X, widget.Y, 4, 14); _windows.Add(widget.Id, window); }
                 catch { window.Disconnect(); window.Close(); throw; }
             }
             else { window.Update(widget); _desktop.Place(window, widget.X, widget.Y); }
