@@ -20,7 +20,7 @@ public partial class MainWindow
     private AnimationClock? _messageHintClock;
     private AnimationClock? _messageClickClock;
     private DispatcherOperation? _messageRefresh;
-    private Action<double, double, double>? _placeInput;
+    private Action<double>? _revealInput;
     internal bool MessageExpanded => _messageExpanded;
     internal bool MessageOverflow => _messageOverflow;
     internal string FullFeedback => _fullFeedback;
@@ -35,9 +35,9 @@ public partial class MainWindow
         FeedbackScroll.PreviewMouseLeftButtonDown += (_, _) => Request.Focus();
     }
 
-    internal void BindInputPlacement(Action<double, double, double> place)
+    internal void BindInputReveal(Action<double> reveal)
     {
-        _placeInput = place;
+        _revealInput = reveal;
         QueueMessageRefresh();
     }
 
@@ -191,7 +191,7 @@ public partial class MainWindow
         _messageClosed = true;
         _messageRefresh?.Abort(); _messageRefresh = null;
         StopChatBoundsMotion();
-        _placeInput = null;
+        _revealInput = null;
         CloseChatHistory();
         StopMessageMotion();
     }

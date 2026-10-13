@@ -24,14 +24,14 @@ Windows 自用应用，清爽 Mac 风格。用户要求真实 AI 理解并操作
 
 ## 边界与完成
 
-- 聊天栏开合时，MainWindow只计算目标位置和高度，通过App注入的DesktopLayer.ResizeAndPlace同步更新。DesktopLayer拥有WPF高度/布局、原生定位/圆角的重绘批次，异常在finally恢复；普通Place保留原路径。点击角度在批次前捕获，关闭无迟发定位；不修改Core、规划器或持久配置。后续接手沿用该回调，不能恢复为先改WPF高度再分别定位。
+- 聊天栏原生窗口在初始化时一次分配至多440逻辑高度，MainWindow拥有PresentedHeight及下沿固定的ChatSurface布局，通过App注入的DesktopLayer.Reveal只更新圆角可见区域。开合过程中不修改HWND尺寸、位置、可见样式或暂停重绘；VisibleBounds返回实际显示范围供图标/底栏避让，不能使用预分配的完整HWND范围。普通组件和底栏的Place/区域路径保持；关闭清理计时器及回调，区域成功后归Windows、失败及时释放。不修改Core、规划器或持久配置；重绘原因及验证见docs/chat-redraw-visibility-verification.md。
 
 - Core 不依赖 WPF、Win32 或 Codex。UI 通过命令修改状态，歌词源由独立适配器提供。
 - Core 拥有组件状态、受约束模板记录、纯布局和模板组件动作；DesktopLookService 拥有固定路径 look.json、个人模板及底栏事务。模板经外部纯扩展后由 Controller 完整预检；保存仅接收明确的组件快照，不反向调用 Controller。DockHost 拥有自己的窗口与取消源，时钟定时器归 WidgetWindow，关闭时清理。
 - 用户后续授权底栏图标点击打开、拖入固定/排序/拖出移除，并要求移除背景及名称；组件其他调整仍由单输入框 AI 驱动。DockEntries 只登记显式拖入的桌面直接入口及限定系统身份，路径留在本机，AI 仅收到 ID/名称。DockWindow 发出明确意图，DockInteractions 经外观服务更新；不移动或删除桌面文件。透明颜色键仅用于自己的底栏容器，不改变主入口/组件的既有不透明合成。标志按最新参考图使用中心位置固定的六边形和旋转的三个三角角块，四个图形围绕各自中心周期缩放以扩大空隙，共享动画时钟同步变速；动画仅归 MainWindow 请求生命周期，结束恢复大小、回位并清理，退出/关闭立即清理；旧完成回调不能恢复已结束的动画。
 - 对话入口只保留单个紧凑输入框，不显示标题、状态、示例或成功回执。必要澄清和错误在框内显示，开始输入时让位。隐藏的诊断字段不作为产品内容。
-- 用户后续授权点击对话标志展开/收起长文字。全文、溢出及展开状态由 MainWindow.MessageExpansion 显示层拥有；中心提示旋转/角块反转独立时钟，原请求思考动画优先。App 注入 DesktopLayer.Place 回调同步原生容器大小和固定下沿，Core、规划与持久化不变；提交/取消/关闭清理，旧回调有代次保护。默认保持 360×44 深色短条，展开只增加高度，全文不截断。
-- 用户最新要求点击标志展开聊天记录：图标始终可点击，记录视图在输入上方展开，再点收起。MainWindow.ChatHistory只拥有显示/滚动状态，ChatHistoryStore独立保存原话、真实回复/执行结果全文到chat-history.json，每条消息保存，启动恢复；不作为规划器上下文或组件配置，关闭只释放显示资源。长输入在展开时可编辑换行，必要提示全文在记录内展示；提交/取消恢复单行输入但保持用户选定的记录展开状态。宽度与下沿固定，展开总高度至多440并限制于可用屏幕，滚动旧记录时新消息不抢位置。MainWindow.ChatMotion拥有260ms开合高度过渡，快速反向从当前几何衔接；收起结束才隐藏记录，期间禁用其命中。每帧沿用原生同步定位回调，不在CompositionTarget.Rendering中执行原生尺寸变更；完成/异常/关闭清理独立DispatcherTimer，减少动画直接完成。
+- 用户后续授权点击对话标志展开/收起长文字。全文、溢出及展开状态由 MainWindow.MessageExpansion 显示层拥有；中心提示旋转/角块反转独立时钟，原请求思考动画优先。App注入DesktopLayer.Reveal更新可见区域，Core、规划与持久化不变；提交/取消/关闭清理，旧回调有代次保护。默认显示360×44深色短条，展开只增加可见高度，全文不截断。
+- 用户最新要求点击标志展开聊天记录：图标始终可点击，记录视图在输入上方展开，再点收起。MainWindow.ChatHistory只拥有显示/滚动状态，ChatHistoryStore独立保存原话、真实回复/执行结果全文到chat-history.json，每条消息保存，启动恢复；不作为规划器上下文或组件配置，关闭只释放显示资源。长输入在展开时可编辑换行，必要提示全文在记录内展示；提交/取消恢复单行输入但保持用户选定的记录展开状态。宽度与下沿固定，展开总高度至多440并限制于可用屏幕，滚动旧记录时新消息不抢位置。MainWindow.ChatMotion拥有260ms可见高度过渡，快速反向从PresentedHeight衔接；收起结束才隐藏记录，期间禁用其命中。每帧只更新WPF内容和原生裁剪区域，不再调用原生缩放或WM_SETREDRAW；完成/异常/关闭清理独立DispatcherTimer，减少动画直接完成。
 - 用户授权聊天面板顶部切换 Aurora-light（三个角块）和 Aurora-pro（六边都有三角形的太阳）。MainWindow.AgentVariant 拥有显示/禁用状态，AgentVariantPreferences 仅保存独立 agent-variant.txt 的 light/pro；App 注入，布局/Core不读该偏好。两种标志共享原请求时钟，按120°/60°对称回位，七个图形全部清理；请求期间禁用切换。输入行28高、纵向padding1，保持360×44并防止28高图标被24高行裁切。界面只显示Aurora品牌；用户后续授权自己的令牌/DeepSeek服务端，App将已保存档位的只读委托注入GatewayPlanner，请求开始快照。未配置gateway.json继续Codex；配置后服务端按light/pro路由，客户端不包含供应商密钥。
 - Aurora.Gateway拥有DeepSeek密钥、固定模型映射、令牌哈希/有效期/权限/用量、并发和单进程账本；Protocol只依赖Core/HTTP，不拥有执行器。GatewayPlanner只返回受约束ActionPlan，继续Controller整批预检，使用独立gateway-context语义历史；不读取UI记录、不改Codex上下文。App拥有HttpClient并在退出释放，GatewaySettings只读本机CurrentUser DPAPI凭据。配置错误/网关失败明确反馈，不静默切换；取消/超时不返回计划。直接API模式没有任意Shell/网页搜索/Codex auto_review，不声称继承权限。服务部署于111.229.103.70回环5284，经SSH隧道访问；管理接口还要求独立密钥，未来反向代理必须封锁/admin。真实DeepSeek Key尚待用户在本机安全输入。运行、发布依赖及验证见docs/gateway-runbook.md；发布须包含协议DLL与Aurora.deps.json，不得只替换Aurora.dll。
 - 用户后续要求切换时先转起来再增加角块：MainWindow.AgentVariant另有800ms切换ClockGroup，角块独立旋转，180ms后额外三个角块依次缩放/淡入，切回light反转/收回；中心固定。变换与请求时钟分开，快速反向从当前值衔接；思考开始立即清理切换，关闭移除全部切换时钟，完成回调有代次保护。开合聊天保留切换，但切换期间不叠加点击或中心提示旋转；减少动画直接采用最终形态，偏好仍先保存成功再显示。

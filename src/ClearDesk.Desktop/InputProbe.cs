@@ -38,8 +38,7 @@ internal static class InputProbe
             {
                 await main.Dispatcher.InvokeAsync(main.UpdateLayout, DispatcherPriority.Render);
                 if (name is null) return;
-                var bitmap = new RenderTargetBitmap((int)Math.Ceiling(main.ActualWidth), (int)Math.Ceiling(main.ActualHeight), 96, 96, PixelFormats.Pbgra32);
-                bitmap.Render(main); var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                var bitmap = main.CapturePanel(); var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
                 using var stream = File.Create(Path.Combine(output, name + ".png")); encoder.Save(stream);
             }
             void Require(bool condition, string error) { if (!condition) throw new InvalidOperationException(error); }
@@ -59,7 +58,7 @@ internal static class InputProbe
             var idleClearance = Clearance();
             Require(main.ThinkingFeet.Children.OfType<UIElement>().Count(ray => ray.Visibility == Visibility.Visible) == (main.SelectedVariant == AgentVariant.Pro ? 6 : 3) && main.CenterHexagon.Parent != main.ThinkingFeet, "六边形和三角角块没有独立图层。");
             Stopped();
-            Require(main.Height <= 100 && Descendants(main).OfType<TextBox>().Count() == 1 && !Descendants(main).Any(item => item is Slider or ComboBox || item is Button button && button != main.MarkToggle), "入口不是单个紧凑输入框。");
+            Require(main.PresentedHeight <= 100 && Descendants(main).OfType<TextBox>().Count() == 1 && !Descendants(main).Any(item => item is Slider or ComboBox || item is Button button && button != main.MarkToggle), "入口不是单个紧凑输入框。");
             Require(VisibleText().Length == 0, "空闲入口仍有冗余文字。");
             var success = await main.RunRequestAsync("显示时钟");
             await Render("success");

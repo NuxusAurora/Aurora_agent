@@ -28,6 +28,8 @@ public partial class MainWindow : Window
     public MainWindow(DesktopController controller, WidgetHost host, IPlanner planner, ScreenArea screen, string warning, AgentVariantPreferences? variants = null, ChatHistoryStore? history = null)
     {
         InitializeComponent(); _controller = controller; _host = host; _planner = planner; _screen = screen;
+        // Allocate the native surface once. The visible panel grows inside it.
+        Height = Math.Max(44, Math.Min(440, screen.Height - 48));
         Left = screen.X + Math.Max(0, screen.Width - Width - 24);
         Top = screen.Y + Math.Max(0, screen.Height - Height - 24);
         if (warning != "") ShowFeedback(warning);
@@ -254,8 +256,14 @@ public partial class MainWindow : Window
     }
     private static void Capture(Window window, string path)
     {
-        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(window.ActualWidth), (int)Math.Ceiling(window.ActualHeight), 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(window); var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        BitmapSource bitmap;
+        if (window is MainWindow main) bitmap = main.CapturePanel();
+        else
+        {
+            var full = new RenderTargetBitmap((int)Math.Ceiling(window.ActualWidth), (int)Math.Ceiling(window.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+            full.Render(window); bitmap = full;
+        }
+        var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var stream = File.Create(path); encoder.Save(stream);
     }
     public async Task RunCapturePreviewAsync(string output)

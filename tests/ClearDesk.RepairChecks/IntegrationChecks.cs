@@ -28,8 +28,8 @@ internal static class IntegrationChecks
         var window = new MainWindow(controller, host, planner, screen, "");
         window.Show();
         // This independent test entrance uses the upper half of the desktop.
-        desktop.Attach(window, screen.X + screen.Width - window.Width - 24, screen.Y + 60, 6, 16);
-        window.BindInputPlacement((x, y, height) => desktop.ResizeAndPlace(window, x, y, height));
+        desktop.Attach(window, window.Left, window.Top, 6, 16, viewportHeight: window.PresentedHeight);
+        window.BindInputReveal(height => desktop.Reveal(window, height));
         var results = new List<object>();
         var passed = false;
         try
@@ -63,8 +63,7 @@ internal static class IntegrationChecks
     private static void Capture(MainWindow window, string path)
     {
         window.UpdateLayout();
-        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(window.ActualWidth), (int)Math.Ceiling(window.ActualHeight), 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render((Visual)window.Content);
+        var bitmap = window.CapturePanel();
         var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var output = File.Create(path); encoder.Save(output);
     }

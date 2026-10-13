@@ -12,7 +12,7 @@ CLI 优先选择 PATH 中 `%LOCALAPPDATA%/OpenAI/Codex/bin/` 下的当前桌面�
 
 展开后，顶部可选择 Aurora-light（三个三角角块）或 Aurora-pro（六边都有三角形的太阳）。切换时角块用800ms旋转一圈，180ms后另外三个角块依次长出；切回light时反向旋转并收回，中心固定。快速反向从当前形态衔接，关闭Windows动画时直接切换。选择保存到 `%LOCALAPPDATA%/ClearDesk/agent-variant.txt`，重启恢复；保留草稿、聊天和桌面配置。请求期间两项禁用，取消/结束恢复；切换中发起请求立即让位给思考动画。底部输入行28高、上下留白1，28高图标完整显示，整体仍为360×44。界面只显示Aurora名称。未配置网关时真实AI继续Codex；配置后档位由App注入GatewayPlanner并在请求开始快照，服务端选择Flash/Pro。自用令牌服务已部署，真实DeepSeek Key尚待用户安全输入，客户端未启用网关。配置、验证、服务端路径及发布依赖集中见[网关运行手册](docs/gateway-runbook.md)，源为src/Aurora.Gateway、src/ClearDesk.GatewayProtocol及桌面GatewayPlanner/GatewaySettings；功能和边界证据见[网关验证](docs/gateway-verification.md)。原有偏好见 [light/pro 验证](docs/agent-variant-verification.md)，动效与预览见 [切换动画验证](docs/variant-motion-verification.md)。
 
-长输入或必要提示放不下一行时，中心六边形每3秒旋转提示；点击后角块以360毫秒反向旋转，记录显示提示全文，长输入换行且可编辑。聊天栏用260毫秒平滑向上展开、向下收起，连续点击从当前高度反向衔接，宽度与下沿固定；关闭Windows动画时直接开合。记录区通常增加260逻辑高度，长输入额外增加编辑空间，总高最多440并限制于可用屏幕。全文保留，浏览旧记录时新消息不抢滚动位置；开始输入后旧提示让位。高度过渡源码为`MainWindow.ChatMotion.cs`，布局调用在`MainWindow.MessageExpansion.cs`；最新预览及复现命令见 [开合动画验证](docs/chat-expansion-motion-verification.md)，聊天功能见 [聊天记录验证](docs/chat-history-verification.md)。
+长输入或必要提示放不下一行时，中心六边形每3秒旋转提示；点击后角块以360毫秒反向旋转，记录显示提示全文，长输入换行且可编辑。聊天栏用260毫秒平滑向上展开、向下收起，连续点击从当前高度反向衔接，宽度与下沿固定；关闭Windows动画时直接开合。记录区通常增加260逻辑高度，长输入额外增加编辑空间，总高最多440并限制于可用屏幕。全文保留，浏览旧记录时新消息不抢滚动位置；开始输入后旧提示让位。高度过渡源码为`MainWindow.ChatMotion.cs`，布局调用在`MainWindow.MessageExpansion.cs`；原生窗口一次分配最大尺寸，实际显示高度读取`PresentedHeight`或`DesktopLayer.VisibleBounds`，每帧只通过`Reveal`改变区域。最新预览、原生检查及复现命令见 [重绘与可见性验证](docs/chat-redraw-visibility-verification.md)，聊天功能见 [聊天记录验证](docs/chat-history-verification.md)。
 
 左侧标志由浅色六边形中心和三个外侧三角角块组成，以深色空隙分隔。AI 理解和执行时，六边形中心位置固定、只缩放不旋转，外侧角块各自缩放并围绕中心旋转：180 毫秒起转后，每 2.4 秒一圈同步缩到 72% 再恢复，收缩时空隙扩大并加速，展开时减速；结束后用 240 毫秒恢复原大小和平滑回位。思考动画优先于长句提示，思考期间仍可点击查看记录与长输入。提交/取消恢复单行输入并保留记录开合状态，关闭或退出清理全部动画；关闭 Windows 动画时提示用淡化表示，展开保持可用。输入一句需求，按 Enter 发送。比如：
 
@@ -150,7 +150,7 @@ rtk git push -u origin codex/desktop-agent-v01
 | src/ClearDesk.Desktop/MainWindow.xaml(.cs)、InputProbe.cs | 单个紧凑输入框、固定中心/独立角块的矢量标志、共享时钟同步周期局部缩放与变速、起转/恢复回位/清理、框内澄清/失败及实际 UI 状态验收 |
 | src/ClearDesk.Desktop/MainWindow.MessageExpansion.cs、MessageExpandProbe.cs | 全文与溢出测量、点击展开/收起、六边形提示和角块反转时钟、原生尺寸刷新回调及独立真实控件验收 |
 | src/ClearDesk.Desktop/MainWindow.ChatHistory.cs | 当前会话只读消息记录、记录区开合/滚动与关闭清理；通过已有 message-smoke 验收 |
-| src/ClearDesk.Desktop/DesktopLayer.cs 的 ResizeAndPlace、MessageExpandProbe.cs | 聊天开合的高度/定位/圆角重绘批次；message-smoke 另检查中间尺寸、首帧输入固定及失败后恢复重绘，见 [闪烁修复验证](docs/chat-flicker-verification.md) |
+| src/ClearDesk.Desktop/DesktopLayer.cs 的 Reveal/VisibleBounds、MessageExpandProbe.cs | 聊天固定原生窗口及下沿圆角视口；message-smoke检查开合时窗口始终可见、原生大小不变、区域外排除及首帧输入固定，见 [重绘与可见性验证](docs/chat-redraw-visibility-verification.md) |
 | src/ClearDesk.Desktop/MainWindow.AgentVariant.cs、AgentVariantPreferences.cs、AgentVariantProbe.cs | light/pro 图标选择、独立偏好、旋转与角块生长/收回时钟、快速反向/请求优先/关闭清理及 --variant-smoke 实际控件验收 |
 | src/ClearDesk.Desktop/WidgetWindow.xaml(.cs)、WidgetHost.cs | 独立歌词/猫/时钟窗口、音乐显示订阅和时钟计时器清理 |
 | src/ClearDesk.Desktop/DesktopLayer.cs、DesktopProbe.cs、NativeProbe.cs | 查找 Explorer；创建自己的原生容器承接现代桌面合成、WPF 挂载及 DPI/圆角；原生位置和生命周期验收 |

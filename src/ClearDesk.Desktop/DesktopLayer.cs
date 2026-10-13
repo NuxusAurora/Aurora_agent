@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
 using System.Windows.Interop;
+using ClearDesk.Core;
 
 namespace ClearDesk.Desktop;
 
@@ -16,7 +17,7 @@ public sealed class DesktopLayer
     private const long Child = 0x40000000, Popup = 0x80000000, Layered = 0x80000, NoRedirectionBitmap = 0x200000;
     private readonly IntPtr _parent = FindDesktopContainer();
     private readonly Dictionary<Window, Host> _hosts = [];
-    private sealed record Host(IntPtr Handle, double Inset, double Radius);
+    private sealed record Host(IntPtr Handle, double Inset, double Radius, double? ViewportHeight);
     private delegate bool EnumProc(IntPtr handle, IntPtr parameter);
     private delegate IntPtr WindowProc(IntPtr handle, uint message, IntPtr wparam, IntPtr lparam);
     private static readonly WindowProc Procedure = DefWindowProc;
@@ -48,8 +49,6 @@ public sealed class DesktopLayer
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)] private static extern IntPtr SetStyle(IntPtr handle, int index, IntPtr value);
     [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr SetParent(IntPtr child, IntPtr parent);
     [DllImport("user32.dll", SetLastError = true)] private static extern bool SetWindowPos(IntPtr handle, IntPtr after, int x, int y, int width, int height, uint flags);
-    [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr handle, uint message, IntPtr wparam, IntPtr lparam);
-    [DllImport("user32.dll", SetLastError = true)] private static extern bool RedrawWindow(IntPtr handle, IntPtr rect, IntPtr region, uint flags);
     [DllImport("user32.dll")] private static extern bool ScreenToClient(IntPtr handle, ref Point point);
     [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr handle);
     [DllImport("user32.dll", SetLastError = true)] private static extern bool SetLayeredWindowAttributes(IntPtr handle, uint color, byte alpha, uint flags);
@@ -60,6 +59,8 @@ public sealed class DesktopLayer
     [DllImport("gdi32.dll")] private static extern IntPtr CreateRectRgn(int left, int top, int right, int bottom);
     [DllImport("user32.dll")] private static extern int GetWindowRgn(IntPtr handle, IntPtr region);
     [DllImport("gdi32.dll")] private static extern bool PtInRegion(IntPtr region, int x, int y);
+    [StructLayout(LayoutKind.Sequential)] private struct Rect { public int Left, Top, Right, Bottom; }
+    [DllImport("gdi32.dll")] private static extern int GetRgnBox(IntPtr region, out Rect bounds);
 
     private static IntPtr FindDesktopContainer()
     {
@@ -75,8 +76,10 @@ public sealed class DesktopLayer
     internal static string ClassName(IntPtr handle)
     { var name = new StringBuilder(256); GetClassName(handle, name, name.Capacity); return name.ToString(); }
 
-    public void Attach(Window window, double x, double y, double inset, double radius, uint? transparentColor = null, byte alpha = 255, bool mouseThrough = false)
+    public void Attach(Window window, double x, double y, double inset, double radius, uint? transparentColor = null, byte alpha = 255, bool mouseThrough = false, double? viewportHeight = null)
     {
+        if (viewportHeight is { } visibleHeight && (!double.IsFinite(visibleHeight) || visibleHeight <= inset * 2 || visibleHeight > window.Height))
+            throw new ArgumentOutOfRangeException(nameof(viewportHeight));
         if (window.AllowsTransparency) throw new InvalidOperationException("桌面组件不能使用 WPF 逐像素透明绘制。");
         if (!IsWindow(_parent)) throw new InvalidOperationException("Windows 桌面容器已变化，请重新打开Aurora。");
         if (_hosts.ContainsKey(window)) throw new InvalidOperationException("组件已经挂载。");
@@ -105,7 +108,7 @@ public sealed class DesktopLayer
             if (GetParent(handle) != host) throw new Win32Exception(Marshal.GetLastPInvokeError(), "组件无法进入桌面容器。");
             var extended = GetStyle(handle, -20).ToInt64();
             SetStyle(handle, -20, new IntPtr((extended & ~0x40000L & ~0x8L) | 0x80L));
-            _hosts.Add(window, new(host, inset, radius));
+            _hosts.Add(window, new(host, inset, radius, viewportHeight));
             Place(window, x, y);
         }
         catch
@@ -121,31 +124,23 @@ public sealed class DesktopLayer
     public void Place(Window window, double x, double y)
         => Place(window, x, y, redraw: true);
 
-    public void ResizeAndPlace(Window window, double x, double y, double height)
+    public void Reveal(Window window, double height)
     {
-        if (!_hosts.TryGetValue(window, out var host) || !IsWindowVisible(host.Handle))
+        if (!_hosts.TryGetValue(window, out var host) || host.ViewportHeight is null || !IsWindowVisible(host.Handle))
             throw new InvalidOperationException("组件没有可见的桌面容器。");
-        // A WPF child synchronously presents on resize. Retain the host's previous
-        // pixels until the child layout, host position and rounded clip all agree.
-        // WM_SETREDRAW keeps those pixels onscreen while suppressing intermediate paints.
-        SendMessage(host.Handle, 0x000B, IntPtr.Zero, IntPtr.Zero);
-        try
-        {
-            window.Height = height;
-            window.UpdateLayout();
-            Place(window, x, y, redraw: false);
-        }
-        finally
-        {
-            if (IsWindow(host.Handle))
-            {
-                SendMessage(host.Handle, 0x000B, new IntPtr(1), IntPtr.Zero);
-                // Our borderless host has no background brush or nonclient frame.
-                // Invalidate child content without an intervening background erase.
-                if (!RedrawWindow(host.Handle, IntPtr.Zero, IntPtr.Zero, 0x0001 | 0x0020 | 0x0080 | 0x0100))
-                    throw new Win32Exception(Marshal.GetLastPInvokeError(), "桌面组件重绘失败。");
-            }
-        }
+        if (!double.IsFinite(height) || height <= host.Inset * 2 || height > window.Height)
+            throw new ArgumentOutOfRangeException(nameof(height));
+        var next = host with { ViewportHeight = height };
+        SetRegion(window, next, redraw: true);
+        _hosts[window] = next;
+    }
+
+    internal IconRect? VisibleBounds(Window window)
+    {
+        var bounds = ShellDesktopIcons.Bounds(new WindowInteropHelper(window).Handle);
+        if (bounds is not { } rect || !_hosts.TryGetValue(window, out var host) || host.ViewportHeight is not { } height) return bounds;
+        var visiblePixels = (int)Math.Round(height * GetDpiForWindow(host.Handle) / 96.0);
+        return new(rect.X, rect.Y + rect.Height - visiblePixels, rect.Width, visiblePixels);
     }
 
     private void Place(Window window, double x, double y, bool redraw)
@@ -164,9 +159,18 @@ public sealed class DesktopLayer
         if (!SetWindowPos(handle, IntPtr.Zero, 0, 0, width, height, flags) ||
             !SetWindowPos(host.Handle, IntPtr.Zero, point.X, point.Y, width, height, flags))
             throw new Win32Exception(Marshal.GetLastPInvokeError(), "桌面组件定位失败。");
+        SetRegion(window, host, redraw);
+    }
+
+    private static void SetRegion(Window window, Host host, bool redraw)
+    {
+        var scale = GetDpiForWindow(host.Handle) / 96.0;
+        var width = (int)Math.Round(window.Width * scale);
+        var height = (int)Math.Round(window.Height * scale);
+        var top = host.ViewportHeight is { } visibleHeight ? height - (int)Math.Round(visibleHeight * scale) : 0;
         var inset = (int)Math.Round(host.Inset * scale);
         var diameter = (int)Math.Round(host.Radius * 2 * scale);
-        var region = CreateRoundRectRgn(inset, inset, width - inset + 1, height - inset + 1, diameter, diameter);
+        var region = CreateRoundRectRgn(inset, top + inset, width - inset + 1, height - inset + 1, diameter, diameter);
         if (region == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastPInvokeError(), "桌面组件圆角区域创建失败。");
         if (SetWindowRgn(host.Handle, region, redraw) == 0)
         { var error = Marshal.GetLastPInvokeError(); DeleteObject(region); throw new Win32Exception(error, "桌面组件圆角区域设置失败。"); }
@@ -192,9 +196,10 @@ public sealed class DesktopLayer
         bool roundedRegion;
         try
         {
-            var scale = GetDpiForWindow(host) / 96.0;
-            roundedRegion = GetWindowRgn(host, region) == 3 && !PtInRegion(region, 0, 0) &&
-                PtInRegion(region, (int)(window.Width * scale / 2), (int)(window.Height * scale / 2));
+            var kind = GetWindowRgn(host, region);
+            GetRgnBox(region, out var bounds);
+            roundedRegion = kind == 3 && !PtInRegion(region, bounds.Left, bounds.Top) &&
+                PtInRegion(region, (bounds.Left + bounds.Right) / 2, (bounds.Top + bounds.Bottom) / 2);
         }
         finally { DeleteObject(region); }
         if (!embedded || !compositionCompatible || !softwareRendering || !roundedRegion || !IsWindowVisible(handle) || !IsWindowVisible(host) || IsIconic(handle))

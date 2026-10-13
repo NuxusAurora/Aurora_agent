@@ -23,8 +23,7 @@ internal static class AgentVariantProbe
             {
                 await main.Dispatcher.InvokeAsync(main.UpdateLayout, DispatcherPriority.ApplicationIdle);
                 if (name is null) return;
-                var bitmap = new RenderTargetBitmap((int)Math.Ceiling(main.ActualWidth), (int)Math.Ceiling(main.ActualHeight), 96, 96, PixelFormats.Pbgra32);
-                bitmap.Render(main);
+                var bitmap = main.CapturePanel();
                 var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
                 using var stream = File.Create(Path.Combine(output, name + ".png")); encoder.Save(stream);
             }
@@ -70,7 +69,7 @@ internal static class AgentVariantProbe
             var data = Path.Combine(output, "data");
             await Render("light-compact");
             UnclippedMark();
-            Require(main.SelectedVariant == AgentVariant.Light && Rays() == 3 && main.Height == 44 && !main.VariantPicker.IsVisible, "默认图标或紧凑入口改变。");
+            Require(main.SelectedVariant == AgentVariant.Light && Rays() == 3 && main.PresentedHeight == 44 && !main.VariantPicker.IsVisible, "默认图标或紧凑入口改变。");
             Toggle(); await Task.Delay(400); await Render("light-chat");
             Require(main.VariantPicker.IsVisible && main.LightVariant.IsChecked == true && main.ProVariant.IsChecked == false && main.HistoryEmpty.IsVisible, "空聊天里没有模式选择。");
             main.Request.Text = "保留我的草稿";
@@ -82,7 +81,7 @@ internal static class AgentVariantProbe
             var native = DesktopLayer.Verify(main);
             Toggle(); await Task.Delay(400); await Render("pro-compact");
             UnclippedMark();
-            Require(main.Height == 44 && main.SelectedVariant == AgentVariant.Pro && Rays() == 6 && Clean(), "收起聊天没有保留图标或过渡未清理。");
+            Require(main.PresentedHeight == 44 && main.SelectedVariant == AgentVariant.Pro && Rays() == 6 && Clean(), "收起聊天没有保留图标或过渡未清理。");
             Toggle(); await Task.Delay(400); await Render();
             main.Request.Clear();
             main.ShowExternalError("保留这条历史。"); await Render();
@@ -104,7 +103,7 @@ internal static class AgentVariantProbe
             main.Request.Text = string.Concat(Enumerable.Repeat("很长的草稿。", 14));
             main.ProVariant.IsChecked = true; await Task.Delay(250);
             Toggle(); await Task.Delay(100); await Render();
-            Require(!main.HistoryExpanded && main.Height >= 44 && !main.MessageRotation.HasAnimatedProperties, "收起时中心提示抢占了模式切换。");
+            Require(!main.HistoryExpanded && main.PresentedHeight >= 44 && !main.MessageRotation.HasAnimatedProperties, "收起时中心提示抢占了模式切换。");
             if (SystemParameters.ClientAreaAnimation) Require(main.IsVariantTransitioning, "开合聊天提前中断了模式切换。");
             UnclippedMark();
             Toggle(); await SettleVariant(); main.Request.Clear();

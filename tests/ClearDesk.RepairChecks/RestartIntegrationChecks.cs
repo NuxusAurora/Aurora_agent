@@ -21,8 +21,8 @@ internal static class RestartIntegrationChecks
         var planner = new CodexPlanner(data, icons.DescribeConfiguration, looks.DescribeConfiguration, requestTimeout: TimeSpan.FromMinutes(2));
         var window = new MainWindow(controller, host, planner, screen, "", history: new ChatHistoryStore(data));
         window.Show();
-        desktop.Attach(window, screen.X + screen.Width - window.Width - 24, screen.Y + 60, 6, 16);
-        window.BindInputPlacement((x, y, height) => desktop.ResizeAndPlace(window, x, y, height));
+        desktop.Attach(window, window.Left, window.Top, 6, 16, viewportHeight: window.PresentedHeight);
+        window.BindInputReveal(height => desktop.Reveal(window, height));
         bool original;
         using (var view = ShellDesktopIcons.Open()) original = view.ReadVisible();
         var initialHistory = window.ChatHistory.ToArray();

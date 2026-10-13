@@ -15,6 +15,12 @@ namespace ClearDesk.Desktop;
 internal static class MessageExpandProbe
 {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr GetProp(IntPtr window, string name);
+    [DllImport("gdi32.dll")] private static extern IntPtr CreateRectRgn(int left, int top, int right, int bottom);
+    [DllImport("user32.dll")] private static extern int GetWindowRgn(IntPtr window, IntPtr region);
+    [DllImport("gdi32.dll")] private static extern int GetRgnBox(IntPtr region, out NativeRect bounds);
+    [DllImport("gdi32.dll")] private static extern bool PtInRegion(IntPtr region, int x, int y);
+    [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr region);
+    [StructLayout(LayoutKind.Sequential)] private struct NativeRect { public int Left, Top, Right, Bottom; }
     internal static async Task RunCloseAsync(string output, MainWindow main)
     {
         Directory.CreateDirectory(output);
@@ -44,10 +50,31 @@ internal static class MessageExpandProbe
         try
         {
             void Require(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
+            var handle = new WindowInteropHelper(main).Handle;
+            var hostHandle = DesktopLayer.GetParent(handle);
+            var allocatedBounds = ShellDesktopIcons.Bounds(handle) ?? throw new InvalidOperationException("没有原生输入窗口。");
+            var viewportFrames = new List<object>();
+            void CheckViewport()
+            {
+                var child = ShellDesktopIcons.Bounds(handle); var host = ShellDesktopIcons.Bounds(hostHandle);
+                Require(child == allocatedBounds && host == allocatedBounds, "动画仍移动或调整原生窗口。");
+                Require(DesktopLayer.IsWindowVisible(handle) && DesktopLayer.IsWindowVisible(hostHandle) && GetProp(hostHandle, "SysSetRedraw") == IntPtr.Zero, "动画隐藏窗口或暂停重绘。");
+                var region = CreateRectRgn(0, 0, 0, 0);
+                Require(region != IntPtr.Zero, "无法检查实际视口区域。");
+                try
+                {
+                    var kind = GetWindowRgn(hostHandle, region); GetRgnBox(region, out var clip);
+                    var scale = VisualTreeHelper.GetDpi(main).DpiScaleY;
+                    var expectedTop = allocatedBounds.Height - Math.Round(main.PresentedHeight * scale) + Math.Round(6 * scale);
+                    Require(kind == 3 && Math.Abs(clip.Top - expectedTop) <= 1 && Math.Abs(clip.Bottom - (allocatedBounds.Height - Math.Round(6 * scale))) <= 1, "实际裁剪没有匹配面板高度或固定下沿。");
+                    Require(!PtInRegion(region, allocatedBounds.Width / 2, clip.Top - 1) && PtInRegion(region, allocatedBounds.Width / 2, (clip.Top + clip.Bottom) / 2), "隐藏区域仍在窗口区域内或可见内容被裁切。");
+                    viewportFrames.Add(new { height = main.PresentedHeight, child, host, clip_top = clip.Top, clip_bottom = clip.Bottom, visible = true, redraw_enabled = true, outside_region_excluded = true });
+                }
+                finally { DeleteObject(region); }
+            }
             void SaveFrame(string name)
             {
-                var bitmap = new RenderTargetBitmap((int)Math.Ceiling(main.ActualWidth), (int)Math.Ceiling(main.ActualHeight), 96, 96, PixelFormats.Pbgra32);
-                bitmap.Render(main); var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                var bitmap = main.CapturePanel(); var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
                 using var file = File.Create(Path.Combine(output, name + ".png")); encoder.Save(file);
             }
             async Task Render(string? name = null, bool settle = true)
@@ -59,6 +86,7 @@ internal static class MessageExpandProbe
                     Require(main.ChatBoundsMotionClean, "开合动画没有结束。");
                     main.UpdateLayout();
                 }
+                CheckViewport();
                 if (name is not null) SaveFrame(name);
             }
             void Click()
@@ -67,8 +95,22 @@ internal static class MessageExpandProbe
                 var host = DesktopLayer.GetParent(new WindowInteropHelper(main).Handle);
                 Require(GetProp(host, "SysSetRedraw") == IntPtr.Zero && DesktopLayer.IsWindowVisible(host), "点击后未恢复桌面容器重绘。");
             }
-            IconRect Bounds() => ShellDesktopIcons.Bounds(new WindowInteropHelper(main).Handle) ?? throw new InvalidOperationException("没有原生输入窗口。");
+            IconRect Bounds() => desktop.VisibleBounds(main) ?? throw new InvalidOperationException("没有原生输入窗口。");
             await Render("idle");
+            var visibilityFrames = new List<object>();
+            var hiddenDuringResize = 0;
+            var visibilitySource = HwndSource.FromHwnd(new WindowInteropHelper(main).Handle)!;
+            IntPtr ObserveVisibility(IntPtr handle, int message, IntPtr wparam, IntPtr lparam, ref bool handled)
+            {
+                if (message != 0x0005) return IntPtr.Zero;
+                var host = DesktopLayer.GetParent(handle);
+                var visible = DesktopLayer.IsWindowVisible(host);
+                if (!visible) hiddenDuringResize++;
+                visibilityFrames.Add(new { host_visible = visible, redraw_suspended = GetProp(host, "SysSetRedraw") != IntPtr.Zero, child = ShellDesktopIcons.Bounds(handle), host = ShellDesktopIcons.Bounds(host) });
+                return IntPtr.Zero;
+            }
+            visibilitySource.AddHook(ObserveVisibility);
+            main.Closed += (_, _) => visibilitySource.RemoveHook(ObserveVisibility);
             // Observe the production window over time, rather than accepting a final size
             // as evidence that opening has an animation.
             var motionFrames = new List<object>();
@@ -80,18 +122,21 @@ internal static class MessageExpandProbe
             for (var frame = 0; frame < 30; frame++)
             {
                 main.UpdateLayout();
+                CheckViewport();
                 var bounds = Bounds();
                 var frameInputTop = main.MarkToggle.PointToScreen(new Point(0, 0)).Y;
-                motionFrames.Add(new { frame, milliseconds = System.Diagnostics.Stopwatch.GetElapsedTime(motionStarted).TotalMilliseconds, height = main.Height, bounds, input_top = frameInputTop });
-                if (main.Height > 45 && !main.ChatBoundsMotionClean) intermediateHeights.Add((int)Math.Round(main.Height));
+                motionFrames.Add(new { frame, milliseconds = System.Diagnostics.Stopwatch.GetElapsedTime(motionStarted).TotalMilliseconds, height = main.PresentedHeight, bounds, input_top = frameInputTop });
+                if (main.PresentedHeight > 45 && !main.ChatBoundsMotionClean) intermediateHeights.Add((int)Math.Round(main.PresentedHeight));
                 Require(Math.Abs(bounds.Y + bounds.Height - bottom) <= 1, "开合动画移动了下沿。");
                 Require(Math.Abs(frameInputTop - inputTop) <= 1, "开合动画移动了单行输入位置。");
                 if (frame < 18) SaveFrame("opening-" + frame.ToString("D2"));
                 await Task.Delay(16);
             }
             File.WriteAllText(Path.Combine(output, "opening-motion.json"), JsonSerializer.Serialize(new { intermediate_heights = intermediateHeights.Count, frames = motionFrames }, JsonData.Options));
+            File.WriteAllText(Path.Combine(output, "native-visibility.json"), JsonSerializer.Serialize(new { hidden_during_resize = hiddenDuringResize, frames = visibilityFrames }, JsonData.Options));
+            Require(hiddenDuringResize == 0, "展开每帧使桌面容器不可见：暂停重绘删除了WS_VISIBLE。");
             Require(!SystemParameters.ClientAreaAnimation || intermediateHeights.Count >= 3, "聊天高度直接跳到最终值，没有展开动画。");
-            var fullHistoryHeight = main.Height;
+            var fullHistoryHeight = main.PresentedHeight;
             Require(main.ChatBoundsMotionClean && fullHistoryHeight > 44, "展开没有到达最终高度。");
             Click();
             var closingStarted = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -100,8 +145,9 @@ internal static class MessageExpandProbe
             for (var frame = 0; frame < 30; frame++)
             {
                 main.UpdateLayout(); var bounds = Bounds();
-                closingFrames.Add(new { frame, milliseconds = System.Diagnostics.Stopwatch.GetElapsedTime(closingStarted).TotalMilliseconds, height = main.Height, bounds, history_visible = main.HistoryPane.IsVisible });
-                if (main.Height > 45 && main.Height < fullHistoryHeight - 1) closingHeights.Add((int)Math.Round(main.Height));
+                CheckViewport();
+                closingFrames.Add(new { frame, milliseconds = System.Diagnostics.Stopwatch.GetElapsedTime(closingStarted).TotalMilliseconds, height = main.PresentedHeight, bounds, history_visible = main.HistoryPane.IsVisible });
+                if (main.PresentedHeight > 45 && main.PresentedHeight < fullHistoryHeight - 1) closingHeights.Add((int)Math.Round(main.PresentedHeight));
                 Require(Math.Abs(bounds.Y + bounds.Height - bottom) <= 1, "收起动画移动了下沿。");
                 if (!main.ChatBoundsMotionClean) Require(main.HistoryPane.IsVisible && !main.HistoryPane.IsHitTestVisible, "收起期间提前隐藏记录或仍可操作。");
                 if (frame < 18) SaveFrame("closing-" + frame.ToString("D2"));
@@ -109,21 +155,21 @@ internal static class MessageExpandProbe
             }
             File.WriteAllText(Path.Combine(output, "closing-motion.json"), JsonSerializer.Serialize(new { intermediate_heights = closingHeights.Count, frames = closingFrames }, JsonData.Options));
             Require(!SystemParameters.ClientAreaAnimation || closingHeights.Count >= 3, "聊天高度直接收起，没有收起动画。");
-            Require(main.Height == 44 && main.ChatBoundsMotionClean && !main.HistoryPane.IsVisible, "收起未完成清理。");
+            Require(main.PresentedHeight == 44 && main.ChatBoundsMotionClean && !main.HistoryPane.IsVisible, "收起未完成清理。");
             Click(); await Task.Delay(70);
-            var reverseHeight = main.Height;
+            var reverseHeight = main.PresentedHeight;
             Click();
-            Require(Math.Abs(main.Height - reverseHeight) <= 0.01, "快速反向跳到目标高度。");
-            await Task.Delay(70); var reopeningHeight = main.Height; Click();
-            Require(Math.Abs(main.Height - reopeningHeight) <= 0.01, "再次展开没有衔接当前高度。");
+            Require(Math.Abs(main.PresentedHeight - reverseHeight) <= 0.01, "快速反向跳到目标高度。");
+            await Task.Delay(70); var reopeningHeight = main.PresentedHeight; Click();
+            Require(Math.Abs(main.PresentedHeight - reopeningHeight) <= 0.01, "再次展开没有衔接当前高度。");
             await Render();
-            Require(main.HistoryExpanded && main.Height == fullHistoryHeight, "旧开合回调覆盖了最新选择。");
+            Require(main.HistoryExpanded && main.PresentedHeight == fullHistoryHeight, "旧开合回调覆盖了最新选择。");
             Click(); await Render();
             var compactBounds = Bounds();
             var compactInputTop = main.MarkToggle.PointToScreen(new Point(0, 0)).Y;
             try
             {
-                desktop.ResizeAndPlace(main, compactBounds.X, compactBounds.Y, -1);
+                desktop.Reveal(main, -1);
                 throw new InvalidOperationException("无效高度未被拒绝。");
             }
             catch (ArgumentException) { }
@@ -150,7 +196,7 @@ internal static class MessageExpandProbe
             Click();
             var firstFrame = new
             {
-                requested_height = main.Height, layout_height = main.ActualHeight,
+                requested_height = main.PresentedHeight, layout_height = main.ActualHeight,
                 content_height = ((FrameworkElement)main.Content).ActualHeight,
                 native_bounds = Bounds(), input_top = main.MarkToggle.PointToScreen(new Point(0, 0)).Y
             };
@@ -159,19 +205,19 @@ internal static class MessageExpandProbe
             Require(exposedResizeFrames == 0, "WPF 正在同步绘制新尺寸，但原生容器仍显示旧尺寸，暴露了中间帧。");
             Require(Math.Abs(firstFrame.input_top - compactInputTop) <= 1, "展开首帧移动了底部输入行。");
             await Render("empty-history");
-            Require(main.HistoryExpanded && main.HistoryPane.IsVisible && main.HistoryEmpty.IsVisible && main.Height > 44, "空会话未展开记录视图。");
+            Require(main.HistoryExpanded && main.HistoryPane.IsVisible && main.HistoryEmpty.IsVisible && main.PresentedHeight > 44, "空会话未展开记录视图。");
             Click(); await Render();
             main.ShowExternalError("请稍后再试。");
             await Render("short");
             await Task.Delay(400);
             Require(!main.MessageOverflow && !main.MessageExpanded && main.MarkToggle.IsEnabled && main.MessageMotionClean, "短句错误启动展开提示。");
             Click(); await Render();
-            Require(main.HistoryExpanded && main.Height > 44 && !main.MessageExpanded && main.ChatHistory.Single().Text == "请稍后再试。", "短句时不能查看聊天记录。");
+            Require(main.HistoryExpanded && main.PresentedHeight > 44 && !main.MessageExpanded && main.ChatHistory.Single().Text == "请稍后再试。", "短句时不能查看聊天记录。");
             Click(); await Task.Delay(400); await Render();
             const string sentence = "可以把时钟放到左上角，歌词放到右侧，再在底栏里保留 Codex、Bilibili、Word 和 VS Code。你也可以继续告诉我每个组件的位置、大小和颜色，我会按你的要求逐项调整，并保留这段完整说明。";
             main.ShowExternalError(sentence);
             await Render("overflow");
-            Require(main.FullFeedback == sentence && main.Feedback.Text == sentence && main.MessageOverflow && !main.MessageExpanded && main.Height == 44, "长句内容丢失或自动展开。");
+            Require(main.FullFeedback == sentence && main.Feedback.Text == sentence && main.MessageOverflow && !main.MessageExpanded && main.PresentedHeight == 44, "长句内容丢失或自动展开。");
             await Task.Delay(120); await Render(); var hintFrom = main.MessageRotation.Angle;
             await Task.Delay(120); await Render("hint"); var hintTo = main.MessageRotation.Angle;
             Require(!SystemParameters.ClientAreaAnimation || hintTo > hintFrom && main.ThinkingRotation.Angle == 0, "没有单独旋转中央六边形。");
@@ -180,15 +226,15 @@ internal static class MessageExpandProbe
             Click(); await Task.Delay(140); await Render("expanded", settle: false);
             var reversedAngle = main.ThinkingRotation.Angle;
             var expandedBounds = Bounds();
-            Require(main.HistoryExpanded && main.Height > 44 && main.ChatHistory[^1].Text == sentence && !main.FeedbackScroll.IsVisible && !main.MessageRotation.HasAnimatedProperties, "点击后未在记录里展开完整文字或六边形未停止提示。");
+            Require(main.HistoryExpanded && main.PresentedHeight > 44 && main.ChatHistory[^1].Text == sentence && !main.FeedbackScroll.IsVisible && !main.MessageRotation.HasAnimatedProperties, "点击后未在记录里展开完整文字或六边形未停止提示。");
             Require(!SystemParameters.ClientAreaAnimation || reversedAngle < -1, "外侧三角块没有反向旋转。");
             var dpi = VisualTreeHelper.GetDpi(main).DpiScaleY;
-            Require(expandedBounds.Width == compactBounds.Width && Math.Abs(expandedBounds.Height - main.Height * dpi) <= 1 && Math.Abs((expandedBounds.Y + expandedBounds.Height) - (compactBounds.Y + compactBounds.Height)) <= 1, "展开原生容器未同步变大或下沿移动。");
+            Require(expandedBounds.Width == compactBounds.Width && Math.Abs(expandedBounds.Height - main.PresentedHeight * dpi) <= 1 && Math.Abs((expandedBounds.Y + expandedBounds.Height) - (compactBounds.Y + compactBounds.Height)) <= 1, "展开原生容器未同步变大或下沿移动。");
             var expandedNative = DesktopLayer.Verify(main);
             await Task.Delay(280); await Render();
             Require(main.MessageMotionClean && main.ThinkingRotation.Angle == 0, "展开过渡未清理。");
             Click(); await Render("collapsed");
-            Require(!main.HistoryExpanded && main.Height == 44 && main.FullFeedback == sentence, "第二次点击没有收起或丢失全文。");
+            Require(!main.HistoryExpanded && main.PresentedHeight == 44 && main.FullFeedback == sentence, "第二次点击没有收起或丢失全文。");
             // Rapid toggles must reverse from the current angle, retain final state,
             // and finish at a symmetric resting orientation without a stale callback.
             // Start a fresh motion before reversing it while both transitions run.
@@ -210,7 +256,7 @@ internal static class MessageExpandProbe
             main.Request.Clear();
             var enormous = string.Join('\n', Enumerable.Repeat(sentence, 18));
             main.ShowExternalError(enormous); await Render(); Click(); await Task.Delay(400); await Render("scrollable");
-            Require(main.HistoryExpanded && main.Height <= Math.Min(440, SystemParameters.WorkArea.Height / 2 - 48) && main.FullFeedback == enormous && main.ChatHistory[^1].Text == enormous && main.HistoryScroll.ScrollableHeight > 0 && !main.FeedbackScroll.IsVisible, "超长记录丢失、重复展示或超出可用空间。");
+            Require(main.HistoryExpanded && main.PresentedHeight <= Math.Min(440, SystemParameters.WorkArea.Height / 2 - 48) && main.FullFeedback == enormous && main.ChatHistory[^1].Text == enormous && main.HistoryScroll.ScrollableHeight > 0 && !main.FeedbackScroll.IsVisible, "超长记录丢失、重复展示或超出可用空间。");
             main.HistoryScroll.ScrollToBottom(); await Render();
             Require(main.HistoryScroll.VerticalOffset > 0, "超长记录不可滚动查看末尾。");
             Require(main.HistoryScroll.ScrollableHeight > 0, "超长聊天记录不能滚动。");
@@ -220,24 +266,25 @@ internal static class MessageExpandProbe
             Click(); await Task.Delay(400); await Render();
             var beforeSuccess = main.ChatHistory.Count;
             await main.RunRequestAsync("显示时钟"); await Render();
-            Require(main.ChatHistory.Count == beforeSuccess + 2 && main.ChatHistory[^2] == new ChatMessage("你", "显示时钟") && main.ChatHistory[^1].Speaker == "Aurora" && main.ChatHistory[^1].Text.Length > 0 && main.Height == 44, "成功请求未成对记录或紧凑入口自动展开。");
+            Require(main.ChatHistory.Count == beforeSuccess + 2 && main.ChatHistory[^2] == new ChatMessage("你", "显示时钟") && main.ChatHistory[^1].Speaker == "Aurora" && main.ChatHistory[^1].Text.Length > 0 && main.PresentedHeight == 44, "成功请求未成对记录或紧凑入口自动展开。");
             await main.RunRequestAsync("需要补充");
             await main.RunRequestAsync("连接失败");
             await main.RunRequestAsync("无效操作");
             Require(main.ChatHistory.Any(message => message.Text == "想把时钟放在哪一侧？") && main.ChatHistory.Any(message => message.Text == "暂时无法连接，请稍后再试。") && controller.Snapshot.Widgets.Count(widget => widget.Kind == "clock") == 1, "澄清/失败未保留或拒绝的操作被执行。");
             main.Request.Text = sentence; await Render();
             var pending = main.RunRequestAsync("等待"); await Task.Delay(280); await Render("thinking-priority");
-            Require(main.IsThinking && main.MessageMotionClean && main.MessageRotation.Angle == 0 && main.Height == 44, "提交时未清理提示/展开动画。");
+            Require(main.IsThinking && main.MessageMotionClean && main.MessageRotation.Angle == 0 && main.PresentedHeight == 44, "提交时未清理提示/展开动画。");
             main.Request.Text = sentence; await Render(); Click(); await Render();
             Require(main.MessageExpanded && main.IsThinking && main.MessageRotation.Angle == 0 && (!SystemParameters.ClientAreaAnimation || main.ThinkingRotation.Angle > 0), "思考时查看长输入干扰了原来的正向旋转。");
             await main.RunRequestAsync("取消"); await pending; await Render("cancelled");
             Require(!main.IsThinking && main.HistoryExpanded && main.MessageMotionClean && !main.MessageOverflow && main.ChatHistory[^2] == new ChatMessage("你", "取消") && main.ChatHistory[^1].Text.Contains("已停止"), "取消丢失聊天记录或仍然旋转。");
             main.Request.Text = "保留这段草稿";
             Click(); await Task.Delay(400); await Render("history-collapsed");
-            Require(main.Height == 44 && !main.HistoryExpanded && main.Request.Text == "保留这段草稿", $"收起记录影响草稿：height={main.Height}, expanded={main.HistoryExpanded}, draft={main.Request.Text}");
+            Require(main.PresentedHeight == 44 && !main.HistoryExpanded && main.Request.Text == "保留这段草稿", $"收起记录影响草稿：height={main.PresentedHeight}, expanded={main.HistoryExpanded}, draft={main.Request.Text}");
             main.Request.Clear();
             File.WriteAllText(Path.Combine(output, "resize-frames.json"), JsonSerializer.Serialize(new { exposed_resize_frames = exposedResizeFrames, frames = resizeFrames }, JsonData.Options));
-            Require(resizeFrames.Count >= 10 && exposedResizeFrames == 0, "开合、连续点击或长输入暴露了未完成的原生布局。");
+            Require(resizeFrames.Count == 0 && exposedResizeFrames == 0 && hiddenDuringResize == 0, "开合仍调整原生窗口大小或隐藏容器。");
+            File.WriteAllText(Path.Combine(output, "viewport-frames.json"), JsonSerializer.Serialize(new { passed = true, hidden_during_resize = hiddenDuringResize, native_resize_events = visibilityFrames.Count, frames = viewportFrames }, JsonData.Options));
             File.WriteAllText(Path.Combine(output, "message-expand.json"), JsonSerializer.Serialize(new
             {
                 passed = true, full_text_preserved = true, short_text_no_hint = true,
@@ -250,7 +297,8 @@ internal static class MessageExpandProbe
                 history_scroll_preserves_reader_position = true, cancellation_is_recorded = true,
                 history_keeps_draft = true, isolated_probe_history = true,
                 resize_frames_checked = resizeFrames.Count, exposed_resize_frames = exposedResizeFrames,
-                redraw_restored_after_click_and_failure = true, input_fixed_in_first_frame = true,
+                redraw_always_enabled_including_failure = true, input_fixed_in_first_frame = true,
+                viewport_frames_checked = viewportFrames.Count, native_extent_fixed = true,
                 smooth_opening_heights = intermediateHeights.Count, smooth_closing_heights = closingHeights.Count,
                 rapid_height_reversal = true, bounds_timer_removed = main.ChatBoundsMotionClean,
                 compact_bounds = compactBounds, expanded_bounds = expandedBounds, expanded_native = expandedNative

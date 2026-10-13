@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Threading;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 
 namespace ClearDesk.Desktop;
 
@@ -15,6 +17,15 @@ public partial class MainWindow
     private bool _chatBoundsAnimating;
     private DispatcherTimer? _chatTransitionTimer;
     internal bool ChatBoundsMotionClean => !_chatBoundsAnimating && _chatTransitionTimer is null;
+    internal double PresentedHeight { get; private set; } = CompactHeight;
+
+    internal BitmapSource CapturePanel()
+    {
+        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(ActualWidth), (int)Math.Ceiling(ActualHeight), 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(this);
+        var height = Math.Min(bitmap.PixelHeight, (int)Math.Ceiling(PresentedHeight));
+        return new CroppedBitmap(bitmap, new Int32Rect(0, bitmap.PixelHeight - height, bitmap.PixelWidth, height));
+    }
 
     private void UpdateChatBounds(double height, double inputHeight)
     {
@@ -31,12 +42,11 @@ public partial class MainWindow
             // A reversal starts from the currently presented geometry. Repeated layout
             // notifications with the same target must not restart the transition.
             StopChatBoundsMotion();
-            _chatFromHeight = Height;
+            _chatFromHeight = PresentedHeight;
             _chatFromInputHeight = InputRow.Height.Value;
             _chatTransitionStarted = Stopwatch.GetTimestamp();
             _chatBoundsAnimating = true;
-            // Native WM_SIZE synchronously enters WPF rendering. Schedule outside
-            // CompositionTarget.Rendering to avoid re-entering the resize transaction.
+            // Animate only retained WPF content and its native clip, never HWND size.
             _chatTransitionTimer = new DispatcherTimer(DispatcherPriority.Render, Dispatcher)
             { Interval = TimeSpan.FromSeconds(1.0 / 60) };
             _chatTransitionTimer.Tick += ChatBounds_OnTick;
@@ -55,8 +65,8 @@ public partial class MainWindow
         var eased = 0.5 - Math.Cos(Math.PI * progress) / 2;
         try
         {
-            ApplyChatBounds(_chatFromHeight + (_chatTargetHeight - _chatFromHeight) * eased,
-                _chatFromInputHeight + (_chatTargetInputHeight - _chatFromInputHeight) * eased);
+            ApplyChatBounds(progress >= 1 ? _chatTargetHeight : _chatFromHeight + (_chatTargetHeight - _chatFromHeight) * eased,
+                progress >= 1 ? _chatTargetInputHeight : _chatFromInputHeight + (_chatTargetInputHeight - _chatFromInputHeight) * eased);
             if (progress >= 1)
             {
                 StopChatBoundsMotion();
@@ -70,12 +80,11 @@ public partial class MainWindow
     private void ApplyChatBounds(double height, double inputHeight)
     {
         InputRow.Height = new GridLength(inputHeight);
-        if (Math.Abs(Height - height) <= 0.01) return;
-        var x = _screen.X + Math.Max(0, _screen.Width - Width - 24);
-        var y = _screen.Y + Math.Max(0, _screen.Height - height - 24);
-        // Keep using the platform's atomic resize/place transaction for every frame.
-        if (_placeInput is { } place) place(x, y, height);
-        else { Height = height; Left = x; Top = y; }
+        if (PresentedHeight == height) return;
+        PresentedHeight = height;
+        ChatSurface.Height = height - 12;
+        UpdateLayout();
+        _revealInput?.Invoke(height);
     }
 
     private void RefreshChatPresentation()

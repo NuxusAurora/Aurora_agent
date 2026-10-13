@@ -108,7 +108,7 @@ internal static class PersistenceChecks
             first.ShowExternalError(longText);
             var expected = first.ChatHistory.ToArray(); first.Close();
             var restarted = new MainWindow(controller, host, planner, screen, "", history: new ChatHistoryStore(data)); restarted.Show();
-            Require(restarted.ChatHistory.SequenceEqual(expected) && restarted.Height == 44 && !restarted.HistoryExpanded, "Restored UI lost text or expanded automatically.");
+            Require(restarted.ChatHistory.SequenceEqual(expected) && restarted.PresentedHeight == 44 && !restarted.HistoryExpanded, "Restored UI lost text or expanded automatically.");
             restarted.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, restarted.MarkToggle));
             await Task.Delay(350); restarted.UpdateLayout();
             Require(restarted.HistoryPane.IsVisible && restarted.HistoryScroll.ScrollableHeight > 0 && restarted.ChatHistory[^1].Text == longText, "Restored messages are not scrollable/full.");
@@ -121,8 +121,7 @@ internal static class PersistenceChecks
     internal static void Capture(MainWindow window, string path)
     {
         window.UpdateLayout();
-        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(window.ActualWidth), (int)Math.Ceiling(window.ActualHeight), 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render((Visual)window.Content);
+        var bitmap = window.CapturePanel();
         var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var output = File.Create(path); encoder.Save(output);
     }
