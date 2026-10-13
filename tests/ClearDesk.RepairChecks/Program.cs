@@ -27,6 +27,17 @@ async Task Check(string name, Func<Task> run)
     try { await run(); Console.WriteLine("PASS " + name); passed++; }
     catch (Exception error) { Console.Error.WriteLine("FAIL " + name + ": " + error.Message); Environment.ExitCode = 1; }
 }
+if (args.FirstOrDefault() == "--app-discovery")
+{
+    await AppDiscoveryChecks.RunAsync(root, Check);
+    Console.WriteLine($"{passed} app discovery checks passed.");
+    return;
+}
+if (args.FirstOrDefault() == "--app-discovery-native")
+{
+    AppDiscoveryChecks.Native(root);
+    return;
+}
 if (args.FirstOrDefault() == "--native")
 {
     await Check("Real Shell visibility changes, verifies and restores", () => VisibilityChecks.NativeAsync(root));

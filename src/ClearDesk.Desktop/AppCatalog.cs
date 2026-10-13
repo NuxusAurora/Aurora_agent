@@ -43,6 +43,7 @@ internal static class AppCatalog
             _ => Array.Empty<string>()
         };
         if (candidates.FirstOrDefault(File.Exists) is { } found) return new(found, null);
+        if (app == "cloudmusic" && CloudMusicInstallation.Find() is { } discovered) return new(discovered, null);
         if (app == "codex")
         {
             foreach (var package in new Windows.Management.Deployment.PackageManager().FindPackagesForUser("", "OpenAI.Codex_2p2nqsd0c76g0"))
@@ -58,7 +59,9 @@ internal static class AppCatalog
                 }
             }
         }
-        throw new InvalidOperationException($"没有在已接入的安装位置找到 {AppName(app)}；后续可增加自定义软件路径。");
+        throw new InvalidOperationException(app == "cloudmusic"
+            ? "没有找到已安装的网易云音乐；已检查安装注册信息、常用位置、开始菜单和桌面快捷方式。请先安装，或为已有软件创建快捷方式后重试。"
+            : $"没有在已接入的安装位置找到 {AppName(app)}；后续可增加自定义软件路径。");
     }
     [ComImport, Guid("2e941141-7f97-4756-ba1d-9decde894a3d"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IActivationManager

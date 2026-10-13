@@ -5,10 +5,11 @@ using ClearDesk.Desktop;
 
 if (args.FirstOrDefault() == "exec") { await FakeCliAsync(args); return; }
 if (args.FirstOrDefault() == "delayed-child") { await Task.Delay(30_000); File.WriteAllText(args[1], "should never survive cancellation"); return; }
-var root = args.LastOrDefault() ?? throw new ArgumentException("Pass an independent check directory.");
+var root = Path.GetFullPath(args.LastOrDefault() ?? throw new ArgumentException("Pass an independent check directory."));
 Directory.CreateDirectory(root);
 if (args.FirstOrDefault() == "--real") { await RealAsync(root); return; }
 if (args.FirstOrDefault() == "--brightness") { await BrightnessAsync(root); return; }
+if (args.FirstOrDefault() == "--app-request") { await AppRequestAsync(root); return; }
 var checks = 0;
 void Check(string name, Action run)
 {
@@ -160,6 +161,20 @@ static async Task RealAsync(string directory)
     if (local.Actions is not [{ Kind: "set_cat_count", Count: 1 }]) throw new Exception("Existing component plan was not preserved.");
     File.WriteAllText(Path.Combine(directory, "component-plan.json"), JsonSerializer.Serialize(local, JsonData.Options));
     Console.WriteLine("PASS real brightness query and component plan");
+}
+
+static async Task AppRequestAsync(string directory)
+{
+    var history = new PlannerConversation(directory);
+    history.Remember("打开网易云音乐", new("", [new("open_app", App: "cloudmusic")]));
+    history.RecordOutcome("打开网易云音乐", "没有在已接入的安装位置找到 网易云音乐；后续可增加自定义软件路径。");
+    var request = "你在我的电脑上查找网易云，然后自己接入";
+    history.Remember(request, new("我不能自行接入软件或扩展 Aurora 的程序与配置；当前支持的操作只能打开已安装的网易云音乐。", []));
+    var plan = await new CodexPlanner(directory).PlanAsync(request, DesktopState.Initial, new ScreenArea(0, 0, 1600, 1000), default);
+    File.WriteAllText(Path.Combine(directory, "app-request.json"), JsonSerializer.Serialize(plan, JsonData.Options));
+    if (plan.Actions is not [{ Kind: "open_app", App: "cloudmusic" }] || plan.Reply != "")
+        throw new Exception("Software discovery request was refused or claimed complete before execution: " + JsonSerializer.Serialize(plan, JsonData.Options));
+    Console.WriteLine("PASS real AI plans CloudMusic discovery despite the previous failed lookup and refusal; execution remains with the local executor.");
 }
 
 static async Task BrightnessAsync(string directory)

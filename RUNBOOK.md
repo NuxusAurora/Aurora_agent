@@ -32,9 +32,23 @@ CLI 优先选择 PATH 中 `%LOCALAPPDATA%/OpenAI/Codex/bin/` 下的当前桌面�
 
 每份组件是桌面容器内的独立原生子窗口，没有任务栏应用窗口。对话标志可点击展开/收起聊天记录与长输入，底栏图标支持单击和拖动；位置、字号、颜色、移除与撤销通过 AI 对话执行，没有额外功能按钮、滑块、下拉选择、关闭按钮或手动移动入口。对话面板固定在主屏幕右下方，按 Win+D 即可看到。AI 正在处理时，输入「取消」「停止」或「算了」会立即取消本次请求。输入「退出Aurora」关闭本程序及其组件。
 
-网页和软件启动无法通过组件撤销关闭。网页回执表示 Windows 接受了默认浏览器打开请求，不代表网页已经加载成功。软件仅在其注册安装路径或已接入的常用安装位置可用时启动，否则明确报告找不到。
+网页和软件启动无法通过组件撤销关闭。网页回执表示 Windows 接受了默认浏览器打开请求，不代表网页已经加载成功。网易云除常用路径外，还自动查询32/64位安装记录、开始菜单及桌面快捷方式；找不到时报告实际检查范围。其他软件保留原注册路径与常用位置查找。
 
 Aurora 沿用原有 ClearDesk 本机数据目录、内部命名空间、窗口容器身份和单实例互斥量，已有配置与旧实例保持兼容。桌面配置保存在 `%LOCALAPPDATA%/ClearDesk/desktop.json`。每条 AI 请求使用同目录 `ai-jobs/<随机ID>/`，请求结束或取消后清理；新建文件的默认持久工作区为 `agent-workspace/`。程序不读取或复制登录凭据，也不修改 Codex 全局配置。请求需要联网并使用已有 Codex 账户额度；最多 10 分钟后停止剩余工作，已经完成的系统操作可能保留。
+
+## 已安装网易云自动发现
+
+“你在我的电脑上查找网易云，然后自己接入”交给既有`open_app cloudmusic`执行器，不要求重复授权或提供路径。该动作自动发现已有安装并发送启动请求，不修改Aurora程序或组件配置。未安装时明确报告找不到；安装后或为已有可执行文件创建开始菜单/桌面快捷方式后可重试。权限并不等于软件已安装，也不包含自动下载或安装软件。
+
+定位与启动统一归`src/ClearDesk.Desktop/AppCatalog.cs`；`CloudMusicInstallation.cs`只读安装元数据和快捷方式，要求存在的本机绝对`cloudmusic.exe`。`CodexPlanner.cs`说明这类请求属于软件发现；`WindowsActions.cs`与`DockIcons.cs`复用同一个目录。独立发布位于`artifacts/app-discovery-app/`，正式入口仍为`启动Aurora.cmd`。真实查找、旧拒绝上下文下的真实AI、回归及解耦结果见[软件发现验证](docs/app-discovery-verification.md)。
+
+```powershell
+rtk proxy dotnet run --project tests/ClearDesk.RepairChecks/ClearDesk.RepairChecks.csproj --artifacts-path <独立构建目录> -- --app-discovery <独立测试目录>
+rtk proxy dotnet run --project tests/ClearDesk.RepairChecks/ClearDesk.RepairChecks.csproj --artifacts-path <独立构建目录> -- --app-discovery-native <独立测试目录>
+rtk proxy dotnet run --project tests/ClearDesk.AgentChecks/ClearDesk.AgentChecks.csproj --artifacts-path <独立构建目录> -- --app-request <独立测试目录>
+```
+
+第一项临时创建唯一HKCU卸载记录及开始菜单快捷方式验证非默认安装路径，finally移除，不启动fixture。第二项只读真实本机安装，保存native-installation.json，不启动软件。第三项使用真实Codex，将旧失败/拒绝加入独立上下文后验证原句返回open_app计划；不分派执行，不写正式聊天或组件配置。
 
 ## 对话上下文与桌面图标显示
 
