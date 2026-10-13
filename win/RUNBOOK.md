@@ -1,5 +1,9 @@
 # 运行说明
 
+## 网页输入动效
+
+登录/注册、个人页与管理页的 Aurora 标志随输入节奏旋转，快输入加速，停输入减速；减少动画时静止。独立源码为 `src/Aurora.Gateway/Auth/logo-motion.js`，通过 `/auth/logo-motion.js` 加载。专项命令、浏览器证据和部署状态集中见[网页输入动效验证](docs/logo-motion-verification.md)。
+
 客户端控制台：`/client/`保留「用量信息 / API keys / 充值 / 账单」四栏，深蓝灰星点背景带轻微鼠标视差；未接入功能简短标注。用量读取当前账号账本最近500条记录，支持时间/档位筛选及CSV导出。消费额度以Token按天/实际模型堆叠，右上角切换模型/API Key，Key模式标记未接入；三张图可悬停查看日期和数值，无请求明细表。当前预览、图表源码和复验命令见[客户端图表验收](docs/client-charts-verification.md)，初版认证与背景证据见[客户端控制台验收](docs/client-console-verification.md)；该网页改版尚未部署生产。
 
 ## 自编小组件、壁纸和看图
