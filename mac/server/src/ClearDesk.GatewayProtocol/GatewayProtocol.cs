@@ -1,0 +1,132 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using ClearDesk.Core;
+
+namespace ClearDesk.GatewayProtocol;
+
+public sealed record GatewayRequest(string Request, string Variant, DesktopState State, ScreenArea Screen,
+    string Conversation, string IconConfiguration, string LookConfiguration, string[] DockItemIds,
+    bool LocalToolsAvailable = false, LocalToolTurn[]? ToolHistory = null, bool NativeToolsAvailable = false);
+public sealed record GatewayReply(ActionPlan Plan, long UsedTokens,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LocalToolCall[]? ToolCalls = null);
+public sealed record GatewayError(string Code, string Message);
+public sealed record IssueTokenRequest(string Label, long TokenLimit, int ValidDays, string[] Variants);
+public sealed record TokenInfo(string Id, string Label, DateTimeOffset ExpiresAt, string[] Variants,
+    long TokenLimit, long UsedTokens, long ReservedTokens, bool Revoked);
+public sealed record IssuedToken(string Token, TokenInfo Info);
+
+public static class GatewayValidation
+{
+    public static Uri Endpoint(string value)
+    {
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) ||
+            !(uri.Scheme == "https" || uri.Scheme == "http" && uri.IsLoopback) ||
+            uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0)
+            throw new ArgumentException("网关地址需要HTTPS；本机回环地址可使用HTTP。");
+        return new Uri(uri.AbsoluteUri.TrimEnd('/') + "/");
+    }
+    public static void Request(GatewayRequest value)
+    {
+        if (value is null || string.IsNullOrWhiteSpace(value.Request) || value.Request.Length > 4000 ||
+            value.Variant is not ("light" or "pro") || value.Conversation is not { Length: <= 32768 } ||
+            value.IconConfiguration is not { Length: <= 4096 } || value.LookConfiguration is not { Length: <= 16384 } ||
+            value.DockItemIds is not { Length: <= 256 } || value.DockItemIds.Any(id => id is null || id.Length > 100) ||
+            value.DockItemIds.Distinct(StringComparer.Ordinal).Count() != value.DockItemIds.Length ||
+            value.State is null || value.Screen is null ||
+            !double.IsFinite(value.Screen.X) || !double.IsFinite(value.Screen.Y) ||
+            !double.IsFinite(value.Screen.Width) || !double.IsFinite(value.Screen.Height) ||
+            value.Screen.Width is < 360 or > 65536 || value.Screen.Height is < 240 or > 65536)
+            throw new ArgumentException("请求内容或档位无效，或超出长度限制。");
+        Actions.ValidateStored(value.State, value.Screen);
+        LocalTools.ValidateHistory(value.ToolHistory);
+        if (!value.LocalToolsAvailable && value.ToolHistory is { Length: > 0 }) throw new ArgumentException("没有本机工具运行时。");
+        if (value.NativeToolsAvailable && !value.LocalToolsAvailable) throw new ArgumentException("原生工具缺少运行时。");
+        foreach (var turn in value.ToolHistory ?? []) NativeToolCatalog.ValidateMode(turn.Calls, value.NativeToolsAvailable);
+    }
+    public static ActionPlan Plan(string json)
+    {
+        if (json.Length > 131072) throw new InvalidDataException("AI计划超出长度限制。");
+        var plan = JsonSerializer.Deserialize<ActionPlan>(json, JsonData.Options);
+        if (plan is null || plan.Reply is not { Length: <= 16384 } || plan.Actions is not { Length: <= 12 } ||
+            plan.Actions.Any(action => action is null || !Actions.Kinds.Contains(action.Kind)))
+            throw new InvalidDataException("AI没有返回有效的受约束桌面计划。");
+        return plan;
+    }
+    public static async Task<byte[]> ReadBoundedAsync(HttpContent content, int maximum, CancellationToken cancellation)
+    {
+        if (content.Headers.ContentLength > maximum) throw new InvalidDataException("服务响应超出长度限制。");
+        await using var input = await content.ReadAsStreamAsync(cancellation);
+        using var output = new MemoryStream();
+        var buffer = new byte[8192];
+        int count;
+        while ((count = await input.ReadAsync(buffer, cancellation)) != 0)
+        {
+            if (output.Length + count > maximum) throw new InvalidDataException("服务响应超出长度限制。");
+            output.Write(buffer, 0, count);
+        }
+        return output.ToArray();
+    }
+}
+
+// HttpClient belongs to the caller; neither this adapter nor the server owns desktop execution.
+public sealed class GatewayClient(HttpClient http, Uri endpoint, string token)
+{
+    // Validates the caller's token without starting a paid model request.
+    public async Task<TokenInfo> InspectTokenAsync(CancellationToken cancellation)
+    {
+        using var message = new HttpRequestMessage(HttpMethod.Get, new Uri(endpoint, "v1/token"));
+        message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var response = await http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellation);
+        if (!response.IsSuccessStatusCode)
+            throw new InvalidOperationException(response.StatusCode == HttpStatusCode.Unauthorized
+                ? "Aurora登录已失效，请重新登录。"
+                : "服务器暂时无法验证令牌，请稍后重试。");
+        var bytes = await GatewayValidation.ReadBoundedAsync(response.Content, 8192, cancellation);
+        var info = JsonSerializer.Deserialize<TokenInfo>(bytes, JsonData.Options);
+        if (info is null || info.Revoked || info.ExpiresAt <= DateTimeOffset.UtcNow || info.TokenLimit < 0 ||
+            info.UsedTokens < 0 || info.ReservedTokens < 0 || info.Variants is not { Length: > 0 and <= 2 } ||
+            info.Variants.Any(value => value is not ("light" or "pro")))
+            throw new InvalidDataException("服务器没有返回有效的令牌信息。");
+        cancellation.ThrowIfCancellationRequested();
+        return info;
+    }
+    public async Task<GatewayReply> PlanAsync(GatewayRequest request, CancellationToken cancellation)
+    {
+        GatewayValidation.Request(request);
+        using var message = new HttpRequestMessage(HttpMethod.Post, new Uri(endpoint, "v1/plan"));
+        message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        message.Content = JsonContent.Create(request, options: JsonData.Options);
+        using var response = await http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellation);
+        if (!response.IsSuccessStatusCode)
+        {
+            // Do not reflect arbitrary server/proxy bodies into UI or persistent chat.
+            throw new InvalidOperationException(response.StatusCode switch
+            {
+                HttpStatusCode.Unauthorized => "Aurora登录已过期或已退出，请打开「账号」重新登录。",
+                HttpStatusCode.Forbidden => "当前Aurora令牌没有使用这个档位的权限。",
+                HttpStatusCode.PaymentRequired => "Aurora令牌额度不足，请在服务端调整或重新签发。",
+                HttpStatusCode.TooManyRequests => "请求过于频繁或已有请求在执行，请稍后重试。",
+                HttpStatusCode.BadRequest => "网关拒绝了无效请求。",
+                HttpStatusCode.GatewayTimeout => "AI服务超时，未返回可执行计划。",
+                _ => "AI网关暂时不可用，未返回可执行计划。"
+            });
+        }
+        var bytes = await GatewayValidation.ReadBoundedAsync(response.Content, 262144, cancellation);
+        var reply = JsonSerializer.Deserialize<GatewayReply>(bytes, JsonData.Options)
+            ?? throw new InvalidDataException("网关返回空计划。");
+        if (reply.UsedTokens < 0) throw new InvalidDataException("网关返回无效用量。");
+        GatewayValidation.Plan(JsonSerializer.Serialize(reply.Plan, JsonData.Options));
+        if (reply.ToolCalls is { Length: > 0 })
+        {
+            LocalTools.ValidateCalls(reply.ToolCalls);
+            NativeToolCatalog.ValidateMode(reply.ToolCalls, request.NativeToolsAvailable);
+            if (!request.LocalToolsAvailable || reply.Plan.Actions.Length != 0 || reply.Plan.Reply.Length != 0)
+                throw new InvalidDataException("网关混合了工具调用与未执行的组件计划。");
+        }
+        cancellation.ThrowIfCancellationRequested();
+        return reply;
+    }
+}

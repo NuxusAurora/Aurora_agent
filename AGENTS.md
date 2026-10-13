@@ -1,4 +1,8 @@
-# Aurora · Windows 桌面 Agent
+# Aurora 双平台工作区
+
+用户最新要求 Windows 与 Mac 是独立版本，不需兼容，`win/` 与 `mac/` 必须平级。Git 根目录留在这里。下文旧 Windows 项目约定仅作用于 `win/`；Mac 约定见 `mac/AGENTS.md`。禁止从 Mac 引用 Windows 项目、运行时、配置或持久数据。两边独立构建、输出与网关数据。生产部署不在本次范围。根目录 workbook.md 为共享工作登记。迁移后所有旧根目录源码、脚本、文档与输出路径加 win/ 前缀。
+
+# Aurora · Windows 桌面 Agent（win/）
 
 Windows 自用应用，清爽 Mac 风格。用户要求真实 AI 理解并操作桌面，同时保留细调入口。主代理开发，不使用子代理。开始对应任务前读取下表技能，用户的新要求优先。
 

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Aurora 管理</title><link rel="icon" href="/admin/logo.svg" type="image/svg+xml"><link rel="stylesheet" href="/admin/style.css"><script src="/admin/app.js" defer></script></head>
+<body>
+<div id="login" class="login" hidden>
+  <div class="login-content"><img class="brand-mark" src="/admin/logo.svg" alt="" aria-hidden="true"><h1 id="login-title">登录 Aurora 管理</h1><p id="login-description">使用有管理员权限的账号登录。</p>
+    <form id="login-form"><label for="login-username">用户名</label><input id="login-username" name="username" autocomplete="username" required pattern="[A-Za-z0-9_.-]{3,32}" minlength="3" maxlength="32" autocapitalize="none" spellcheck="false"><label for="login-password">密码</label><input id="login-password" name="password" type="password" autocomplete="current-password" required minlength="10" maxlength="128"><p id="login-message" class="danger" role="alert" hidden></p><button id="login-submit" type="submit" class="primary">登录</button></form>
+    <p id="login-footnote" class="subtle">会话有效期 8 小时；密码不在此页面保存。</p><p class="subtle">首次设置管理员，请双击「打开Aurora管理.cmd」。</p></div>
+</div>
+<div id="shell" class="shell" hidden>
+  <aside><a class="brand" href="#overview"><img class="brand-mark" src="/admin/logo.svg" alt="" aria-hidden="true"><span>Aurora<small>管理</small></span></a>
+    <nav aria-label="管理导航"><button data-page="overview" aria-current="page">使用概览</button><button data-page="provider">模型与密钥</button><button data-page="accounts">用户账号</button><button data-page="tokens">访问令牌</button><button data-page="activity">请求记录</button></nav>
+    <div class="sidebar-bottom"><span>仅限本机入口</span><button id="logout">退出登录</button></div>
+  </aside>
+  <main>
+    <header><div><p class="eyebrow">AURORA GATEWAY</p><h1 id="page-title">使用概览</h1></div><div class="refresh"><span id="updated" class="subtle">正在读取…</span><button id="refresh">刷新</button></div></header>
+    <p id="notice" class="notice" role="status" hidden></p>
+    <section id="overview" class="page">
+      <div class="usage-hero"><p class="subtle">累计已扣用量</p><div><strong id="total">—</strong><span>tokens</span></div><p class="subtle">包含输入与输出，以及未确认用量的保守扣额。</p></div>
+      <dl class="summary"><div><dt>有效令牌</dt><dd id="active">—</dd></div><div><dt>有效令牌剩余额度</dt><dd id="remaining">—</dd></div><div><dt>正在预留</dt><dd id="reserved">—</dd></div></dl>
+      <div class="section-heading"><h2>模型服务</h2><button data-go="provider" class="text-button">配置服务</button></div>
+      <div class="service-row"><div><strong>DeepSeek</strong><p id="model-summary" class="subtle">正在读取配置…</p></div><span id="provider-status" class="status">读取中</span></div>
+      <div class="section-heading"><h2>近 7 天用量</h2><span class="subtle">按 UTC 日期 · 最近 500 条记录</span></div>
+      <div id="chart" class="chart" role="img" aria-label="近7天用量"></div><p id="chart-note" class="subtle"></p>
+      <div class="section-heading"><h2>最近请求</h2><button data-go="activity" class="text-button">查看记录</button></div><div id="recent" class="table-wrap"></div>
+    </section>
+    <section id="provider" class="page" hidden>
+      <p class="intro">将 DeepSeek 密钥保存在你的服务器，Aurora 使用独立访问令牌调用。</p>
+      <form id="provider-form" class="settings">
+        <div class="setting-row"><div><label for="provider-key">DeepSeek API Key</label><p id="key-status" class="subtle">正在读取配置…</p></div><div><input id="provider-key" name="key" type="password" autocomplete="new-password" spellcheck="false" maxlength="256" placeholder="输入新密钥"><p class="hint">留空保留现有密钥，保存后不再显示。</p></div></div>
+        <div class="setting-row"><div><label for="light-model">Aurora-light</label><p class="subtle">轻量档位使用的模型</p></div><input id="light-model" required pattern="[A-Za-z0-9_.-]{1,100}" maxlength="100" spellcheck="false"></div>
+        <div class="setting-row"><div><label for="pro-model">Aurora-pro</label><p class="subtle">专业档位使用的模型</p></div><input id="pro-model" required pattern="[A-Za-z0-9_.-]{1,100}" maxlength="100" spellcheck="false"></div>
+        <div class="form-actions"><button id="clear-key" type="button" class="danger text-button">清除密钥</button><button type="submit" class="primary">保存配置</button></div>
+      </form>
+      <p class="footnote">配置保存后立即用于新请求。保存成功表示已写入服务器；实际调用还取决于密钥权限、账户余额和模型可用性。</p>
+    </section>
+    <section id="tokens" class="page" hidden>
+      <div class="section-heading first"><p class="intro">独立设置每个令牌的额度、有效期与档位。</p><button id="new-token" class="primary">创建令牌</button></div>
+      <div id="token-table" class="table-wrap"></div><p class="footnote">令牌额度是网关上限，不是 DeepSeek 账户余额。撤销后无法发起新请求，已开始的请求仍会结算。</p>
+    </section>
+    <section id="accounts" class="page" hidden>
+      <div class="section-heading first"><p class="intro">管理客户端账号和网站管理员权限。</p><button id="new-account" class="primary">创建账号</button></div>
+      <div id="account-table" class="table-wrap"></div><p class="footnote">密码只保存为哈希。停用或重置密码会使该账号的所有登录状态失效，不重置用量。</p>
+    </section>
+    <section id="activity" class="page" hidden>
+      <div class="section-heading first"><p class="intro">最近 500 次已结算请求，不保存对话内容。</p><label class="filter">档位<select id="variant-filter"><option value="all">全部</option><option value="light">Light</option><option value="pro">Pro</option></select></label></div>
+      <div id="activity-table" class="table-wrap"></div><p class="footnote">「已确认」来自 DeepSeek 返回的 usage；「保守扣额」表示请求可能已计费，但未取得可靠用量。历史记录开始于管理员网站上线，累计额度仍包含更早扣额。</p>
+    </section>
+  </main>
+</div>
+<dialog id="issue-dialog"><form id="issue-form"><div class="dialog-title"><h2>创建访问令牌</h2><button type="button" class="text-button" data-close="issue-dialog" aria-label="关闭">关闭</button></div><label for="token-label">名称</label><input id="token-label" required maxlength="80" placeholder="例如：我的电脑"><div class="form-grid"><div><label for="token-quota">Token 额度</label><input id="token-quota" type="number" value="1000000" min="1" max="1000000000000" step="1" required></div><div><label for="token-days">有效天数</label><input id="token-days" type="number" value="90" min="1" max="365" step="1" required></div></div><fieldset><legend>允许档位</legend><label class="check"><input type="checkbox" id="allow-light" checked> Aurora-light</label><label class="check"><input type="checkbox" id="allow-pro" checked> Aurora-pro</label></fieldset><p id="issue-error" role="alert" class="danger" hidden></p><div class="form-actions"><button type="submit" class="primary">创建</button></div></form></dialog>
+<dialog id="account-dialog"><form id="account-form"><div class="dialog-title"><h2>创建用户账号</h2><button type="button" class="text-button" data-close="account-dialog" aria-label="关闭">关闭</button></div>
+  <label for="account-username">用户名</label><input id="account-username" required pattern="[A-Za-z0-9_.-]{3,32}" minlength="3" maxlength="32" autocomplete="off" spellcheck="false"><p>3至32位英文字母、数字、点、下划线或连字符，不区分大小写。</p>
+  <label for="account-password">密码</label><input id="account-password" type="password" required minlength="10" maxlength="128" autocomplete="new-password"><p>至少10个字符。保存后无法查看原密码。</p>
+  <label for="account-quota">关联额度</label><select id="account-quota"></select><p id="account-quota-hint">客户端账号需关联额度，管理员可不关联。</p><label class="check"><input id="account-administrator" type="checkbox">允许登录管理网站</label><p class="hint">管理员可修改密钥、额度及其他账号，请仅授予可信账号。</p>
+  <p id="account-error" class="danger" role="alert" hidden></p><div class="form-actions"><button id="account-save" type="submit" class="primary">创建账号</button></div>
+</form></dialog>
+<dialog id="password-dialog"><form id="password-form"><div class="dialog-title"><h2 id="password-title">重置密码</h2><button type="button" class="text-button" data-close="password-dialog" aria-label="关闭">关闭</button></div>
+  <label for="account-new-password">新密码</label><input id="account-new-password" type="password" required minlength="10" maxlength="128" autocomplete="new-password"><p>保存后，该账号现有登录状态全部失效，需要使用新密码登录。</p>
+  <p id="password-error" class="danger" role="alert" hidden></p><div class="form-actions"><button type="submit" class="primary">保存新密码</button></div>
+</form></dialog>
+<dialog id="quota-dialog"><form id="quota-form"><div class="dialog-title"><h2 id="quota-title">关联桌面额度</h2><button type="button" class="text-button" data-close="quota-dialog" aria-label="关闭">关闭</button></div><label for="quota-select">关联额度</label><select id="quota-select" required></select><p>关联后，可使用同一用户名和密码登录客户端。原额度、有效期和历史用量保持。</p><p id="quota-error" class="danger" role="alert" hidden></p><div class="form-actions"><button id="quota-save" type="submit" class="primary">关联额度</button></div></form></dialog>
+<dialog id="limit-dialog"><form id="limit-form"><div class="dialog-title"><h2 id="limit-title">调整额度</h2><button type="button" class="text-button" data-close="limit-dialog" aria-label="关闭">关闭</button></div><label for="limit-value">总 Token 额度</label><input id="limit-value" type="number" min="0" max="1000000000000" step="1" required><p id="limit-note"></p><p id="limit-error" class="danger" role="alert" hidden></p><div class="form-actions"><button type="submit" class="primary">保存额度</button></div></form></dialog>
+<dialog id="secret-dialog"><div class="dialog-title"><h2>令牌已创建</h2><button type="button" class="text-button" data-close="secret-dialog">关闭</button></div><p>请立即复制保存。关闭后无法再次查看。</p><label for="issued-secret">访问令牌</label><textarea id="issued-secret" readonly rows="3" spellcheck="false"></textarea><div class="form-actions"><button id="copy-token" class="primary">复制令牌</button></div></dialog>
+<dialog id="confirm-dialog"><form id="confirm-form"><h2 id="confirm-title"></h2><p id="confirm-message"></p><p id="confirm-error" class="danger" role="alert" hidden></p><div class="form-actions"><button type="button" class="text-button" data-close="confirm-dialog">取消</button><button type="submit" class="danger-button">确认</button></div></form></dialog>
+</body></html>
