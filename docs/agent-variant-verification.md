@@ -20,6 +20,8 @@ artifacts/variant-app/Aurora.exe --message-smoke <另一个独立新目录>
 
 两个入口共用消息验收互斥量，需串行。正式实例可以继续运行，探针位于上半屏；不调用真实AI、不整理桌面、不发送原生鼠标/键盘。预览和JSON回执在 `artifacts/evidence/agent-variant/`，独立程序在 `artifacts/variant-app/`。真实鼠标切换和最终桌面观感仍由使用者确认；控件预览、原生容器读回和编译分别作为各自的证据。
 
+源码提交8bf1ef0。候选基于已提交聊天/Luna源，只加入本任务改动，运行验收使用正式Core；未纳入进行中的上下文/图标和后续聊天闪烁修改，保留其工作区内容。正式输出释放后正常关闭、只替换Aurora.dll并重新打开为14560；字节摘要与验证候选一致，正式Core摘要未变，WPF→ClearDesk.DesktopHost→Progman挂载和可见性确认。回执 `artifacts/evidence/agent-variant/deployment.json`，Aurora.dll SHA256为 `9AC79994D95BB3AD342C7E69FC0CD0995592287B488C494F0C06B1E85177D402`。构建后其他任务继续修改源码，本次测试结论只对应该候选/正式产物，不覆盖后续改动。
+
 ## 解耦复查
 
 通过，范围为App→偏好适配器→MainWindow选择和现有动画/消息生命周期。AgentVariantPreferences只读写agent-variant.txt中的light/pro，原子替换成功才提交当前选择；失败不改变显示。MainWindow通过明确Select更新偏好，不写组件/Core/撤销栈，也不从聊天记录推导规划器上下文。App注入独立正式/测试数据路径。新角块复用同一ClockGroup和ResetMark清理；忙碌期间不会改变正在运行的动画，旧点击回调仍有代次保护。保留现有WPF窗口内部的视图协作，没有引入全局状态或新网络依赖。结构检查与功能/视觉检查分开记录。
