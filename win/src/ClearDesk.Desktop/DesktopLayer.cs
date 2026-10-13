@@ -11,13 +11,13 @@ namespace ClearDesk.Desktop;
 // WPF cannot retain a system-layered style itself: HwndTarget removes that bit
 // when UsesPerPixelOpacity is false. A native container supplies redirection on
 // the modern NOREDIRECTIONBITMAP desktop without changing the Explorer window.
-public sealed class DesktopLayer
+public sealed partial class DesktopLayer
 {
     private const string HostClass = "ClearDesk.DesktopHost";
     private const long Child = 0x40000000, Popup = 0x80000000, Layered = 0x80000, NoRedirectionBitmap = 0x200000;
     private readonly IntPtr _parent = FindDesktopContainer();
     private readonly Dictionary<Window, Host> _hosts = [];
-    private sealed record Host(IntPtr Handle, double Inset, double Radius, double? ViewportHeight);
+    private sealed record Host(IntPtr Handle, double Inset, double Radius, double? ViewportHeight, double X, double Y, bool AvoidTaskbar, double Lift = 0);
     private delegate bool EnumProc(IntPtr handle, IntPtr parameter);
     private delegate IntPtr WindowProc(IntPtr handle, uint message, IntPtr wparam, IntPtr lparam);
     private static readonly WindowProc Procedure = DefWindowProc;
@@ -76,7 +76,7 @@ public sealed class DesktopLayer
     internal static string ClassName(IntPtr handle)
     { var name = new StringBuilder(256); GetClassName(handle, name, name.Capacity); return name.ToString(); }
 
-    public void Attach(Window window, double x, double y, double inset, double radius, uint? transparentColor = null, byte alpha = 255, bool mouseThrough = false, double? viewportHeight = null)
+    public void Attach(Window window, double x, double y, double inset, double radius, uint? transparentColor = null, byte alpha = 255, bool mouseThrough = false, double? viewportHeight = null, bool avoidTaskbar = false)
     {
         if (viewportHeight is { } visibleHeight && (!double.IsFinite(visibleHeight) || visibleHeight <= inset * 2 || visibleHeight > window.Height))
             throw new ArgumentOutOfRangeException(nameof(viewportHeight));
@@ -108,7 +108,7 @@ public sealed class DesktopLayer
             if (GetParent(handle) != host) throw new Win32Exception(Marshal.GetLastPInvokeError(), "组件无法进入桌面容器。");
             var extended = GetStyle(handle, -20).ToInt64();
             SetStyle(handle, -20, new IntPtr((extended & ~0x40000L & ~0x8L) | 0x80L));
-            _hosts.Add(window, new(host, inset, radius, viewportHeight));
+            _hosts.Add(window, new(host, inset, radius, viewportHeight, x, y, avoidTaskbar));
             Place(window, x, y);
         }
         catch
@@ -119,7 +119,8 @@ public sealed class DesktopLayer
             DestroyWindow(host);
             throw;
         }
-        window.Closed += (_, _) => { _hosts.Remove(window); if (IsWindow(host)) DestroyWindow(host); };
+        window.Closed += (_, _) => { _hosts.Remove(window); if (IsWindow(host)) DestroyWindow(host); UpdateTaskbarWatch(window.Dispatcher); };
+        UpdateTaskbarWatch(window.Dispatcher);
     }
     public void Place(Window window, double x, double y)
         => Place(window, x, y, redraw: true);
@@ -143,13 +144,24 @@ public sealed class DesktopLayer
         return new(rect.X, rect.Y + rect.Height - visiblePixels, rect.Width, visiblePixels);
     }
 
+    // Dock layout uses the anchors, so re-rendering while lifted cannot bake in
+    // a transient taskbar offset. Other consumers continue to see visible pixels.
+    internal IconRect? LayoutBounds(Window window)
+    {
+        var bounds = VisibleBounds(window);
+        return bounds is { } rect && _hosts.TryGetValue(window, out var host)
+            ? rect with { Y = rect.Y + (int)Math.Round(host.Lift * GetDpiForWindow(host.Handle) / 96.0) }
+            : bounds;
+    }
+
     private void Place(Window window, double x, double y, bool redraw)
     {
         var handle = new WindowInteropHelper(window).Handle;
         if (!_hosts.TryGetValue(window, out var host) || GetParent(handle) != host.Handle || GetParent(host.Handle) != _parent)
             throw new InvalidOperationException("组件没有嵌入桌面。");
+        host = host with { X = x, Y = y, Lift = host.AvoidTaskbar ? _taskbarLift : 0 };
         var scale = GetDpiForWindow(host.Handle) / 96.0;
-        var point = new Point { X = (int)Math.Round(x * scale), Y = (int)Math.Round(y * scale) };
+        var point = new Point { X = (int)Math.Round(x * scale), Y = (int)Math.Round((y - host.Lift) * scale) };
         if (!ScreenToClient(_parent, ref point)) throw new Win32Exception(Marshal.GetLastPInvokeError());
         var width = (int)Math.Round(window.Width * scale);
         var height = (int)Math.Round(window.Height * scale);
@@ -160,6 +172,7 @@ public sealed class DesktopLayer
             !SetWindowPos(host.Handle, IntPtr.Zero, point.X, point.Y, width, height, flags))
             throw new Win32Exception(Marshal.GetLastPInvokeError(), "桌面组件定位失败。");
         SetRegion(window, host, redraw);
+        _hosts[window] = host;
     }
 
     private static void SetRegion(Window window, Host host, bool redraw)

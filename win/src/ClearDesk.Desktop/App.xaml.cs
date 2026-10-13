@@ -39,6 +39,7 @@ public partial class App : Application
         if (e.Args is ["--native-tools-worker", var toolWorkspace, var owner] && int.TryParse(owner, out var ownerId))
         { ShutdownMode = ShutdownMode.OnExplicitShutdown; IsolatedDesktopTools.Serve(Path.GetFullPath(toolWorkspace), ownerId); Shutdown(); return; }
         if (e.Args is ["--native-tools-fixture", var fixture]) { NativeToolsProbe.ShowFixture(Path.GetFullPath(fixture)); return; }
+        if (e.Args is ["--taskbar-smoke", var taskbarOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = TaskbarAvoidanceProbe.RunAsync(Path.GetFullPath(taskbarOutput)); return; }
         if (e.Args is ["--native-tools-smoke", var toolOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = NativeToolsProbe.RunAsync(Path.GetFullPath(toolOutput)); return; }
         var dockHitTest = e.Args.Length == 2 && e.Args[0] == "--dock-hit-smoke";
         var variantTest = e.Args.Length == 2 && e.Args[0] == "--variant-smoke";
@@ -67,7 +68,7 @@ public partial class App : Application
             var dockScreen = dockHitTest ? screen with { Height = Math.Max(240, screen.Height / 2) } : screen;
             var dock = new DockHost(desktop, dockScreen, ownDock => Current.Windows.Cast<Window>().Where(window => window != ownDock && window != ownDock?.InputWindow).Select(window =>
             {
-                var bounds = desktop.VisibleBounds(window);
+                var bounds = desktop.LayoutBounds(window);
                 var scale = System.Windows.Media.VisualTreeHelper.GetDpi(window).DpiScaleX;
                 return bounds is { } rect ? new ScreenArea(rect.X / scale, rect.Y / scale, rect.Width / scale, rect.Height / scale) : null;
             }).OfType<ScreenArea>().ToArray(), new DockIcons(entries));
@@ -97,7 +98,7 @@ public partial class App : Application
             MainWindow = window;
             if (!connectionTest) window.BindGatewayConnection(dataRoot, CreatePlanner);
             window.Show();
-            desktop.Attach(window, window.Left, window.Top, 6, 16, viewportHeight: window.PresentedHeight);
+            desktop.Attach(window, window.Left, window.Top, 6, 16, viewportHeight: window.PresentedHeight, avoidTaskbar: true);
             window.BindInputReveal(height => desktop.Reveal(window, height));
             _looks.Start();
             if (dockIconTest) _ = DockIconProbe.RunAsync(Path.GetFullPath(e.Args[1]), dock, _looks);

@@ -205,9 +205,9 @@ internal sealed class DockHost(DesktopLayer desktop, ScreenArea screen, Func<Doc
         {
             window.Render(settings, frame);
             window.InputWindow.Show();
-            desktop.Attach(window.InputWindow, frame.X, frame.Y, 0, 0, DockWindow.TransparencyColor, alpha: 1);
+            desktop.Attach(window.InputWindow, frame.X, frame.Y, 0, 0, DockWindow.TransparencyColor, alpha: 1, avoidTaskbar: true);
             window.Show();
-            desktop.Attach(window, frame.X, frame.Y, 1, 4, DockWindow.TransparencyColor, mouseThrough: true);
+            desktop.Attach(window, frame.X, frame.Y, 1, 4, DockWindow.TransparencyColor, mouseThrough: true, avoidTaskbar: true);
             Window = window; Ready = LoadIconsAsync(window, settings.Items, generation, _lifetime.Token);
         }
         catch { window.Close(); throw; }

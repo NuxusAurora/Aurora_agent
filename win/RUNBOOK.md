@@ -4,6 +4,8 @@
 
 ## 给使用者
 
+系统任务栏出现时，Aurora 输入条和软件底栏会一起上移，保留 12 个逻辑像素的安全间距；收起后恢复原位。底栏点击层同步移动，聊天记录照常展开。入口为 `DesktopLayer.Taskbar.cs` / `WindowsTaskbar.cs`，App 和 DockHost 显式启用；复验使用 `--taskbar-smoke <独立目录>`，证据与边界见[任务栏避让验证](docs/taskbar-avoidance-verification.md)。
+
 新壁纸：`artifacts/wallpapers/aurora-mist-blue-v1.png`，雾蓝山景、上部留白，实际1586×992。打开PNG右键“设置为桌面背景”，适配建议“填充”；本次仅生成，当前桌面叠放效果尚待观察。用户要求的旧构建输出已清理，现用`artifacts/app`、最新`artifacts/exe`及browser-login活动输出保留；历史证据不代表当前外观。详情及清单见[壁纸与清理记录](docs/wallpaper.md)。
 
 网关管理员网站：双击根目录`打开Aurora管理.cmd`，通过SSH隧道连接并打开用户名/密码登录`http://127.0.0.1:5284/admin/`，首次自行设置管理员；随后可配置DeepSeek密钥/模型、管理账号权限/额度和查看实际用量。首位管理员关联已有额度后，同一账号可登录客户端。入口/源文件/数据位置/验证命令集中见[网关手册](docs/gateway-runbook.md)，186项检查及浏览器/部署/解耦证据见[管理员密码登录验证](docs/admin-password-login-verification.md)。供应商密钥仅存服务端，网站配置不自动改变本机Aurora接入。
