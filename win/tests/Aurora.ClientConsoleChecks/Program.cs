@@ -13,14 +13,19 @@ var root = args.Length > 1 ? Path.GetFullPath(args[1]) : Path.Combine(Path.GetTe
 Directory.CreateDirectory(root);
 var clock = new ConsoleClock();
 await using var app = Aurora.Gateway.Program.Build(new(root, TokenLedger.Secret(), null, new("https://provider.invalid/")), clock:clock);
-app.Urls.Clear(); app.Urls.Add("http://127.0.0.1:0");
+app.Urls.Clear(); app.Urls.Add("http://127.0.0.1:" + (args.Length > 2 && int.TryParse(args[2], out var previewPort) && previewPort is > 1024 and <= 65535 ? previewPort : 0));
+if (args.Length > 0 && args[0] == "--serve")
+{
+    await app.StartAsync(); File.WriteAllText(Path.Combine(root, "endpoint.txt"), app.Urls.Single());
+    Console.WriteLine("Existing synthetic console preview: " + app.Urls.Single()); await app.WaitForShutdownAsync(); return;
+}
 var ledger = app.Services.GetRequiredService<TokenLedger>(); var accounts = app.Services.GetRequiredService<AccountStore>();
 var first = ledger.Issue(new("console one", 1_000_000, 90, ["light", "pro"]));
 var second = ledger.Issue(new("console two", 1_000_000, 90, ["light", "pro"]));
 var owner = accounts.Create(new("preview_user", "PreviewFixture!234", first.Info.Id));
 accounts.Create(new("other_user", "OtherFixture!234", second.Info.Id));
 var other = ledger.Reserve(second.Token, "pro", 100); ledger.Settle(other, 99, new("pro", "other-private-model", "success", 55, 44));
-if (args is ["--preview", _])
+if (args.Length > 0 && args[0] == "--preview")
 {
     accounts.Register(new("zero_user", "ZeroFixture!234"), "preview");
     for (var i = 28; i >= 0; i--)
@@ -29,7 +34,13 @@ if (args is ["--preview", _])
         var variant = i % 3 == 0 ? "pro" : "light";
         var amount = 1200 + (i % 7) * 700;
         var reservation = ledger.Reserve(first.Token, variant, amount);
-        ledger.Settle(reservation, i == 4 ? null : amount - 80, new(variant, "fixture", i == 4 ? "timeout" : "success", i == 4 ? null : amount - 280, i == 4 ? null : 200));
+        ledger.Settle(reservation, i == 4 ? null : amount - 80, new(variant, variant == "pro" ? "fixture-beta" : "fixture-alpha", i == 4 ? "timeout" : "success", i == 4 ? null : amount - 280, i == 4 ? null : 200));
+        if (i % 4 == 0)
+        {
+            var extraVariant = variant == "pro" ? "light" : "pro";
+            var extra = ledger.Reserve(first.Token, extraVariant, 400);
+            ledger.Settle(extra, 380, new(extraVariant, extraVariant == "pro" ? "fixture-beta" : "fixture-alpha", "success", 300, 80));
+        }
     }
     clock.Now = DateTimeOffset.UtcNow;
     string verifier = BrowserLoginProtocol.Secret(), state = BrowserLoginProtocol.Secret(), requestId = "";
@@ -82,7 +93,7 @@ using (var request = new HttpRequestMessage(HttpMethod.Post, "client/usage") {Co
     request.Headers.Add("Origin", origin); using var response = await browser.SendAsync(request);
     Check(response.StatusCode == HttpStatusCode.MethodNotAllowed, "usage query has no mutation endpoint");
 }
-foreach (var path in new[] {"client/", "auth/client.css", "auth/client.js", "auth/stars.js", "auth/style.css", "auth/login"})
+foreach (var path in new[] {"client/", "auth/client.css", "auth/client.js", "auth/charts.mjs", "auth/stars.js", "auth/style.css", "auth/login"})
 {
     using var response = await browser.GetAsync(path); Check(response.IsSuccessStatusCode, "resource served: " + path);
     Check(response.Headers.CacheControl?.NoStore == true, "no-store: " + path);
@@ -91,6 +102,8 @@ using (var response = await browser.GetAsync("client/"))
 {
     var html = await response.Content.ReadAsStringAsync();
     Check(new[] {"page-usage", "page-keys", "page-recharge", "page-bills", "支付未接入"}.All(html.Contains), "four console sections and truthful unavailable states");
+    Check(!html.Contains("请求明细") && !html.Contains("usage-rows"), "request detail table removed");
+    Check(html.Contains("group-model") && html.Contains("group-key") && html.Contains("type=\"module\""), "model and API key switch loads isolated chart module");
     Check(response.Headers.GetValues("Content-Security-Policy").Single().Contains("script-src 'self'"), "console keeps strict same-origin CSP");
 }
 var before = ledger.Inspect(first.Token).UsedTokens;

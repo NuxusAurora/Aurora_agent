@@ -31,7 +31,7 @@ public static class BrowserLoginSite
             catch (GatewayFailure failure) when (failure.Status == 410) { return Results.Content(expired, "text/html; charset=utf-8", statusCode: 410); }
         });
         app.MapGet("/client", (HttpContext context) => { Security(context); return Results.Content(Resource("client.html"), "text/html; charset=utf-8"); });
-        foreach (var (file, type) in new[] { ("app.js", "text/javascript; charset=utf-8"), ("client.js", "text/javascript; charset=utf-8"), ("stars.js", "text/javascript; charset=utf-8"), ("style.css", "text/css; charset=utf-8"), ("client.css", "text/css; charset=utf-8") })
+        foreach (var (file, type) in new[] { ("app.js", "text/javascript; charset=utf-8"), ("client.js", "text/javascript; charset=utf-8"), ("charts.mjs", "text/javascript; charset=utf-8"), ("stars.js", "text/javascript; charset=utf-8"), ("style.css", "text/css; charset=utf-8"), ("client.css", "text/css; charset=utf-8") })
         {
             var content = Resource(file); app.MapGet("/auth/" + file, () => Results.Content(content, type));
         }

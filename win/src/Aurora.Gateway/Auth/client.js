@@ -1,10 +1,13 @@
 "use strict";
+import {aggregateUsage, drawUsageChart, drawModelLegend} from "./charts.mjs";
 const $ = id => document.getElementById(id), nf = new Intl.NumberFormat("zh-CN");
 const request = new URLSearchParams(location.search).get("request");
 const validRequest = request !== null && /^[A-Za-z0-9_-]{43}$/.test(request);
 const loginPage = validRequest ? "/auth/desktop?request=" + encodeURIComponent(request) : "/auth/login";
 const pageNames = {usage:"用量信息", keys:"API keys", recharge:"充值", bills:"账单", help:"帮助"};
-let csrf = "", loading = false, connecting = false, usageLoading = false, events = null, asOf = null, selected = [];
+let csrf = "", loading = false, connecting = false, usageLoading = false, events = null, asOf = null, selected = [], grouping = "model";
+let charts = [];
+function destroyCharts() { for (const chart of charts) chart.destroy(); charts = []; }
 const requests = new Set();
 function notice(message, error = false) {
  $("status").textContent = message; $("status").className = error ? "status error" : "status"; $("status").hidden = !message;
@@ -23,6 +26,7 @@ async function api(path, method = "GET", body) {
  } finally { clearTimeout(timer); requests.delete(abort); }
 }
 function showPage(name, focus = true) {
+ for (const chart of charts) chart.hide();
  if (!Object.hasOwn(pageNames, name)) name = "usage";
  for (const page of Object.keys(pageNames)) $("page-" + page).hidden = page !== name;
  document.querySelectorAll("[data-page]").forEach(button => {
@@ -88,8 +92,9 @@ async function loadUsage() {
 function clearUsage() {
  selected = []; $("export").disabled = true;
  for (const id of ["period-tokens", "period-count", "period-input", "period-output"]) $(id).textContent = "—";
- for (const id of ["token-chart", "request-chart", "io-chart", "usage-rows"]) $(id).replaceChildren();
- $("records-empty").hidden = $("chart-empty").hidden = true; $("record-count").textContent = "";
+ destroyCharts();
+ for (const id of ["token-chart", "request-chart", "io-chart", "model-legend"]) $(id).replaceChildren();
+ $("chart-total").textContent = "—";
 }
 function localDay(value) { const d = new Date(value); return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(); }
 function variantName(value) { return value === "light" ? "Aurora-light" : value === "pro" ? "Aurora-pro" : "未确认档位"; }
@@ -107,60 +112,23 @@ function renderUsage() {
  $("period-output").textContent = nf.format(sum("output_tokens")) + (unknownOutput ? "+" : "");
  $("history-note").textContent = "最近 500 条记录 · 本地时区" + ((unknownInput || unknownOutput) ? " · 输入 / 输出含未确认用量" : "");
  $("history-note").className = "history-note";
- const buckets = [], byDay = new Map();
- for (let i = 0; i < days; i++) { const date = new Date(start); date.setDate(start.getDate() + i); const bucket = {date, light:0, pro:0, other:0, count:0, input:0, output:0}; buckets.push(bucket); byDay.set(localDay(date), bucket); }
- for (const e of selected) { const b = byDay.get(localDay(e.at)); if (!b) continue; b[e.variant === "light" || e.variant === "pro" ? e.variant : "other"] += e.charged_tokens; b.count++; b.input += e.input_tokens ?? 0; b.output += e.output_tokens ?? 0; }
- drawChart("token-chart", buckets, ["light", "pro", "other"]); drawChart("request-chart", buckets, ["count"], true); drawChart("io-chart", buckets, ["input", "output"]);
- $("chart-empty").hidden = selected.length !== 0; $("records-empty").hidden = selected.length !== 0;
- $("record-count").textContent = nf.format(selected.length) + " 条"; $("usage-rows").replaceChildren();
- for (const e of selected) {
-  const row = document.createElement("tr");
-  const values = [new Date(e.at).toLocaleString("zh-CN", {hour12:false}), variantName(e.variant), outcomeNames[e.outcome] || "其他结果", e.input_tokens === null ? "未确认" : nf.format(e.input_tokens), e.output_tokens === null ? "未确认" : nf.format(e.output_tokens), nf.format(e.charged_tokens)];
-  for (let i = 0; i < values.length; i++) {
-   const cell = document.createElement("td");
-   if (i === 2) { const state = document.createElement("span"); state.className = "row-status" + (e.outcome === "success" ? "" : " failure"); state.textContent = values[i]; cell.append(state); }
-   else cell.textContent = values[i];
-   if (i === 5 && e.estimated) { const label = document.createElement("span"); label.className = "estimate"; label.textContent = "估算"; cell.append(label); }
-   row.append(cell);
-  }
-  $("usage-rows").append(row);
+ const data = aggregateUsage(selected, start, days, events.map(event => event.model));
+ destroyCharts(); $("chart-total").textContent = grouping === "model" ? nf.format(sum("charged_tokens")) : "—";
+ $("group-model").setAttribute("aria-pressed", String(grouping === "model"));
+ $("group-key").setAttribute("aria-pressed", String(grouping === "key"));
+ $("model-legend").hidden = grouping !== "model";
+ if (grouping === "model") {
+  charts.push(drawUsageChart($("token-chart"), data, "charge"));
+  drawModelLegend($("model-legend"), data.series.filter(item => data.buckets.some(bucket => bucket.models.has(item.name))));
+ } else {
+  const state = document.createElement("p"); state.className = "chart-unavailable"; state.textContent = "API Key 未接入";
+  $("token-chart").replaceChildren(state); $("model-legend").replaceChildren();
  }
+ charts.push(drawUsageChart($("request-chart"), data, "requests"), drawUsageChart($("io-chart"), data, "io"));
  $("export").disabled = selected.length === 0 || usageLoading;
 }
-function svgNode(name, attrs = {}, text) {
- const node = document.createElementNS("http://www.w3.org/2000/svg", name);
- for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value));
- if (text !== undefined) node.textContent = text; return node;
-}
-function drawChart(id, buckets, fields, line = false) {
- const host = $(id), width = Math.max(270, host.clientWidth), height = host.clientHeight || 252;
- const left = 48, right = width - 10, top = 16, bottom = height - 32, plotWidth = right - left;
- const rawMax = Math.max(1, ...buckets.map(b => fields.reduce((total, field) => total + b[field], 0)));
- const power = Math.pow(10, Math.floor(Math.log10(rawMax))), max = Math.ceil(rawMax / power) * power;
- const svg = svgNode("svg", {viewBox:`0 0 ${width} ${height}`, role:"img", "aria-label":host.getAttribute("aria-label")});
- svg.append(svgNode("title", {}, host.getAttribute("aria-label") + "；详细数值见下方请求明细"));
- for (let i = 0; i <= 2; i++) {
-  const value = max * i / 2, y = bottom - i * (bottom - top) / 2;
-  svg.append(svgNode("line", {x1:left, x2:right, y1:y, y2:y, class:"grid-line"}));
-  svg.append(svgNode("text", {x:left - 10, y:y + 4, "text-anchor":"end", class:"axis-label"}, value >= 1000000 ? (value / 1000000) + "M" : value >= 1000 ? (value / 1000) + "K" : nf.format(value)));
- }
- const step = plotWidth / buckets.length, barWidth = Math.max(2, Math.min(22, step * .6)), points = [];
- const hasOther = fields.includes("other") && buckets.some(b => b.other > 0);
- if (hasOther) svg.append(svgNode("text", {x:right, y:12, "text-anchor":"end", class:"axis-label"}, "灰色：未确认档位"));
- buckets.forEach((b, i) => {
-  const x = left + step * (i + .5); let y = bottom;
-  for (let f = 0; f < fields.length; f++) {
-   const value = b[fields[f]], h = value / max * (bottom - top); y -= h;
-   if (line) { points.push([x, y]); continue; } if (value === 0) continue;
-   const rect = svgNode("rect", {x:x - barWidth / 2, y, width:barWidth, height:h, rx:1, class:fields[f] === "other" ? "bar-other" : f === 0 ? "bar-light" : "bar-pro"});
-   rect.append(svgNode("title", {}, b.date.toLocaleDateString("zh-CN") + " · " + ({light:"Aurora-light", pro:"Aurora-pro", other:"未确认档位", input:"输入", output:"输出"}[fields[f]]) + " " + nf.format(value))); svg.append(rect);
-  }
- });
- if (line) svg.append(svgNode("polyline", {points:points.map(p => p.join(",")).join(" "), class:"request-line"}));
- for (const i of [...new Set([0, Math.floor((buckets.length - 1) / 2), buckets.length - 1])]) {
-  const d = buckets[i].date; svg.append(svgNode("text", {x:left + step * (i + .5), y:height - 6, "text-anchor":i === 0 ? "start" : i === buckets.length - 1 ? "end" : "middle", class:"axis-label"}, (d.getMonth() + 1) + "/" + d.getDate()));
- }
- host.replaceChildren(svg);
+for (const [id, mode] of [["group-model", "model"], ["group-key", "key"]]) {
+ $(id).addEventListener("click", () => { grouping = mode; renderUsage(); });
 }
 $("period").addEventListener("change", renderUsage); $("variant").addEventListener("change", renderUsage);
 $("refresh").addEventListener("click", load); $("retry").addEventListener("click", load); $("usage-retry").addEventListener("click", loadUsage);
@@ -188,6 +156,6 @@ $("connect").addEventListener("click", async () => {
  } catch (error) { connecting = false; notice(errorText(error), true); $("connect").disabled = $("refresh").disabled = $("logout").disabled = false; }
 });
 const resize = new ResizeObserver(() => { if (!$("page-usage").hidden && events !== null) renderUsage(); }); resize.observe($("token-chart"));
-window.addEventListener("pagehide", () => { resize.disconnect(); for (const abort of requests) abort.abort(); });
+window.addEventListener("pagehide", () => { resize.disconnect(); destroyCharts(); for (const abort of requests) abort.abort(); });
 window.addEventListener("pageshow", event => { if (event.persisted) { resize.observe($("token-chart")); load(); } });
 showPage(location.hash.slice(1), false); load();
