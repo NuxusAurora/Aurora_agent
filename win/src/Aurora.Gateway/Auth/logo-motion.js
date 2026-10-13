@@ -5,27 +5,34 @@
  if (!marks.length) return;
  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
  let active = true, frame = 0, lastFrame = 0, lastInput = null;
- let rate = 0, speed = 0, angle = 0;
+ let rate = 0, speed = 0, angle = 0, settling = null;
 
  function reset() {
   if (frame) cancelAnimationFrame(frame);
-  frame = 0; lastInput = null; rate = speed = angle = 0;
+  frame = 0; lastInput = null; rate = speed = angle = 0; settling = null;
   for (const mark of marks) { mark.style.removeProperty("transform"); mark.style.removeProperty("will-change"); }
  }
  function tick(now) {
   frame = 0;
   if (!active || document.hidden || reduced.matches) { reset(); return; }
   const delta = Math.min(Math.max(now - lastFrame, 0), 64) / 1000; lastFrame = now;
-  const idle = Math.max(0, now - lastInput - 180);
-  const target = Math.min(600, Math.max(96, rate * 48)) * Math.exp(-idle / 220);
-  speed += (target - speed) * (1 - Math.exp(-delta / (target > speed ? .07 : .13)));
-  angle = (angle + speed * delta) % 360;
-  for (const mark of marks) mark.style.transform = `rotate(${angle}deg)`;
-  if (target < .2 && speed < .5) {
-   speed = 0;
-   for (const mark of marks) mark.style.removeProperty("will-change");
-   return;
+  if (settling) {
+   const progress = Math.min(1, (now - settling.started) / 420);
+   const eased = progress * progress * (3 - 2 * progress);
+   angle = (settling.start + (settling.target - settling.start) * eased + 360) % 360;
+   if (progress === 1) { reset(); return; }
+  } else {
+   const idle = Math.max(0, now - lastInput - 180);
+   const target = Math.min(600, Math.max(96, rate * 48)) * Math.exp(-idle / 220);
+   speed += (target - speed) * (1 - Math.exp(-delta / (target > speed ? .07 : .13)));
+   angle = (angle + speed * delta) % 360;
+   if (target < .2 && speed < .5) {
+    speed = 0;
+    // The three outer triangles have the same upright shape every 120 degrees.
+    settling = {started:now, start:angle, target:Math.round(angle / 120) * 120};
+   }
   }
+  for (const mark of marks) mark.style.transform = `rotate(${angle}deg)`;
   frame = requestAnimationFrame(tick);
  }
  function input(event) {
@@ -38,7 +45,7 @@
   // Autofill bursts and duplicate IME commit events count as one input impulse.
   if (interval < 12) return;
   rate = interval > 1000 ? 3 : rate * .6 + (1000 / Math.max(70, interval)) * .4;
-  lastInput = now;
+  lastInput = now; settling = null;
   if (!frame) {
    lastFrame = now;
    for (const mark of marks) mark.style.willChange = "transform";

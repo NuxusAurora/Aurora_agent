@@ -27,7 +27,28 @@ test("idle has no frame; first text edit starts and idle eventually stops", () =
  const f = fixture(); assert.equal(f.frames.size, 0);
  f.emit("input", {target:f.input}); f.advance(160); assert.ok(f.angle() > 5);
  f.advance(2500); assert.equal(f.frames.size, 0); assert.equal(f.marks[0].style.willChange, undefined);
+ assert.equal(f.marks[0].style.transform, undefined); assert.equal(f.angle(), 0);
  const angle = f.angle(); f.advance(1000); assert.equal(f.angle(), angle);
+});
+test("slow and fast typing return to the upright triangle without a final jump", () => {
+ for (const interval of [100, 600]) {
+  const f = fixture(); for(let i = 0; i < 8; i++) { f.emit("input", {target:f.input}); f.advance(interval); }
+  let previous = f.angle();
+  for (let elapsed = 0; f.frames.size && elapsed < 3000; elapsed += 16) {
+   f.advance(16); const current = f.angle();
+   // A 120-degree symmetric pose is visually identical when transform is cleared.
+   const visualStep = Math.abs((current - previous + 540) % 120 - 60);
+   assert.ok(visualStep < 12, `discontinuous frame: ${visualStep}`); previous = current;
+  }
+  assert.equal(f.frames.size, 0); assert.equal(f.angle(), 0); assert.equal(f.marks[0].style.transform, undefined);
+ }
+});
+test("typing during the return continues from the current angle", () => {
+ const f = fixture(); f.emit("input", {target:f.input}); f.advance(1840);
+ const before = f.angle(); assert.ok(before > 0); assert.equal(f.frames.size, 1);
+ f.emit("input", {target:f.input}); assert.equal(f.angle(), before);
+ f.advance(16); assert.ok(Math.abs((f.angle() - before + 540) % 360 - 180) < 5);
+ f.advance(2600); assert.equal(f.frames.size, 0); assert.equal(f.angle(), 0);
 });
 test("fast input turns substantially faster than slow input", () => {
  function distance(interval) { const f = fixture(); for(let i = 0; i < 2400 / interval; i++) {f.emit("input", {target:f.input}); f.advance(interval);} f.emit("input", {target:f.input}); const start = f.angle(); f.advance(100); return (f.angle() - start + 360) % 360; }
