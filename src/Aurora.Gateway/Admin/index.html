@@ -1,12 +1,12 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Aurora 管理</title><link rel="stylesheet" href="/admin/style.css"><script src="/admin/app.js" defer></script></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Aurora 管理</title><link rel="icon" href="/admin/logo.svg" type="image/svg+xml"><link rel="stylesheet" href="/admin/style.css"><script src="/admin/app.js" defer></script></head>
 <body>
 <div id="login" class="login" hidden>
-  <div class="login-content"><span class="brand-mark" aria-hidden="true">A</span><h1>Aurora 管理</h1><p>通过本机 SSH 入口管理你的网关。</p><p id="login-message" role="status">请运行项目中的管理入口脚本登录。</p><code>powershell -File .\scripts\gateway.ps1 -Action Admin</code><button id="login-retry" type="button">检查登录状态</button><p class="subtle">会话有效期 8 小时；网关重启后需重新登录。</p></div>
+  <div class="login-content"><img class="brand-mark" src="/admin/logo.svg" alt="" aria-hidden="true"><h1>Aurora 管理</h1><p>通过本机 SSH 入口管理你的网关。</p><p id="login-message" role="status">请运行项目中的管理入口脚本登录。</p><code>powershell -File .\scripts\gateway.ps1 -Action Admin</code><button id="login-retry" type="button">检查登录状态</button><p class="subtle">会话有效期 8 小时；网关重启后需重新登录。</p></div>
 </div>
 <div id="shell" class="shell" hidden>
-  <aside><a class="brand" href="#overview"><span class="brand-mark" aria-hidden="true">A</span><span>Aurora<small>管理</small></span></a>
+  <aside><a class="brand" href="#overview"><img class="brand-mark" src="/admin/logo.svg" alt="" aria-hidden="true"><span>Aurora<small>管理</small></span></a>
     <nav aria-label="管理导航"><button data-page="overview" aria-current="page">使用概览</button><button data-page="provider">模型与密钥</button><button data-page="tokens">访问令牌</button><button data-page="activity">请求记录</button></nav>
     <div class="sidebar-bottom"><span>仅限本机入口</span><button id="logout">退出登录</button></div>
   </aside>

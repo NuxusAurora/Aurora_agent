@@ -34,7 +34,7 @@ public sealed class AdminAccess(string key, TimeProvider? clock = null)
         context.Response.Headers.XContentTypeOptions = "nosniff";
         context.Response.Headers["Referrer-Policy"] = "no-referrer";
         var path = context.Request.Path.Value;
-        if (HttpMethods.IsGet(context.Request.Method) && path is "/admin" or "/admin/" or "/admin/app.js" or "/admin/style.css") return next(context);
+        if (HttpMethods.IsGet(context.Request.Method) && path is "/admin" or "/admin/" or "/admin/app.js" or "/admin/style.css" or "/admin/logo.svg") return next(context);
         var bearer = IsKey(Bearer(context));
         if (path == "/admin/login-ticket") { if (!bearer) throw Unauthorized(); return next(context); }
         if (path == "/admin/login") { RequireOrigin(context); return next(context); }

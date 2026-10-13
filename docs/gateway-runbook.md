@@ -23,7 +23,7 @@ Admin从本机DPAPI读取独立管理凭据，申请30秒一次性票据后打�
 
 「使用概览」显示真实累计扣额、有效令牌剩余额度、当前预留和服务配置状态。「请求记录」保存最近500次结算的令牌ID、UTC时间、档位/模型、结果、输入/输出及扣额，不保存提示词、回复或密钥。可信usage标为已确认，取消/中断/无可靠usage时标为保守扣额；记录淘汰不减少累计额度。近7天图表只汇总当前保留记录，不能当作无限历史。每20秒刷新，可手动刷新；离线报错，旧数据保留更新时间。零记录显示明确空状态，不填充示例数据。网关额度不等于供应商余额。
 
-界面源为`src/Aurora.Gateway/Admin/`（HTML/CSS/JS内嵌资源，无前端依赖）；`AdminSite.cs`组合端点，`AdminAccess.cs`会话，`ProviderSettings.cs`配置，`TokenLedger.cs`用量。实际浏览器、部署与解耦检查见[管理网站验证](gateway-admin-verification.md)。
+界面源为`src/Aurora.Gateway/Admin/`（HTML/CSS/JS/SVG内嵌资源，无前端依赖）；`logo.svg`为中心正六边形及相隔120°的三个小三角，登录页、导航和浏览器标签共用，按正方形等比缩放。`AdminSite.cs`组合端点，`AdminAccess.cs`会话，`ProviderSettings.cs`配置，`TokenLedger.cs`用量。实际浏览器、部署与解耦检查见[管理网站验证](gateway-admin-verification.md)。
 
 ## 安全输入密钥、验证、启用
 

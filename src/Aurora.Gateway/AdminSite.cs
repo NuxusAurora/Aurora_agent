@@ -7,7 +7,7 @@ public static class AdminSite
     public static void Map(WebApplication app)
     {
         foreach (var (path, file, type) in new[] { ("/admin", "index.html", "text/html; charset=utf-8"), ("/admin/app.js", "app.js", "text/javascript; charset=utf-8"),
-            ("/admin/style.css", "style.css", "text/css; charset=utf-8") })
+            ("/admin/style.css", "style.css", "text/css; charset=utf-8"), ("/admin/logo.svg", "logo.svg", "image/svg+xml") })
         {
             using var stream = typeof(AdminSite).Assembly.GetManifestResourceStream("Aurora.Gateway.Admin." + file)!;
             var content = new StreamReader(stream).ReadToEnd();
