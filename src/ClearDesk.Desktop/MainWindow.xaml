@@ -34,13 +34,14 @@
         <Grid>
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
           <Grid x:Name="VariantPicker" Margin="0,0,0,14" AutomationProperties.Name="Aurora 模式">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="48"/></Grid.ColumnDefinitions>
             <RadioButton x:Name="LightVariant" GroupName="AuroraVariant" Style="{StaticResource VariantChoice}" Margin="0,0,3,0" Checked="Variant_OnChecked" AutomationProperties.Name="Aurora-light" AutomationProperties.HelpText="使用三角标志。">
               <StackPanel Orientation="Horizontal"><Viewbox Width="18" Height="18" Margin="0,0,7,0"><Grid Width="32" Height="32"><Path Data="{StaticResource LightMarkGeometry}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/></Grid></Viewbox><TextBlock Text="Aurora-light" VerticalAlignment="Center"/></StackPanel>
             </RadioButton>
             <RadioButton x:Name="ProVariant" Grid.Column="1" GroupName="AuroraVariant" Style="{StaticResource VariantChoice}" Margin="3,0,0,0" Checked="Variant_OnChecked" AutomationProperties.Name="Aurora-pro" AutomationProperties.HelpText="使用六角太阳标志。">
               <StackPanel Orientation="Horizontal"><Viewbox Width="18" Height="18" Margin="0,0,7,0"><Grid Width="32" Height="32"><Path Data="{StaticResource ProMarkGeometry}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/></Grid></Viewbox><TextBlock Text="Aurora-pro" VerticalAlignment="Center"/></StackPanel>
             </RadioButton>
+            <Button x:Name="TokenSettings" Grid.Column="2" Content="令牌" Margin="4,0,0,0" Height="36" FontSize="12" Foreground="{StaticResource InputMuted}" Background="Transparent" BorderThickness="0" Cursor="Hand" IsEnabled="False" Click="TokenSettings_OnClick" AutomationProperties.Name="访问令牌设置" ToolTip="设置服务器地址和访问令牌"/>
           </Grid>
           <ScrollViewer x:Name="HistoryScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="聊天记录">
             <ScrollViewer.Resources>
@@ -70,6 +71,7 @@
     <Grid Grid.Row="1">
       <Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
       <Button x:Name="MarkToggle" Width="32" Height="28" HorizontalAlignment="Left" VerticalAlignment="Top" Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand" Click="MarkToggle_OnClick" AutomationProperties.Name="展开聊天记录">
+        <Button.ContextMenu><ContextMenu><MenuItem x:Name="TokenSettingsMenu" Header="访问令牌…" IsEnabled="False" Click="TokenSettings_OnClick"/></ContextMenu></Button.ContextMenu>
         <Button.Template><ControlTemplate TargetType="Button"><Border Background="Transparent"><ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/></Border></ControlTemplate></Button.Template>
       <Viewbox x:Name="AgentMark" Width="28" Height="28" IsHitTestVisible="False" AutomationProperties.Name="Aurora">
         <Grid Width="32" Height="32">

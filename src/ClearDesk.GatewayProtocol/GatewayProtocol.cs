@@ -72,6 +72,25 @@ public static class GatewayValidation
 // HttpClient belongs to the caller; neither this adapter nor the server owns desktop execution.
 public sealed class GatewayClient(HttpClient http, Uri endpoint, string token)
 {
+    // Validates the caller's token without starting a paid model request.
+    public async Task<TokenInfo> InspectTokenAsync(CancellationToken cancellation)
+    {
+        using var message = new HttpRequestMessage(HttpMethod.Get, new Uri(endpoint, "v1/token"));
+        message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var response = await http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellation);
+        if (!response.IsSuccessStatusCode)
+            throw new InvalidOperationException(response.StatusCode == HttpStatusCode.Unauthorized
+                ? "访问令牌无效、已到期或已撤销，请向管理员申请新令牌。"
+                : "服务器暂时无法验证令牌，请稍后重试。");
+        var bytes = await GatewayValidation.ReadBoundedAsync(response.Content, 8192, cancellation);
+        var info = JsonSerializer.Deserialize<TokenInfo>(bytes, JsonData.Options);
+        if (info is null || info.Revoked || info.ExpiresAt <= DateTimeOffset.UtcNow || info.TokenLimit < 0 ||
+            info.UsedTokens < 0 || info.ReservedTokens < 0 || info.Variants is not { Length: > 0 and <= 2 } ||
+            info.Variants.Any(value => value is not ("light" or "pro")))
+            throw new InvalidDataException("服务器没有返回有效的令牌信息。");
+        cancellation.ThrowIfCancellationRequested();
+        return info;
+    }
     public async Task<GatewayReply> PlanAsync(GatewayRequest request, CancellationToken cancellation)
     {
         GatewayValidation.Request(request);

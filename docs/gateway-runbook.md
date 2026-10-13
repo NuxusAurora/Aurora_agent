@@ -21,11 +21,19 @@ powershell -NoProfile -File .\scripts\gateway.ps1 -Action Admin
 
 Admin从本机DPAPI读取独立管理凭据，申请30秒一次性票据后打开默认浏览器。票据位于URL片段且页面立即清除，不输出到控制台；管理凭据和DeepSeek密钥不进入URL。浏览器使用8小时、HttpOnly、SameSite=Strict会话，写操作另校验Origin和CSRF；退出或服务重启使会话失效。直接打开地址可复用已有会话，未登录时显示脚本入口。
 
-「模型与密钥」配置DeepSeek Key及light/pro模型。密钥留空表示保留；保存后清空输入，查询接口不返回原文；清除有确认。配置原子保存到服务账户0600的provider.json，立即用于新请求，进行中的请求使用开始时快照。「访问令牌」签发额度/有效期/档位令牌，原文只显示一次，可复制；撤销有确认。网页签发的令牌不会自动配置桌面，可通过ConfigureClient的隐藏输入启用。
+「模型与密钥」配置DeepSeek Key及light/pro模型。密钥留空表示保留；保存后清空输入，查询接口不返回原文；清除有确认。配置原子保存到服务账户0600的provider.json，立即用于新请求，进行中的请求使用开始时快照。「访问令牌」签发额度/有效期/档位令牌，原文只显示一次，可复制；撤销有确认。网页签发的令牌不会自动配置桌面，可在客户端「令牌」入口粘贴，或沿用ConfigureClient的隐藏输入。
 
 「使用概览」显示真实累计扣额、有效令牌剩余额度、当前预留和服务配置状态。「请求记录」保存最近500次结算的令牌ID、UTC时间、档位/模型、结果、输入/输出及扣额，不保存提示词、回复或密钥。可信usage标为已确认，取消/中断/无可靠usage时标为保守扣额；记录淘汰不减少累计额度。近7天图表只汇总当前保留记录，不能当作无限历史。每20秒刷新，可手动刷新；离线报错，旧数据保留更新时间。零记录显示明确空状态，不填充示例数据。网关额度不等于供应商余额。
 
 界面源为`src/Aurora.Gateway/Admin/`（HTML/CSS/JS/SVG内嵌资源，无前端依赖）；`logo.svg`为中心正六边形及相隔120°的三个小三角，登录页、导航和浏览器标签共用，按正方形等比缩放。`AdminSite.cs`组合端点，`AdminAccess.cs`会话，`ProviderSettings.cs`配置，`TokenLedger.cs`用量。实际浏览器、部署与解耦检查见[管理网站验证](gateway-admin-verification.md)。
+
+## 客户端令牌入口
+
+点击桌面Aurora标志展开聊天记录，顶部点「令牌」；紧凑入口也支持右键标志→「访问令牌…」。填写管理员提供的服务器基础地址和`aurora_`开头的访问令牌，再点「验证并保存」。外部地址要求HTTPS，本机地址允许HTTP；当前自用SSH隧道地址为`http://127.0.0.1:5284/`。
+
+窗口以Bearer调用现有`GET /v1/token`，15秒超时，不发模型请求、不扣额度；令牌有效后才保存并切换下一次请求的规划器，无需重启。这里验证的是访问令牌，不能证明供应商密钥/余额或推理已接通。令牌不会回填，留空保留已保存值，输入新值替换；关闭取消未完成验证并清除密码框，错误保留旧设置。请求进行中不允许切换；「断开」删除启用配置并恢复原接入，不删除聊天/上下文。旧脚本的加密令牌文件兼容保留，断开后不再读取。
+
+源文件为桌面`GatewayConnectionWindow.xaml/.cs`（窗口及可取消验证）、`MainWindow.GatewayConnection.cs`（入口和空闲切换）、`GatewaySettings.cs`（校验/DPAPI/原子写入）；`App.xaml.cs`组合规划器及HttpClient，Protocol的`GatewayClient.InspectTokenAsync`只查询令牌。独立验收：`Aurora.exe --connection-smoke <独立输出目录>`，使用合成令牌和替换网络，不访问正式配置；证据见[客户端令牌验证](client-token-verification.md)。
 
 ## 安全输入密钥、验证、启用
 
@@ -41,7 +49,7 @@ powershell -NoProfile -File .\scripts\gateway.ps1 -Action ConfigureClient -Token
 
 `Verify`对light和pro各发一次纯问答请求，报告实际usage，不执行桌面动作、不自动重试。通过后启用配置并正常关闭旧Aurora，启动已纳入网关适配器的正式包；也可先使用`artifacts/gateway-desktop/Aurora.exe`（同一时间只运行一个正式实例）。以后重启电脑或SSH连接中断，再运行`Connect`；`Disconnect`只停止本脚本记录的SSH隧道。此版本没有添加自启动任务。
 
-`ConfigureClient`在`%LOCALAPPDATA%/ClearDesk/`写`gateway.json`（仅地址）和`gateway-token.bin`（DPAPI）。缺少gateway.json时使用Codex，配置存在但无效或网关离线时明确失败，不静默改用其他模型。回到原接入：
+旧`ConfigureClient`在`%LOCALAPPDATA%/ClearDesk/`写`gateway.json`（地址）和`gateway-token.bin`（DPAPI）；客户端窗口也兼容读取。窗口保存改用同一份gateway.json中的`endpoint`和`protected_token`（CurrentUser DPAPI密文），flush后同目录原子替换，使地址与令牌一起提交。缺少gateway.json时使用Codex，配置存在但无效或网关离线时明确失败，不静默改用其他模型；损坏配置也能进入窗口修复或断开。回到原接入：
 
 ```powershell
 powershell -NoProfile -File .\scripts\gateway.ps1 -Action DisableClient

@@ -1,0 +1,64 @@
+using System.Windows;
+using ClearDesk.Core;
+using ClearDesk.GatewayProtocol;
+
+namespace ClearDesk.Desktop;
+
+public partial class MainWindow
+{
+    private string? _gatewayDataRoot;
+    private Func<GatewaySettings?, IPlanner>? _createConnectionPlanner;
+    private Func<GatewaySettings, CancellationToken, Task<TokenInfo>>? _verifyConnection;
+    private GatewayConnectionWindow? _connectionWindow;
+
+    internal void BindGatewayConnection(string dataRoot, Func<GatewaySettings?, IPlanner> createPlanner,
+        Func<GatewaySettings, CancellationToken, Task<TokenInfo>>? verify = null)
+    {
+        _gatewayDataRoot = dataRoot; _createConnectionPlanner = createPlanner; _verifyConnection = verify;
+        Closed += (_, _) =>
+        {
+            _connectionWindow?.Close(); _connectionWindow = null;
+            _createConnectionPlanner = null; _verifyConnection = null;
+        };
+        RefreshGatewayConnection();
+    }
+    private void RefreshGatewayConnection()
+    {
+        if (TokenSettings is null || TokenSettingsMenu is null) return;
+        TokenSettings.IsEnabled = TokenSettingsMenu.IsEnabled = _createConnectionPlanner is not null && !IsBusy;
+    }
+    private void TokenSettings_OnClick(object sender, RoutedEventArgs e) => OpenGatewayConnection();
+    internal GatewayConnectionWindow? OpenGatewayConnection()
+    {
+        if (IsBusy || _messageClosed || _gatewayDataRoot is null || _createConnectionPlanner is null) return null;
+        if (_connectionWindow is not null) { _connectionWindow.Activate(); return _connectionWindow; }
+        GatewaySettings? settings = null;
+        var error = "";
+        try { settings = GatewaySettings.Load(_gatewayDataRoot); }
+        catch (InvalidOperationException failure) { error = failure.Message; }
+        var dialog = new GatewayConnectionWindow(settings, ApplyGatewayConnection, error, _verifyConnection);
+        _connectionWindow = dialog;
+        dialog.Closed += (_, _) => { _connectionWindow = null; if (!_messageClosed) Request.Focus(); };
+        dialog.Show();
+        return dialog;
+    }
+    internal void ApplyGatewayConnection(GatewaySettings? settings)
+    {
+        if (IsBusy || _messageClosed || _gatewayDataRoot is null || _createConnectionPlanner is null)
+            throw new InvalidOperationException("请等当前请求结束后再更换连接。");
+        // Construct first, commit credentials second, publish the planner last.
+        // Failed validation/storage never changes the active planner.
+        var planner = _createConnectionPlanner(settings);
+        GatewaySettings.Save(_gatewayDataRoot, settings);
+        _planner = planner;
+        ClearFeedback(); ShowConversationWarning();
+    }
+}
+
+// A broken configured connection must remain repairable without silently using another service.
+internal sealed class UnavailableGatewayPlanner(string message) : IPlanner
+{
+    public string ConversationWarning => message;
+    public Task<ActionPlan> PlanAsync(string request, DesktopState state, ScreenArea screen, CancellationToken cancellation)
+        => Task.FromException<ActionPlan>(new InvalidOperationException(message));
+}

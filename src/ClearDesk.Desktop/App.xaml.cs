@@ -18,7 +18,8 @@ public partial class App : Application
         var dockHitTest = e.Args.Length == 2 && e.Args[0] == "--dock-hit-smoke";
         var variantTest = e.Args.Length == 2 && e.Args[0] == "--variant-smoke";
         var dockIconTest = e.Args.Length == 2 && e.Args[0] == "--dock-icon-smoke";
-        var messageTest = variantTest || dockIconTest || e.Args.Length == 2 && e.Args[0] is "--message-smoke" or "--message-close-smoke";
+        var connectionTest = e.Args.Length == 2 && e.Args[0] == "--connection-smoke";
+        var messageTest = variantTest || dockIconTest || connectionTest || e.Args.Length == 2 && e.Args[0] is "--message-smoke" or "--message-close-smoke";
         var probeSuffix = messageTest ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(e.Args[1]))))[..12] : "";
         _instance = new Mutex(true, dockHitTest ? "Local\\ClearDeskDockHitProbe" : messageTest ? "Local\\ClearDeskMessageProbe-" + probeSuffix : "Local\\ClearDeskDesktopAgent", out var first);
         if (!first) { MessageBox.Show("Aurora已经在运行。按 Win+D 可看到桌面对话入口。", "Aurora"); Shutdown(); return; }
@@ -49,25 +50,32 @@ public partial class App : Application
             var external = new WindowsActions(_music, icons, _looks, launcher);
             var controller = new DesktopController(state, screen, store, _host, external);
             var variants = new AgentVariantPreferences(dataRoot);
-            IPlanner planner;
-            if (messageTest || e.Args.Length == 2 && e.Args[0] == "--input-smoke") planner = new InputProbe.Planner();
-            else if (GatewaySettings.Load(dataRoot) is { } gateway)
+            IPlanner CreatePlanner(GatewaySettings? gateway)
             {
-                _gatewayHttp = new(new System.Net.Http.SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
+                if (gateway is null) return new CodexPlanner(dataRoot, icons.DescribeConfiguration, _looks.DescribeConfiguration, entries.Ids);
+                _gatewayHttp ??= new(new System.Net.Http.SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
                     { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
-                planner = new GatewayPlanner(new(_gatewayHttp, gateway.Endpoint, gateway.Token), dataRoot,
+                return new GatewayPlanner(new(_gatewayHttp, gateway.Endpoint, gateway.Token), dataRoot,
                     () => variants.Current, icons.DescribeConfiguration, _looks.DescribeConfiguration, entries.Ids, tools: new CodexLocalTools(dataRoot));
             }
-            else planner = new CodexPlanner(dataRoot, icons.DescribeConfiguration, _looks.DescribeConfiguration, entries.Ids);
+            IPlanner planner;
+            if (messageTest || e.Args.Length == 2 && e.Args[0] == "--input-smoke") planner = new InputProbe.Planner();
+            else
+            {
+                try { planner = CreatePlanner(GatewaySettings.Load(dataRoot)); }
+                catch (InvalidOperationException error) { planner = new UnavailableGatewayPlanner(error.Message); }
+            }
             var inputScreen = messageTest ? screen with { Height = Math.Max(240, screen.Height / 2) } : screen;
             var window = new MainWindow(controller, _host, planner, inputScreen, warning, variants, new ChatHistoryStore(dataRoot));
             dock.Bind(new DockInteractions(_looks, entries, launcher, () => window.IsBusy, window.ShowExternalError));
             MainWindow = window;
+            if (!connectionTest) window.BindGatewayConnection(dataRoot, CreatePlanner);
             window.Show();
             desktop.Attach(window, window.Left, window.Top, 6, 16, viewportHeight: window.PresentedHeight);
             window.BindInputReveal(height => desktop.Reveal(window, height));
             _looks.Start();
             if (dockIconTest) _ = DockIconProbe.RunAsync(Path.GetFullPath(e.Args[1]), dock, _looks);
+            if (connectionTest) _ = GatewayConnectionProbe.RunAsync(Path.GetFullPath(e.Args[1]), window, dataRoot);
             if (visibilityTest is null) _music.Start();
             else _ = MusicVisibilityProbe.RunAsync(Path.GetFullPath(e.Args[1]), _host, visibilityTest, screen);
             if (e.Args.Length == 2 && e.Args[0] == "--smoke-test")
@@ -88,7 +96,7 @@ public partial class App : Application
                 _ = InputProbe.RunAsync(Path.GetFullPath(e.Args[1]), window, controller);
             if (variantTest)
                 _ = AgentVariantProbe.RunAsync(Path.GetFullPath(e.Args[1]), window);
-            else if (messageTest)
+            else if (messageTest && !connectionTest)
                 _ = e.Args[0] == "--message-close-smoke" ? MessageExpandProbe.RunCloseAsync(Path.GetFullPath(e.Args[1]), window) : MessageExpandProbe.RunAsync(Path.GetFullPath(e.Args[1]), window, controller, desktop);
             if (e.Args.Length == 2 && e.Args[0] == "--dock-interaction-smoke")
                 _ = DockInteractionProbe.RunAsync(Path.GetFullPath(e.Args[1]), dock, _looks, entries, launcher, window, controller);

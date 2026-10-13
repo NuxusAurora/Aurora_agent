@@ -17,11 +17,8 @@ if (args is ["--settings", var settingsDirectory])
 {
     var settings = GatewaySettings.Load(settingsDirectory) ?? throw new Exception("No gateway configuration.");
     using var settingsHttp = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect=false });
-    using var request = new HttpRequestMessage(HttpMethod.Get,new Uri(settings.Endpoint,"v1/token"));
-    request.Headers.Authorization=new("Bearer",settings.Token);
-    using var response=await settingsHttp.SendAsync(request); response.EnsureSuccessStatusCode();
-    var info=await response.Content.ReadFromJsonAsync<TokenInfo>(JsonData.Options);
-    Console.WriteLine("PASS Windows DPAPI token authenticates against deployed gateway; ID="+info!.Id);
+    var info=await new GatewayClient(settingsHttp, settings.Endpoint, settings.Token).InspectTokenAsync(default);
+    Console.WriteLine("PASS Windows DPAPI token authenticates against deployed gateway; ID="+info.Id);
     return;
 }
 var root = Path.GetFullPath(args.Single());
@@ -129,6 +126,10 @@ using (var response = await Send(HttpMethod.Post, "admin/tokens", admin, new Iss
 Check(await Code(HttpMethod.Get, "admin/tokens", issued.Token) == HttpStatusCode.Unauthorized, "client bearer cannot manage tokens");
 var inputRequest = new GatewayRequest("加一只小猫", "light", DesktopState.Initial, new(0,0,1600,1000), "[]", "right/normal", "", DockSettings.AllowedItems);
 var client = new GatewayClient(http, endpoint, issued.Token);
+var inspected = await client.InspectTokenAsync(default);
+Check(inspected.Id == issued.Info.Id && inspected.UsedTokens == 0 && inspected.ReservedTokens == 0,
+    "client token verification authenticates without paid model request or quota charge");
+await Status(() => new GatewayClient(http, endpoint, "aurora_invalid").InspectTokenAsync(default), "client token verification rejects unauthorized token");
 var result = await client.PlanAsync(inputRequest, default);
 Check(seenModel == "deepseek-flash" && result.UsedTokens == 30 && result.Plan.Actions[0].Kind == "set_cat_count", "real HTTP light route and metering");
 await client.PlanAsync(inputRequest with { Variant = "pro" }, default);

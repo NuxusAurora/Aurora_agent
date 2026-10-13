@@ -9,7 +9,42 @@ namespace ClearDesk.Desktop;
 
 public sealed record GatewaySettings(Uri Endpoint, string Token)
 {
-    private sealed record Stored(string Endpoint);
+    private sealed record Stored(string Endpoint, string? ProtectedToken = null);
+    public override string ToString() => $"Aurora连接：{Endpoint}（令牌已隐藏）";
+    public static GatewaySettings Create(string endpoint, string token)
+    {
+        token = token.Trim();
+        if (token.Length != 50 || !token.StartsWith("aurora_", StringComparison.Ordinal) ||
+            token[7..].Any(value => !char.IsAsciiLetterOrDigit(value) && value is not ('-' or '_')))
+            throw new ArgumentException("请输入后台签发的Aurora访问令牌。");
+        return new(GatewayValidation.Endpoint(endpoint.Trim()), token);
+    }
+
+    // Endpoint and DPAPI ciphertext commit together. Legacy script files still load.
+    public static void Save(string dataRoot, GatewaySettings? settings)
+    {
+        var path = Path.Combine(dataRoot, "gateway.json");
+        if (settings is null) { File.Delete(path); return; }
+        settings = Create(settings.Endpoint.AbsoluteUri, settings.Token);
+        var bytes = Encoding.UTF8.GetBytes(settings.Token);
+        byte[] encrypted;
+        try { encrypted = Transform(bytes, false); }
+        finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(bytes); }
+        var payload = JsonSerializer.SerializeToUtf8Bytes(new Stored(settings.Endpoint.AbsoluteUri, Convert.ToBase64String(encrypted)), JsonData.Options);
+        if (payload.Length > 4096) throw new ArgumentException("服务器地址过长，请向管理员确认连接地址。");
+        Directory.CreateDirectory(dataRoot);
+        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                file.Write(payload);
+                file.Flush(true);
+            }
+            File.Move(temporary, path, true);
+        }
+        finally { if (File.Exists(temporary)) File.Delete(temporary); }
+    }
     public static GatewaySettings? Load(string dataRoot)
     {
         var path = Path.Combine(dataRoot, "gateway.json");
@@ -19,33 +54,41 @@ public sealed record GatewaySettings(Uri Endpoint, string Token)
             if (new FileInfo(path).Length > 4096) throw new InvalidDataException();
             var stored = JsonSerializer.Deserialize<Stored>(File.ReadAllBytes(path), JsonData.Options) ?? throw new InvalidDataException();
             var endpoint = GatewayValidation.Endpoint(stored.Endpoint);
-            var keyPath = Path.Combine(dataRoot, "gateway-token.bin");
-            if (new FileInfo(keyPath).Length > 4096) throw new InvalidDataException();
-            var bytes = Unprotect(File.ReadAllBytes(keyPath));
+            byte[] encrypted;
+            if (stored.ProtectedToken is { } protectedToken) encrypted = Convert.FromBase64String(protectedToken);
+            else
+            {
+                var keyPath = Path.Combine(dataRoot, "gateway-token.bin");
+                if (new FileInfo(keyPath).Length > 4096) throw new InvalidDataException();
+                encrypted = File.ReadAllBytes(keyPath);
+            }
+            var bytes = Transform(encrypted, true);
             try
             {
                 var token = Encoding.UTF8.GetString(bytes);
-                if (token.Length != 50 || !token.StartsWith("aurora_", StringComparison.Ordinal)) throw new InvalidDataException();
-                return new(endpoint, token);
+                return Create(endpoint.AbsoluteUri, token);
             }
             finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(bytes); }
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or ArgumentException or InvalidOperationException)
-        { throw new InvalidOperationException("Aurora网关配置无法读取，请用配置脚本重新设置地址和本机令牌。"); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or ArgumentException or InvalidOperationException or FormatException)
+        { throw new InvalidOperationException("Aurora连接配置无法读取，请打开「令牌」重新设置。"); }
     }
-    private static byte[] Unprotect(byte[] encrypted)
+    private static byte[] Transform(byte[] data, bool decrypt)
     {
-        var input = new Blob { Length = encrypted.Length, Data = Marshal.AllocHGlobal(encrypted.Length) };
+        var input = new Blob { Length = data.Length, Data = Marshal.AllocHGlobal(data.Length) };
         Blob output = default;
         try
         {
-            Marshal.Copy(encrypted, 0, input.Data, encrypted.Length);
-            if (!CryptUnprotectData(ref input, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 1, out output))
-                throw new InvalidOperationException("本机令牌无法解密。");
+            Marshal.Copy(data, 0, input.Data, data.Length);
+            var success = decrypt
+                ? CryptUnprotectData(ref input, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 1, out output)
+                : CryptProtectData(ref input, null, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 1, out output);
+            if (!success) throw new InvalidOperationException("本机令牌无法加密或解密。");
             var result = new byte[output.Length]; Marshal.Copy(output.Data, result, 0, result.Length); return result;
         }
         finally
         {
+            for (var i = 0; i < input.Length; i++) Marshal.WriteByte(input.Data, i, 0);
             Marshal.FreeHGlobal(input.Data);
             if (output.Data != IntPtr.Zero)
             {
@@ -57,5 +100,7 @@ public sealed record GatewaySettings(Uri Endpoint, string Token)
     [StructLayout(LayoutKind.Sequential)] private struct Blob { public int Length; public IntPtr Data; }
     [DllImport("crypt32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool CryptUnprotectData(ref Blob input, IntPtr description, IntPtr entropy, IntPtr reserved, IntPtr prompt, int flags, out Blob output);
+    [DllImport("crypt32.dll", CharSet = CharSet.Unicode, SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CryptProtectData(ref Blob input, string? description, IntPtr entropy, IntPtr reserved, IntPtr prompt, int flags, out Blob output);
     [DllImport("kernel32.dll")] private static extern IntPtr LocalFree(IntPtr memory);
 }

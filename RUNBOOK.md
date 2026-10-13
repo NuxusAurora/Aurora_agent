@@ -6,6 +6,8 @@
 
 网关管理员网站：双击根目录`打开Aurora管理.cmd`，通过SSH隧道连接并自动登录`http://127.0.0.1:5284/admin/`，可配置DeepSeek密钥/模型、管理访问令牌和查看实际用量。入口/源文件/数据位置/验证命令集中见[网关手册](docs/gateway-runbook.md)，68项检查及浏览器证据见[管理网站验证](docs/gateway-admin-verification.md)。供应商密钥仅存服务端，网站配置不自动改变本机Aurora接入。
 
+客户端输入令牌：点击Aurora标志展开聊天面板，顶部点「令牌」；也可右键标志选择「访问令牌…」。填写管理员提供的服务器地址和Aurora令牌，点「验证并保存」；验证只查询令牌，不调用模型或扣额，保存后下一次请求生效。旧令牌不显示，留空保留，填入新值替换；「断开」恢复原有连接方式，忙碌时禁止切换。地址、加密存储、源文件及验证入口见[网关手册](docs/gateway-runbook.md#客户端令牌入口)，实际窗口与检查见[客户端令牌验证](docs/client-token-verification.md)。
+
 双击项目根目录的 `启动Aurora.cmd`；缺少可执行程序时，脚本自动按当前源码发布为 `artifacts/app/Aurora.exe`。发布后也可以直接双击该程序。当前电脑已安装 .NET 10 桌面运行时，并已登录 Codex CLI 0.162.0-alpha.17.2；无需在本程序填写密钥。Aurora 显式使用 GPT-6 Luna（`gpt-6-luna`），推理强度为 `low`，不随 CLI 默认模型变化；模型不可用时报告失败，不静默换用其他模型。
 
 CLI 优先选择 PATH 中 `%LOCALAPPDATA%/OpenAI/Codex/bin/` 下的当前桌面运行时，其次普通 PATH，最后兼容旧安装路径；不扫描任意缓存版本。旧 CLI 0.149.0 拒绝本账号的 Luna 请求，现已按用户要求删除其两个 CLI 文件及旧 User PATH 入口，保留登录和配置；User PATH 已登记验证通过的新运行时。Codex 更新后若旧运行时目录被清理，应将 User PATH 更新为新桌面进程使用的有效路径。模型/CLI 验证及当前正式产物见 [Luna 接入验证](docs/model-luna-verification.md)。

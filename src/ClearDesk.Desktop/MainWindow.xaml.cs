@@ -14,7 +14,7 @@ public partial class MainWindow : Window
 {
     private readonly DesktopController _controller;
     private readonly WidgetHost _host;
-    private readonly IPlanner _planner;
+    private IPlanner _planner;
     private readonly ScreenArea _screen;
     private CancellationTokenSource? _request;
     private bool _closeAfterRequest;

@@ -1,6 +1,7 @@
 # Handoff
 
 ## Completed
+- 2026-10-12 客户端令牌入口：聊天顶部「令牌」及标志右键菜单可填写服务器地址/个人访问令牌，以不收费的GET /v1/token验证后DPAPI原子保存，下一次请求立即生效；支持留空保留、更换、断开、损坏配置修复，忙碌禁止切换，关闭取消验证且不写聊天。28项窗口/存储、84项Gateway、实际服务器令牌认证及聊天/输入/light-pro回归通过，真实WPF内容已查看，解耦复查通过。正常关闭38472，更新完整正式包并重启41944，现有配置/聊天/偏好及连接文件状态保持；未自动启用令牌。入口/源文件见[网关手册](docs/gateway-runbook.md#客户端令牌入口)，证据及公网HTTPS/供应商密钥条件见[客户端令牌验证](docs/client-token-verification.md)。
 - 2026-10-12 共享本机工具：Codex恢复基础工具/已配置插件，第三方API通过供应商函数调用→GatewayPlanner→ILocalToolRuntime复用本机Codex工具与审批；固定动作仅作组件设置协议。200项检查、真实Luna文件创建/补丁/读回及CUA查询、实际网易云原生图标刷新/预览和聊天回归通过。正常关闭30184并更新完整正式包，重启38472；配置/聊天/偏好字节保持。服务器发布aurora-gateway-upload-tools-20261012-a73b，健康ok且provider_configured=false。解耦复查通过；仍需Codex登录，API推理与Codex工具用量分开；CUA部分枚举报连接错误、原生desktop surface未开放，真实DeepSeek调用待密钥。证据、入口和限制集中见[共享工具验证](docs/shared-tools-verification.md)。
 - 2026-10-12 管理网站图标：改为中心正六边形及三个相隔120°的小三角，登录页、导航和标签声明共用SVG，移除字母A。已部署完整Linux候选并核对摘要；68项原有检查、HTTP图片200/管理API未登录401、实际Chrome导航及登录页显示通过，解耦复查通过；恢复登录停留配置页。源码入口见[网关手册](docs/gateway-runbook.md)，部署、截图及并发改动边界见[图标验证](docs/gateway-admin-verification.md#正六边形与三个小三角2026-10-12)。
 - 2026-10-12 管理网站：现有服务器网关增加密钥/模型热更新、令牌签发/撤销、累计用量及最近500次请求记录；SSH自动登录、8小时会话、Origin/CSRF和密钥只写。独立Linux发布摘要一致，配置0600、服务重启保留既有令牌；68项模拟检查、JS/PowerShell解析及真实Chrome宽屏/390窄屏、保存/表单/退出检查通过，解耦复查通过。已打开配置页，新增`打开Aurora管理.cmd`供后续一键连接登录。真实DeepSeek Key仍待用户输入，供应商调用未验证；未修改桌面代码或既有80/443服务。操作见[网关手册](docs/gateway-runbook.md)，证据与保留项见[管理网站验证](docs/gateway-admin-verification.md)。
