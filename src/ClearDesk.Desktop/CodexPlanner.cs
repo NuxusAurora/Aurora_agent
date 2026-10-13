@@ -9,12 +9,21 @@ namespace ClearDesk.Desktop;
 public sealed class CodexPlanner(string dataRoot, Func<string>? iconConfiguration = null, Func<string>? lookConfiguration = null, Func<string[]>? dockItemIds = null,
     Func<string>? cliPath = null, TimeSpan? requestTimeout = null) : IPlanner
 {
-    public static string FindCli()
+    public static string FindCli() => FindCli(Environment.GetEnvironmentVariable("PATH") ?? "",
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+
+    internal static string FindCli(string searchPath, string localData)
     {
-        var bundled = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "OpenAI", "Codex", "bin", "codex.exe");
-        if (File.Exists(bundled)) return bundled;
-        foreach (var path in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
-        { var candidate = Path.Combine(path.Trim('"'), "codex.exe"); if (File.Exists(candidate)) return candidate; }
+        // Prefer the current desktop runtime advertised on PATH, without choosing
+        // an arbitrary cached version or letting the legacy install shadow it.
+        var currentRoot = Path.GetFullPath(Path.Combine(localData, "OpenAI", "Codex", "bin")) + Path.DirectorySeparatorChar;
+        var candidates = searchPath.Split(Path.PathSeparator).Select(path => path.Trim().Trim('"')).Where(path => path.Length > 0)
+            .Select(path => Path.GetFullPath(Path.Combine(path, "codex.exe"))).Where(File.Exists).ToArray();
+        var current = candidates.FirstOrDefault(path => path.StartsWith(currentRoot, StringComparison.OrdinalIgnoreCase));
+        if (current is not null) return current;
+        if (candidates.FirstOrDefault() is { } onPath) return onPath;
+        var legacy = Path.Combine(localData, "Programs", "OpenAI", "Codex", "bin", "codex.exe");
+        if (File.Exists(legacy)) return legacy;
         throw new InvalidOperationException("没有找到 Codex。安装并登录 Codex 后即可使用 AI 指令。");
     }
 
@@ -99,7 +108,7 @@ public sealed class CodexPlanner(string dataRoot, Func<string>? iconConfiguratio
         // it with never/full access or approve requests in the application.
         // Auto-review forks the retained session transcript; --ephemeral prevents
         // that fork in CLI 0.149.0 and must not be used with this permission mode.
-        foreach (var argument in new[] { "exec", "--ignore-user-config", "--skip-git-repo-check", "--approve-for-me", "--color", "never", "--json", "--output-schema", schema, "-o", output,
+        foreach (var argument in new[] { "exec", "--model", "gpt-6-luna", "--ignore-user-config", "--skip-git-repo-check", "--approve-for-me", "--color", "never", "--json", "--output-schema", schema, "-o", output,
             "-c", "default_permissions=\":workspace\"", "-c", "project_doc_max_bytes=0", "-c", "web_search=\"live\"", "-c", "model_reasoning_effort=\"low\"" })
             start.ArgumentList.Add(argument);
         // The installed CLI routes shell tools through its bundled code-mode host.

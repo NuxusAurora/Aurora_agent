@@ -4,7 +4,9 @@
 
 ## 给使用者
 
-双击项目根目录的 `启动Aurora.cmd`；缺少可执行程序时，脚本自动按当前源码发布为 `artifacts/app/Aurora.exe`。发布后也可以直接双击该程序。当前电脑已安装 .NET 10 桌面运行时，并已登录 Codex CLI 0.149.0；无需在本程序填写密钥。
+双击项目根目录的 `启动Aurora.cmd`；缺少可执行程序时，脚本自动按当前源码发布为 `artifacts/app/Aurora.exe`。发布后也可以直接双击该程序。当前电脑已安装 .NET 10 桌面运行时，并已登录 Codex CLI 0.162.0-alpha.17.2；无需在本程序填写密钥。Aurora 显式使用 GPT-6 Luna（`gpt-6-luna`），推理强度为 `low`，不随 CLI 默认模型变化；模型不可用时报告失败，不静默换用其他模型。
+
+CLI 优先选择 PATH 中 `%LOCALAPPDATA%/OpenAI/Codex/bin/` 下的当前桌面运行时，其次普通 PATH，最后兼容旧安装路径；不扫描任意缓存版本。旧 CLI 0.149.0 拒绝本账号的 Luna 请求，现已按用户要求删除其两个 CLI 文件及旧 User PATH 入口，保留登录和配置；User PATH 已登记验证通过的新运行时。Codex 更新后若旧运行时目录被清理，应将 User PATH 更新为新桌面进程使用的有效路径。模型/CLI 验证及当前正式产物见 [Luna 接入验证](docs/model-luna-verification.md)。
 
 界面默认是一个 360×44 的深色输入条（WPF 逻辑尺寸），没有标题、状态文字或示例。点击左侧标志，在输入框上方展开本次运行的聊天记录，再点一次收起；可用滚轮或右侧细滚动条查看旧消息。记录保留你的原话、回复、每项实际执行结果、澄清、失败和取消；成功回执只在记录里显示。展开后仍可输入，提交或取消保持记录展开，收起不会清空草稿。历史仅保存在当前会话内，程序重启后清空。
 
@@ -34,11 +36,11 @@ Aurora 沿用原有 ClearDesk 本机数据目录、内部命名空间、窗口�
 
 ## 替我批准与系统操作
 
-Aurora 使用 Codex CLI 0.149.0 的原生「替我批准」模式：工作区内可执行命令与文件编辑，越界请求交给 Codex 自动审批，网络仍受工作区权限限制。可以说“亮一点”“把屏幕亮度调到50%”或“现在亮度是多少”；实际查询设备能力，执行后读回验证。系统操作成功不显示回执，查询答案、澄清或失败使用现有输入框反馈。无法执行时说明真实原因，不以关闭沙箱或改成完全访问重试。
+Aurora 使用 Codex CLI 的原生「替我批准」模式：工作区内可执行命令与文件编辑，越界请求交给 Codex 自动审批，网络仍受工作区权限限制。可以说“亮一点”“把屏幕亮度调到50%”或“现在亮度是多少”；实际查询设备能力，执行后读回验证。系统操作成功不显示回执，查询答案、澄清或失败使用现有输入框反馈。无法执行时说明真实原因，不以关闭沙箱或改成完全访问重试。
 
 组件、底栏和模板仍使用已有本地动作；系统工具不会直接修改 Aurora 配置。组件撤销不回滚亮度、文件或其他系统操作；取消/退出会结束剩余工作并清理进程树。两类操作不构成跨系统的整体事务。权限模式等同于 Codex 替我批准；本轮开放的是 Shell、文件编辑和网页搜索，原生鼠标/浏览器界面、应用连接器和自主子代理未接入。
 
-调用参数为 `exec --approve-for-me -c default_permissions=":workspace"`，保留本机登录而忽略用户 config.toml，仅本次进程使用指定配置。实际生效的是 `on-request` + `auto_review` + `:workspace`；新版 CLI 的旧 sandbox_policy 字段可仍显示 read-only，应核对 active_permission_profile 及文件系统策略。不要同时传 --sandbox，它与 --approve-for-me 互斥。自动审批需要保留会话供 reviewer 分叉，记录按 Codex 默认存入 `%USERPROFILE%/.codex/sessions/`；每请求临时文件清理不等于删除这些会话记录。需要更新的 CLI 不会静默降级权限。
+调用参数为 `exec --model gpt-6-luna --approve-for-me -c default_permissions=":workspace"`，保留本机登录而忽略用户 config.toml，仅本次进程使用指定配置。实际生效的是 `on-request` + `auto_review` + `:workspace`；新版 CLI 的旧 sandbox_policy 字段可仍显示 read-only，应核对 active_permission_profile 及文件系统策略。不要同时传 --sandbox，它与 --approve-for-me 互斥。自动审批需要保留会话供 reviewer 分叉，记录按 Codex 默认存入 `%USERPROFILE%/.codex/sessions/`；每请求临时文件清理不等于删除这些会话记录。需要更新的 CLI 不会静默降级权限。
 
 源码入口仍为 `src/ClearDesk.Desktop/CodexPlanner.cs`；跨进程契约、失败与取消检查在 `tests/ClearDesk.AgentChecks/`。验证说明及真实调光证据见 [自动审批验证](docs/auto-review-verification.md)。独立交付构建为 `artifacts/auto-review-app/Aurora.exe`，正式 artifacts/app 的更新按 workbook 的活动任务资源约定串行进行。
 

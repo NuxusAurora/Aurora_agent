@@ -42,11 +42,27 @@ Check("Native permission preset is not overridden", () =>
 {
     var start = CodexPlanner.CreateStartInfo("codex.exe", "workspace", "schema", "output");
     var arguments = start.ArgumentList.ToArray();
+    var modelArgument = Array.IndexOf(arguments, "--model");
+    if (modelArgument < 0 || modelArgument + 1 >= arguments.Length || arguments[modelArgument + 1] != "gpt-6-luna" || !arguments.Contains("model_reasoning_effort=\"low\""))
+        throw new Exception("Requested GPT-6 Luna model or retained reasoning effort missing.");
     if (!arguments.Contains("--approve-for-me") || arguments.Contains("--ephemeral") || arguments.Any(x => x.Contains("approval_policy=") || x.Contains("danger-full-access") || x.Contains("bypass-approvals")))
         throw new Exception("Native automatic approval is disabled, overridden or widened.");
     if (!arguments.Contains("default_permissions=\":workspace\"") || arguments.Contains("--sandbox")) throw new Exception("Workspace profile missing or conflicting legacy sandbox flag supplied.");
     if (!arguments.Contains("shell_tool") || !arguments.Contains("code_mode_host") || !arguments.Contains("web_search=\"live\"")) throw new Exception("Execution runtime or search missing.");
     if (start.WorkingDirectory != "workspace" || !start.CreateNoWindow || start.UseShellExecute) throw new Exception("Workspace/process contract wrong.");
+});
+Check("Current desktop CLI takes precedence over legacy CLI", () =>
+{
+    var local = Path.Combine(root, "cli-selection");
+    var legacy = Path.Combine(local, "Programs", "OpenAI", "Codex", "bin");
+    var current = Path.Combine(local, "OpenAI", "Codex", "bin", "active-version");
+    var ordinary = Path.Combine(local, "other-cli");
+    foreach (var directory in new[] { legacy, current, ordinary })
+    { Directory.CreateDirectory(directory); File.WriteAllText(Path.Combine(directory, "codex.exe"), "selection fixture"); }
+    if (CodexPlanner.FindCli(string.Join(Path.PathSeparator, legacy, ordinary, current), local) != Path.Combine(current, "codex.exe"))
+        throw new Exception("Legacy PATH entry shadowed the current desktop runtime.");
+    if (CodexPlanner.FindCli(ordinary, local) != Path.Combine(ordinary, "codex.exe") || CodexPlanner.FindCli("", local) != Path.Combine(legacy, "codex.exe"))
+        throw new Exception("PATH or legacy fallback changed unexpectedly.");
 });
 async Task CheckAsync(string name, Func<Task> run)
 {
@@ -63,6 +79,8 @@ await CheckAsync("Process tool result and local component plan coexist", async (
     if (plan.Actions is not [{ Kind: "set_cat_count", Count: 1 }]) throw new Exception("Component plan changed.");
     var workspace = Path.Combine(data, "agent-workspace");
     var observed = JsonSerializer.Deserialize<string[]>(File.ReadAllText(Path.Combine(workspace, "arguments.json")))!;
+    var modelArgument = Array.IndexOf(observed, "--model");
+    if (modelArgument < 0 || modelArgument + 1 >= observed.Length || observed[modelArgument + 1] != "gpt-6-luna") throw new Exception("Requested model was not passed to the CLI process.");
     if (!observed.Contains("--approve-for-me") || !File.Exists(Path.Combine(workspace, "retained.txt"))) throw new Exception("Workspace artifact or permission missing.");
     if (Directory.EnumerateDirectories(Path.Combine(data, "ai-jobs")).Any()) throw new Exception("Request job leaked.");
 });
