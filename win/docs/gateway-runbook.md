@@ -10,6 +10,27 @@
 
 当前客户端发送 `local_tools_available=true`、`native_tools_available=true`，网关发布Protocol的13个具名JSON工具；工具回路由GatewayPlanner调用Aurora.Tools执行，实际结果返回后继续规划。最多8轮、每轮4调用、上下文总长65536字符，HTTP上限1MiB；每次供应商响应独立结算，无Codex工具模型费用。旧客户端未声明原生能力时保持原协议，新客户端拒绝旧 `use_local_tools`。按次确认、独立进程取消和工具范围以 [RUNBOOK](../RUNBOOK.md#aurora工具与操作确认) 为准；没有运行时的旧客户端仍只接收组件计划。
 
+## 隧道复用与故障检查
+
+`scripts/gateway.ps1 -Action Connect`会核验5284监听进程的SSH可执行路径、完整目标用户名/服务器、SSH端口、私钥路径及精确回环转发。正确隧道直接复用，`%LOCALAPPDATA%/AuroraGatewayControl/tunnel.pid`缺失、过期或损坏时重新登记真实PID；PID文件本身不证明进程归属。Connect/Disconnect通过当前Windows用户的命名互斥量串行执行，避免连续双击在尚未监听时创建两个SSH进程。新建隧道通过监听归属与health后才登记PID，失败只清理本次新建进程；既有连接保留。Disconnect只停止已记录且参数完整匹配的隧道。
+
+真正的端口冲突会报告进程名称和PID；脚本不会结束该进程或改用其他端口。可只读诊断：
+
+```powershell
+Get-NetTCPConnection -LocalPort 5284 -State Listen | Select-Object LocalAddress,LocalPort,OwningProcess
+powershell -NoProfile -File .\scripts\gateway.ps1 -Action Status
+```
+
+2026-10-13修复验证：检查时5284归属正确的Aurora SSH进程（PID18004），health为ok；旧脚本在隔离的“正确监听/PID缺失”场景复现用户同一报错，原报错时PID文件状态未留存。16项脚本回归通过，覆盖PID恢复、真实冲突、错误目标/转发/端口/可执行文件/私钥、失败清理、安全断开及两个独立进程并发Connect只创建一次。真实`打开Aurora管理.cmd`退出0，复用PID18004并打开首次管理员设置，`/admin/`返回HTTP200。未创建管理员或填写密码，未变更生产部署；provider_configured仍为false。
+
+在`win/`运行回归检查（模拟进程/SSH/HTTP，存储隔离，不碰真实隧道）：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\GatewayScriptChecks.ps1 -OutputDirectory "$env:TEMP\aurora-gateway-script-checks"
+```
+
+解耦复查通过（管理启动器→gateway.ps1→Windows进程/SSH/HTTP）：检测、命名锁、PID元数据和新进程失败清理由脚本拥有，锁与进程句柄在finally释放；Connect/Disconnect共用归属验证。DPAPI管理认证与网站账号认证保持原契约，Core/工具/客户端状态未新增依赖。真实新建/断开未执行，以保持当前连接；对应生命周期由隔离测试验证。
+
 ## 管理网站
 
 管理员网站已部署在同一网关，浏览器访问本机`http://127.0.0.1:5284/admin/`。双击根目录`打开Aurora管理.cmd`建立SSH隧道并打开用户名/密码登录。首次无管理员时打开受SSH授权的首位管理员设置，由使用者自行设置账号密码；以后不再自动登录。首次登录、退出后、隧道中断或服务重启后，也可在项目根目录运行：

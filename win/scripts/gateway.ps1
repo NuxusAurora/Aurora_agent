@@ -42,39 +42,113 @@ function Admin-Request([string]$method, [string]$pathValue, $bodyValue = $null) 
     if ($null -ne $bodyValue) { $arguments.ContentType='application/json; charset=utf-8'; $arguments.Body=[Text.Encoding]::UTF8.GetBytes(($bodyValue | ConvertTo-Json -Compress)) }
     try { Invoke-RestMethod @arguments } catch { throw '网关管理请求失败；请检查SSH隧道、管理凭据和请求参数。' }
 }
+function Test-GatewayTunnelProcess($process) {
+    if ($null -eq $process -or $process.Name -ne 'ssh.exe' -or
+        $process.ExecutablePath -ne (Get-Command ssh).Source -or -not $process.CommandLine) { return $false }
+    # Compare complete arguments, never a substring of a different SSH destination.
+    $tokens = @([regex]::Matches($process.CommandLine, '"[^"]*"|\S+') | ForEach-Object { $_.Value.Trim('"') })
+    if ($tokens.Count -lt 2 -or $tokens[-1] -cne "${UserName}@${Server}" -or $tokens -cnotcontains '-N') { return $false }
+    $expected = @{'-L'='127.0.0.1:5284:127.0.0.1:5284';'-p'=[string]$SshPort;'-i'=$KeyPath}
+    foreach ($option in $expected.Keys) {
+        $index = [Array]::IndexOf($tokens, $option)
+        if ($index -lt 0 -or $index + 1 -ge $tokens.Count -or @($tokens | Where-Object { $_ -ceq $option }).Count -ne 1) { return $false }
+        if ($option -eq '-i') {
+            try {
+                if ([IO.Path]::GetFullPath($tokens[$index+1]) -ne [IO.Path]::GetFullPath($KeyPath)) { return $false }
+            } catch { return $false }
+        } elseif ($tokens[$index+1] -cne $expected[$option]) { return $false }
+    }
+    return $true
+}
+function Get-GatewayTunnel {
+    $listeners = @(Get-NetTCPConnection -LocalPort 5284 -State Listen -ErrorAction SilentlyContinue)
+    if ($listeners.Count -eq 0) { return $null }
+    $matched = $null
+    foreach ($ownerId in @($listeners.OwningProcess | Sort-Object -Unique)) {
+        $process = Get-CimInstance Win32_Process -Filter "ProcessId = $ownerId"
+        if (-not (Test-GatewayTunnelProcess $process)) {
+            $processName = if ($process) { $process.Name } else { '未知进程' }
+            throw "本机5284端口由${processName}（PID $ownerId）占用，未识别为当前Aurora SSH隧道。请检查该进程或SSH目标；未停止任何进程。"
+        }
+        if ($null -ne $matched) { throw '本机5284端口存在多个SSH监听进程，无法确定Aurora隧道。' }
+        $matched = $process
+    }
+    return $matched
+}
+function Invoke-TunnelOperation([scriptblock]$operation) {
+    # Serialize repeated launcher clicks, including the interval before SSH starts listening.
+    $userId = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $mutex = [Threading.Mutex]::new($false, "Local\AuroraGatewayTunnel-5284-$userId")
+    $acquired = $false
+    try {
+        try { $acquired = $mutex.WaitOne(45000) } catch [Threading.AbandonedMutexException] { $acquired = $true }
+        if (-not $acquired) { throw '另一个Aurora隧道操作仍在进行，请稍后再试。' }
+        & $operation
+    } finally {
+        if ($acquired) { $mutex.ReleaseMutex() }
+        $mutex.Dispose()
+    }
+}
 switch ($Action) {
     'Connect' {
         if (-not (Test-Path -LiteralPath $KeyPath -PathType Leaf)) { throw '找不到指定SSH私钥。' }
-        $adminValue = (& ssh @sshArguments "sudo -n sed -n 's/^AURORA_GATEWAY_ADMIN_KEY=//p' /etc/aurora-gateway/credentials.env") -join ''
-        if ($LASTEXITCODE -ne 0 -or $adminValue -notmatch '^[A-Za-z0-9_-]{43,128}$') { throw '无法读取服务端管理密钥。' }
-        Protect-Text $adminValue (Join-Path $controlRoot 'admin-key.bin')
-        $existing = Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort 5284 -State Listen -ErrorAction SilentlyContinue
-        if ($existing) {
+        Invoke-TunnelOperation {
+            $existing = Get-GatewayTunnel
+            $adminValue = (& ssh @sshArguments "sudo -n sed -n 's/^AURORA_GATEWAY_ADMIN_KEY=//p' /etc/aurora-gateway/credentials.env") -join ''
+            if ($LASTEXITCODE -ne 0 -or $adminValue -notmatch '^[A-Za-z0-9_-]{43,128}$') { throw '无法读取服务端管理密钥。' }
+            Protect-Text $adminValue (Join-Path $controlRoot 'admin-key.bin')
             $pidPath = Join-Path $controlRoot 'tunnel.pid'
-            if (-not (Test-Path -LiteralPath $pidPath) -or $existing.OwningProcess -notcontains [int]([IO.File]::ReadAllText($pidPath))) { throw '本机5284端口已被其他进程占用。' }
-        } else {
-            $arguments = @('-N','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','ExitOnForwardFailure=yes',
-                '-o','ServerAliveInterval=30','-o','ServerAliveCountMax=3','-i',('"'+$KeyPath+'"'),'-p',"$SshPort",
-                '-L','127.0.0.1:5284:127.0.0.1:5284',"${UserName}@${Server}")
-            $tunnel = Start-Process -FilePath (Get-Command ssh).Source -ArgumentList $arguments -WindowStyle Hidden -PassThru
-            [IO.File]::WriteAllText((Join-Path $controlRoot 'tunnel.pid'),[string]$tunnel.Id)
+            $newTunnel = $null
+            try {
+                if (-not $existing) {
+                    $arguments = @('-N','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','ExitOnForwardFailure=yes',
+                        '-o','ConnectTimeout=10','-o','ServerAliveInterval=30','-o','ServerAliveCountMax=3','-i',('"'+$KeyPath+'"'),'-p',"$SshPort",
+                        '-L','127.0.0.1:5284:127.0.0.1:5284',"${UserName}@${Server}")
+                    $newTunnel = Start-Process -FilePath (Get-Command ssh).Source -ArgumentList $arguments -WindowStyle Hidden -PassThru
+                }
+                $ready = $false
+                for ($i=0;$i -lt 20;$i++) {
+                    if ($newTunnel) {
+                        $newTunnel.Refresh()
+                        if ($newTunnel.HasExited) { throw 'SSH隧道进程已退出，请检查SSH连接和本机5284端口。' }
+                    }
+                    $connected = Get-GatewayTunnel
+                    $expectedId = if ($newTunnel) { $newTunnel.Id } else { $existing.ProcessId }
+                    if ($connected -and $connected.ProcessId -ne $expectedId) { throw 'SSH隧道监听进程已改变，请重新检查连接。' }
+                    if ($connected) {
+                        try { $health = Invoke-RestMethod -Uri ($endpoint+'health') -TimeoutSec 2; $ready=$health.status -eq 'ok'; if ($ready) { break } } catch { }
+                    }
+                    Start-Sleep -Milliseconds 250
+                }
+                if (-not $ready) { throw 'SSH隧道未能连通网关。' }
+                # PID is recoverable metadata; write it only after the actual tunnel is validated.
+                [IO.File]::WriteAllText($pidPath,[string]$connected.ProcessId)
+                Write-Output ('SSH隧道已连接；DeepSeek已配置：'+$health.provider_configured)
+            } catch {
+                if ($newTunnel) {
+                    $newTunnel.Refresh()
+                    if (-not $newTunnel.HasExited) { Stop-Process -Id $newTunnel.Id -ErrorAction SilentlyContinue }
+                    if (Test-Path -LiteralPath $pidPath) { Remove-Item -LiteralPath $pidPath -ErrorAction SilentlyContinue }
+                }
+                throw
+            } finally {
+                if ($newTunnel) { $newTunnel.Dispose() }
+            }
         }
-        $ready = $false
-        for ($i=0;$i -lt 20;$i++) {
-            try { $health = Invoke-RestMethod -Uri ($endpoint+'health') -TimeoutSec 2; $ready=$health.status -eq 'ok'; if ($ready) { break } } catch { Start-Sleep -Milliseconds 250 }
-        }
-        if (-not $ready) { throw 'SSH隧道未能连通网关。' }
-        Write-Output ('SSH隧道已连接；DeepSeek已配置：'+$health.provider_configured)
     }
     'Disconnect' {
-        $pidPath = Join-Path $controlRoot 'tunnel.pid'
-        if (Test-Path -LiteralPath $pidPath) {
-            $tunnelId = [int]([IO.File]::ReadAllText($pidPath))
-            $process = Get-CimInstance Win32_Process -Filter "ProcessId = $tunnelId"
-            if ($process.Name -eq 'ssh.exe' -and $process.CommandLine -like '*127.0.0.1:5284:127.0.0.1:5284*' -and $process.CommandLine -like "*${UserName}@${Server}*") { Stop-Process -Id $tunnelId }
-            Remove-Item -LiteralPath $pidPath
+        Invoke-TunnelOperation {
+            $pidPath = Join-Path $controlRoot 'tunnel.pid'
+            if (Test-Path -LiteralPath $pidPath) {
+                $tunnelId = 0
+                if ([int]::TryParse([IO.File]::ReadAllText($pidPath),[ref]$tunnelId) -and $tunnelId -gt 0) {
+                    $process = Get-CimInstance Win32_Process -Filter "ProcessId = $tunnelId"
+                    if (Test-GatewayTunnelProcess $process) { Stop-Process -Id $tunnelId }
+                }
+                Remove-Item -LiteralPath $pidPath
+            }
+            Write-Output '本任务SSH隧道已断开。'
         }
-        Write-Output '本任务SSH隧道已断开。'
     }
     'Status' { Invoke-RestMethod -Uri ($endpoint+'health') -TimeoutSec 5 }
     'Admin' {
