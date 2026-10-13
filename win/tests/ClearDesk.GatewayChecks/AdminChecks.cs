@@ -94,7 +94,7 @@ static class AdminChecks
         using(var r=await Send("admin/provider",HttpMethod.Put,new ProviderUpdate(replacement,"replacement-light","replacement-pro"),csrf:csrf,origin:origin))r.EnsureSuccessStatusCode();
         check(seenKey==key&&seenModel=="deepseek-flash","in-flight request retains original credential and model snapshot");
         delay=false;release.TrySetResult();await inFlight;await engine.PlanAsync(token.Token,request with {Variant="pro"},default);
-        check(seenKey==replacement&&seenModel=="replacement-pro","next request uses new credential and model immediately");
+        check(seenKey==replacement&&seenModel=="deepseek-flash","next request uses new credential while routing stays fixed to Flash");
         var entries=ledger.Activity();check(entries.Length==2&&entries.All(e=>e.InputTokens==20&&e.OutputTokens==10&&e.ChargedTokens==30&&!e.Estimated)&&entries.Any(e=>e.Variant=="pro"),"activity records provider usage and model with atomic quota settlement");
         using(var r=await Send("admin/overview")){var text=await r.Content.ReadAsStringAsync();check(r.IsSuccessStatusCode&&!text.Contains(replacement)&&!text.Contains(key)&&!text.Contains(token.Token)&&!text.Contains(admin)&&text.Contains("charged_tokens"),"overview exposes usage without any raw credentials");}
         using(var r=await Send("admin/provider",HttpMethod.Put,new ProviderUpdate(null,"replacement-light","replacement-pro",true),csrf:csrf,origin:origin))r.EnsureSuccessStatusCode();

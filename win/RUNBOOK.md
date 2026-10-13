@@ -1,5 +1,13 @@
 # 运行说明
 
+## 自编小组件、壁纸和看图
+
+Aurora现在可自行编写有交互的离线HTML/CSS/JavaScript组件，组件只显示标题与功能，不显示介绍/使用说明。最多6个自编、桌面总数12；支持更新、删除、组件撤销和个人模板。标题改变会切换组件自己的localStorage身份。需Microsoft Edge WebView2 Runtime（多数Windows已安装）；依赖缺失时组件给出明确短反馈。
+
+壁纸流程为真实SFW搜索→下载→确认上传实际缩略图看图→按当前组件数量/尺寸和裁剪分析→确认应用并读回→避开主体、聊天栏和底栏排列。可说“做一个待办小组件，只要标题、待办列表和添加功能”或“找一张适合当前组件的二次元壁纸，避开人物并合理排列”。具名工具和限制以[验证文档](docs/desktop-create-verification.md)为准。Flash统一路由，Aurora-light使用low思考、Aurora-pro使用max思考，两个档位都能接收实际图片。
+
+完整发布入口仍为 `artifacts/app/Aurora.exe`，自包含单文件为 `artifacts/exe/Aurora.exe`；生产网关已更新，本机/服务器账号及额度保持。当前供应商已配置，真实light/low与pro/max均通过图片识别和组件编写/交互验收；max思考最长等待300秒，完整自动壁纸构图仍需实桌验收。代码、实测结果和复现命令集中见[自制桌面验证](docs/desktop-create-verification.md)。
+
 2026-10-13 旧构建清理后，当前输出和保留范围以[清理记录](docs/cleanup-20261013.md)为准；历史 browser-login/client-entry 候选包及旧 backups 已移除。正式启动仍使用 `启动Aurora.cmd` → `artifacts/app/Aurora.exe`，单文件仍为 `artifacts/exe/Aurora.exe`。
 
 程序：Aurora，嵌入本机 Windows 11 桌面的 Agent，使用紧凑深色对话入口。对话入口、歌词、小猫由本程序原生容器挂载在 Explorer 桌面内；Win+D 后保留，普通软件显示在上方。本机的不可见/黑块问题已经修复，用户确认实际桌面显示和输入正常，详见 [桌面显示修复](docs/desktop-visibility-fix.md)。第一单元范围见 [实施计划](docs/plans/desktop-agent-v01.md)。

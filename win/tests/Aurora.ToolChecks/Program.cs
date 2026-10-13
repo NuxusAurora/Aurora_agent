@@ -96,6 +96,7 @@ using (var web = new NativeToolRuntime(Path.Combine(root, "web"), (_, _) => Task
     Check(!(await web.ExecuteAsync("test", Call("fetch_url", new { url = "http://10.0.0.1/" }), default)).Success, "web tool rejects private resolved address");
 }
 Check(!Directory.EnumerateFiles(runtime.Workspace, ".aurora-*.tmp", SearchOption.AllDirectories).Any(), "file tool leaves no temporary commit artifacts");
+await WallpaperChecks.Run(root, Check);
 File.WriteAllText(Path.Combine(root, "checks.json"), JsonSerializer.Serialize(new { passed = checks.Count, checks, codex_called = false }, new JsonSerializerOptions { WriteIndented = true }));
 Console.WriteLine($"{checks.Count} native checks passed.");
 

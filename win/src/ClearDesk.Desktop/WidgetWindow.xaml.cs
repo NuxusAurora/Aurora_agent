@@ -3,6 +3,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using System.Globalization;
+using System.IO;
 using ClearDesk.Core;
 
 namespace ClearDesk.Desktop;
@@ -11,10 +12,18 @@ public partial class WidgetWindow : Window
 {
     public Widget Model { get; private set; }
     private readonly DispatcherTimer? _clock;
+    private readonly CustomWidgetView? _custom;
+    internal CustomWidgetView? Custom => _custom;
     internal bool ClockRunning => _clock?.IsEnabled == true;
-    public WidgetWindow(Widget model, MusicView music)
+    public WidgetWindow(Widget model, MusicView music, string? dataRoot = null)
     {
         InitializeComponent(); Model = model; Update(model); UpdateMusic(music);
+        if (model.Kind == "custom")
+        {
+            _custom = new(model, dataRoot ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClearDesk"));
+            Content = _custom;
+        }
+        Closed += (_, _) => Disconnect();
         if (model.Kind == "clock")
         {
             _clock = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -35,7 +44,7 @@ public partial class WidgetWindow : Window
         Model = model;
         var (width, height) = Actions.Size(model); Width = width; Height = height;
         Left = model.X; Top = model.Y;
-        var name = model.Kind switch { "lyrics" => "歌词 ", "clock" => "时钟 ", _ => "小猫 " };
+        var name = model.Kind switch { "lyrics" => "歌词 ", "clock" => "时钟 ", "custom" => model.Document!.Title + " ", _ => "小猫 " };
         Title = "Aurora · " + name + model.Id.Split('-')[1];
         Label.Text = model.Kind == "clock" ? "今天" : name + model.Id.Split('-')[1];
         Line.FontSize = model.FontSize;
@@ -54,6 +63,7 @@ public partial class WidgetWindow : Window
         {
             LeftEye.Fill = color; RightEye.Fill = color;
         }
+        _custom?.Update(model);
     }
     public void UpdateMusic(MusicView music)
     {
@@ -62,6 +72,7 @@ public partial class WidgetWindow : Window
     }
     public void Disconnect()
     {
+        _custom?.Dispose();
         if (_clock is not null) { _clock.Stop(); _clock.Tick -= ClockTick; }
         LeftEye.RenderTransform.BeginAnimation(ScaleTransform.ScaleYProperty, null);
         RightEye.RenderTransform.BeginAnimation(ScaleTransform.ScaleYProperty, null);

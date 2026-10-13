@@ -33,6 +33,7 @@ internal sealed class LookStore(string dataRoot) : ILookStore
     public void Save(DesktopLookState state)
     {
         var bytes = JsonSerializer.SerializeToUtf8Bytes(state.Validate(), JsonData.Options);
+        if (bytes.Length > 1_048_576) throw new InvalidDataException("个人模板代码总量超过1MiB，请减少模板或组件内容后保存。");
         Directory.CreateDirectory(dataRoot);
         var temp = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try { File.WriteAllBytes(temp, bytes); File.Move(temp, _path, true); }

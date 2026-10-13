@@ -6,11 +6,12 @@ public sealed class WidgetHost : IWidgetHost, IDisposable
 {
     private readonly IMusicViewSource _music;
     private readonly DesktopLayer _desktop;
+    private readonly string? _dataRoot;
     private readonly Dictionary<string, WidgetWindow> _windows = [];
     private DesktopState? _layout;
     private bool _hadSong;
     public IReadOnlyCollection<WidgetWindow> Windows => _windows.Values;
-    public WidgetHost(IMusicViewSource music, DesktopLayer desktop) { _music = music; _desktop = desktop; _music.Changed += OnMusicChanged; }
+    public WidgetHost(IMusicViewSource music, DesktopLayer desktop, string? dataRoot = null) { _music = music; _desktop = desktop; _dataRoot = dataRoot; _music.Changed += OnMusicChanged; }
     public void Apply(DesktopState state)
     {
         _layout = state.Copy();
@@ -25,7 +26,7 @@ public sealed class WidgetHost : IWidgetHost, IDisposable
         {
             if (!_windows.TryGetValue(widget.Id, out var window))
             {
-                window = new WidgetWindow(widget, music);
+                window = new WidgetWindow(widget, music, _dataRoot);
                 try { window.Show(); _desktop.Attach(window, widget.X, widget.Y, 4, 14); _windows.Add(widget.Id, window); }
                 catch { window.Disconnect(); window.Close(); throw; }
             }

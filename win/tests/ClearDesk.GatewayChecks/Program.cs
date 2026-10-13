@@ -176,7 +176,7 @@ await Status(() => new GatewayClient(http, endpoint, "aurora_invalid").InspectTo
 var result = await client.PlanAsync(inputRequest, default);
 Check(seenModel == "deepseek-flash" && result.UsedTokens == 30 && result.Plan.Actions[0].Kind == "set_cat_count", "real HTTP light route and metering");
 await client.PlanAsync(inputRequest with { Variant = "pro" }, default);
-Check(seenModel == "deepseek-v4-pro", "real HTTP pro route");
+Check(seenModel == "deepseek-flash", "real HTTP pro uses fixed Flash route");
 Check(await Code(HttpMethod.Post, "v1/plan", "wrong", inputRequest) == HttpStatusCode.Unauthorized, "plan requires Aurora token");
 var callCount = providerCalls;
 Check(await Code(HttpMethod.Post, "v1/plan", issued.Token, inputRequest with { Request = new string('x',4001) }) == HttpStatusCode.BadRequest && callCount == providerCalls, "oversized input never reaches provider");
@@ -215,7 +215,7 @@ Check(controller.Snapshot.Revision==revision && controller.Snapshot.Widgets.Coun
 planner.RecordOutcome("添加小猫", report.Message);
 chosen = AgentVariant.Pro;
 await planner.PlanAsync("把刚才那只移到右边",controller.Snapshot,inputRequest.Screen,default);
-Check(seenModel == "deepseek-v4-pro" && seenConversation.Contains("添加小猫") && seenConversation.Contains("outcome"), "desktop snapshots variant and sends actual execution context");
+Check(seenModel == "deepseek-flash" && seenConversation.Contains("添加小猫") && seenConversation.Contains("outcome"), "desktop snapshots variant and sends actual execution context");
 var restarted = new GatewayPlanner(client,Path.Combine(root,"planner"),()=>chosen);
 await restarted.PlanAsync("继续",controller.Snapshot,inputRequest.Screen,default);
 Check(seenConversation.Contains("添加小猫"), "gateway context survives restart independently");
@@ -248,6 +248,7 @@ using (var noKeyLedger=new TokenLedger(Path.Combine(root,"no-key")))
     Check(noKeyLedger.Inspect(unused.Token).UsedTokens==0 && noKeyLedger.Inspect(unused.Token).ReservedTokens==0,"unconfigured provider leaves token balance intact");
 }
 await AdminChecks.Run(root, Check);
+await CreationGatewayChecks.Run(root, Check);
 File.WriteAllText(Path.Combine(root,"results.json"),JsonSerializer.Serialize(new { passed=passed.Count,checks=passed,real_deepseek=false },new JsonSerializerOptions { WriteIndented=true }));
 Console.WriteLine($"{passed.Count} checks passed; mock provider only.");
 

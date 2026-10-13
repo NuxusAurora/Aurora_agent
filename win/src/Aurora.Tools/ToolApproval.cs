@@ -1,8 +1,19 @@
 using System.Text.Json;
+using ClearDesk.GatewayProtocol;
 
 namespace Aurora.Tools;
 
 public sealed record ToolApproval(string UserRequest, string Tool, string Details);
+
+public sealed record ImageInformation(int Width, int Height, string Format);
+// The platform owns actual decoding and OS wallpaper changes; tools own file/network policy.
+public interface IWallpaperAdapter
+{
+    ImageInformation Inspect(string path);
+    ToolImage Preview(string path);
+    string Analyze(string path, string position);
+    Task<string> SetAsync(string path, string position, CancellationToken cancellation);
+}
 
 // Caller owns the desktop adapter. No WPF or provider model crosses this boundary.
 public interface IDesktopToolAdapter

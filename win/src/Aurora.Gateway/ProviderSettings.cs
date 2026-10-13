@@ -23,12 +23,14 @@ public sealed class ProviderSettings
         _current = File.Exists(_path) ? JsonSerializer.Deserialize<ProviderSnapshot>(File.ReadAllBytes(_path), JsonData.Options)
             ?? throw new InvalidDataException("Invalid provider settings.") : new(options.DeepSeekKey, options.LightModel, options.ProModel, null);
         Validate(_current.Key, _current.LightModel, _current.ProModel);
+        // Preserve existing credential files; the user's product routing now fixes both variants to Flash.
+        _current = _current with { LightModel = "deepseek-flash", ProModel = "deepseek-flash" };
     }
     public ProviderSnapshot Snapshot() { lock (_gate) return _current; }
     public object Status()
     {
         var value = Snapshot();
-        return new { configured = !string.IsNullOrWhiteSpace(value.Key), light_model = value.LightModel, pro_model = value.ProModel, updated_at = value.UpdatedAt };
+        return new { configured = !string.IsNullOrWhiteSpace(value.Key), light_model = "deepseek-flash", pro_model = "deepseek-flash", light_effort = "low", pro_effort = "max", updated_at = value.UpdatedAt };
     }
     public void Update(ProviderUpdate update)
     {
@@ -37,7 +39,7 @@ public sealed class ProviderSettings
             if (update.ClearKey && !string.IsNullOrEmpty(update.Key)) throw new ArgumentException("不能同时保存和清除密钥。");
             var key = update.ClearKey ? null : string.IsNullOrEmpty(update.Key) ? _current.Key : update.Key;
             Validate(key, update.LightModel, update.ProModel);
-            var next = new ProviderSnapshot(key, update.LightModel, update.ProModel, _clock.GetUtcNow());
+            var next = new ProviderSnapshot(key, "deepseek-flash", "deepseek-flash", _clock.GetUtcNow());
             var temporary = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {

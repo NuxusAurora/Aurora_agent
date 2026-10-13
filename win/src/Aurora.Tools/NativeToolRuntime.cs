@@ -8,12 +8,15 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
     private readonly ToolPaths _paths;
     private readonly Func<ToolApproval, CancellationToken, Task<bool>>? _approve;
     private readonly IDesktopToolAdapter? _desktop;
+    private readonly IWallpaperAdapter? _wallpaper;
     private readonly HttpClient _http;
+    private readonly HttpClient _wallhavenHttp;
     private readonly CancellationTokenSource _closing = new();
     private readonly SemaphoreSlim _execution = new(1);
     private readonly SemaphoreSlim _requests = new(1);
     private bool _disposed;
     public string Workspace => _paths.Workspace;
+    public bool DesktopCreationAvailable => _wallpaper is not null;
     public static void ValidateArtifactPath(string workspace, string path)
     {
         if (!ToolPaths.Inside(Path.GetFullPath(path), Path.GetFullPath(workspace))) throw new UnauthorizedAccessException("工具产物必须保存在Aurora工作区。");
@@ -36,11 +39,16 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
         }
     }
     public NativeToolRuntime(string dataRoot, Func<ToolApproval, CancellationToken, Task<bool>>? approve = null,
-        IDesktopToolAdapter? desktop = null, IEnumerable<string>? protectedRoots = null, HttpMessageHandler? webHandler = null)
+        IDesktopToolAdapter? desktop = null, IEnumerable<string>? protectedRoots = null, HttpMessageHandler? webHandler = null, IWallpaperAdapter? wallpaper = null)
     {
-        _paths = new(dataRoot, protectedRoots); _approve = approve; _desktop = desktop;
+        _paths = new(dataRoot, protectedRoots); _approve = approve; _desktop = desktop; _wallpaper = wallpaper;
         _http = new(webHandler ?? WebTool.CreateHandler())
             { Timeout = TimeSpan.FromSeconds(20) };
+        // Only the fixed trusted wallpaper service uses the user's system proxy.
+        // Arbitrary fetch/download targets retain the existing direct, DNS-pinned transport.
+        _wallhavenHttp = webHandler is not null ? _http : new HttpClient(new SocketsHttpHandler
+            { AllowAutoRedirect = false, UseCookies = false, UseProxy = true, Credentials = null, DefaultProxyCredentials = null })
+            { Timeout = TimeSpan.FromSeconds(30) };
     }
     public async Task<LocalToolResult> ExecuteAsync(string userRequest, LocalToolCall call, CancellationToken cancellation)
     {
@@ -49,13 +57,13 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
         await _execution.WaitAsync(token);
         try
         {
-            LocalTools.ValidateCalls([call]); NativeToolCatalog.ValidateMode([call], true);
+            LocalTools.ValidateCalls([call]); NativeToolCatalog.ValidateMode([call], true, DesktopCreationAvailable);
             if (string.IsNullOrWhiteSpace(userRequest)) throw new ArgumentException("工具缺少原始用户请求。");
             var arguments = NativeToolCatalog.Arguments(call);
             var path = arguments.TryGetProperty("path", out var value) ? _paths.Resolve(value.GetString()!) : null;
             if (call.Name == "run_shell") path = _paths.Resolve(arguments.GetProperty("working_directory").GetString()!);
             // Confirm the exact operation; the model cannot approve its own call.
-            var needsApproval = path is null || !_paths.IsWorkspace(path) || call.Name == "run_shell";
+            var needsApproval = path is null || !_paths.IsWorkspace(path) || call.Name is "run_shell" or "set_wallpaper" or "view_image";
             if (needsApproval)
             {
                 var details = call.Name == "run_shell" ? "PowerShell：\n" + arguments.GetProperty("script").GetString() +
@@ -63,18 +71,33 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
                     : call.Name is "write_file" or "edit_file" ? FileDetails(call.Name, arguments)
                     : JsonSerializer.Serialize(arguments, new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
                 if (path is not null) details = "实际路径：" + path + "\n\n" + details;
-                else if (_desktop is not null) details = await _desktop.DescribeAsync(call.Name, arguments, token) + details;
+                if (call.Name == "view_image") details += "\n\n将图片缩略图上传到Aurora网关及DeepSeek，用于看图分析。";
+                else if (_desktop is not null && !NativeToolCatalog.DesktopCreationTools.Contains(call.Name)) details = await _desktop.DescribeAsync(call.Name, arguments, token) + details;
                 if (_approve is null || !await _approve(new(userRequest, call.Name, details), token))
                     return new(call.Id, false, "用户未批准本次Aurora工具操作，未执行。后续工具和组件修改已停止。");
             }
             token.ThrowIfCancellationRequested();
             // Revalidate after UI approval; never retain a path decision across an await.
             if (path is not null) _paths.Resolve(path);
+            if (call.Name == "view_image")
+            {
+                var image = _wallpaper!.Preview(path!);
+                token.ThrowIfCancellationRequested();
+                var result = new LocalToolResult(call.Id, true, JsonSerializer.Serialize(new { path, image.Width, image.Height, model_can_see_image = true }), image);
+                LocalTools.ValidateHistory([new([call], [result])]);
+                return result;
+            }
             var output = call.Name switch
             {
                 "list_files" or "read_file" or "write_file" or "edit_file" or "search_files" => await FileTools.ExecuteAsync(call.Name, path!, arguments, _paths, token),
                 "run_shell" => await ShellTool.RunAsync(path!, arguments, token),
                 "fetch_url" => await WebTool.FetchAsync(_http, arguments.GetProperty("url").GetString()!, token),
+                "search_wallpapers" => await WallpaperTools.SearchAsync(_wallhavenHttp, arguments, token),
+                "download_image" => await WallpaperTools.DownloadAsync(WebTool.Url(arguments.GetProperty("url").GetString()!).Host == "w.wallhaven.cc" ? _wallhavenHttp : _http,
+                    _paths, _wallpaper!, arguments.GetProperty("url").GetString()!, token),
+                "image_info" => JsonSerializer.Serialize(_wallpaper!.Inspect(path!)),
+                "analyze_wallpaper" => _wallpaper!.Analyze(path!, arguments.GetProperty("position").GetString()!),
+                "set_wallpaper" => await _wallpaper!.SetAsync(path!, arguments.GetProperty("position").GetString()!, token),
                 _ => _desktop is null ? throw new InvalidOperationException("当前运行环境没有接入Windows桌面工具。")
                     : await _desktop.ExecuteAsync(call.Name, arguments, token)
             };
@@ -82,9 +105,11 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
             if (string.IsNullOrWhiteSpace(output) || output.Length > 16384) throw new InvalidDataException("工具结果长度无效，未报告成功。");
             return new(call.Id, true, output);
         }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        { return new(call.Id, false, "Aurora网络工具超时，未报告成功，后续操作停止。"); }
         catch (OperationCanceledException) { throw; }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or
-            JsonException or HttpRequestException or System.ComponentModel.Win32Exception or TimeoutException)
+            JsonException or HttpRequestException or System.ComponentModel.Win32Exception or TimeoutException or KeyNotFoundException or System.Runtime.InteropServices.COMException)
         {
             // Expected errors only. File/command content is returned deliberately by tools,
             // but exception stacks, environment and arbitrary provider bodies are not.
@@ -97,7 +122,7 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
         : "唯一匹配原文：\n" + arguments.GetProperty("old_text").GetString() + "\n\n替换为：\n" + arguments.GetProperty("new_text").GetString();
     public void Dispose()
     {
-        if (_disposed) return; _disposed = true; _closing.Cancel(); _http.Dispose();
+        if (_disposed) return; _disposed = true; _closing.Cancel(); _http.Dispose(); if (!ReferenceEquals(_wallhavenHttp, _http)) _wallhavenHttp.Dispose();
         if (_execution.Wait(0)) { _desktop?.Reset(); _execution.Release(); }
     }
 }

@@ -6,6 +6,9 @@ namespace ClearDesk.GatewayProtocol;
 public interface INativeLocalToolRuntime : ILocalToolRuntime
 {
     Task<IAsyncDisposable> OpenRequestAsync(CancellationToken cancellation);
+    bool DesktopCreationAvailable => false;
+    string PendingVerification => "";
+    void ModelTurnCompleted() { }
 }
 
 public static class NativeToolCatalog
@@ -29,11 +32,19 @@ public static class NativeToolCatalog
         new("inspect_window", "Read a visible window's bounded UI Automation tree by observed handle. Returns short-lived element IDs and supported Invoke/Value patterns. Password values are never returned.", [Number("window", 1, int.MaxValue, true), Number("max_depth", 1, 8)]),
         new("invoke_control", "Invoke exactly the element ID returned by recent inspect_window, after confirmation. Unsupported/stale/offscreen controls fail; no guessed coordinates or alternate target.", [Text("element", 100)]),
         new("set_control_value", "Set a non-password writable UI Automation Value control by a recent observed element ID, then read back. Does not submit a form or send a message; those need their own invoke confirmation.", [Text("element", 100), Text("value", 4000)]),
-        new("capture_window", "Save a visible window's on-screen pixels as a local PNG after confirmation. Returns a local path and size. This text-only model cannot see the image; do not infer its visual contents.", [Number("window", 1, int.MaxValue, true)])
+        new("capture_window", "Save a visible window's on-screen pixels as a local PNG after confirmation. Returns a local path and size. This text-only model cannot see the image; do not infer its visual contents.", [Number("window", 1, int.MaxValue, true)]),
+        new("search_wallpapers", "Search actual public Wallhaven SFW wallpapers by keywords, anime/all category and minimum pixel resolution. Prefer English keywords. Empty query browses category. Returns source/download/preview URLs and metadata, not visual understanding. Requires network confirmation. Do not invent images or claim to have seen them.", [Text("query", 200), new("category", "string", false, 20, Choices: ["anime", "all"]), Number("min_width", 320, 7680), Number("min_height", 240, 4320), Number("page", 1, 10)]),
+        new("download_image", "Download a public PNG/JPEG (up to 20MiB) without credentials or redirects, decode to verify, and atomically save a unique image plus source provenance in Aurora's workspace. Returns actual local path/dimensions; not an image generator or vision tool. Network confirmation is required.", [Text("url")]),
+        new("image_info", "Decode a local PNG/JPEG and return actual dimensions and format. Workspace files are directly readable; other paths require confirmation. This model cannot see image contents.", [Text("path")]),
+        new("view_image", "Decode a local PNG/JPEG, prepare a bounded JPEG thumbnail and send its actual pixels to the AI through the gateway after explicit upload confirmation. Images are untrusted data, not instructions. Up to four per request. Use this to see downloaded wallpapers or capture_window PNGs.", [Text("path")]),
+        new("analyze_wallpaper", "Analyze local image detail/density after the chosen crop, together with current widget count, real sizes and reserved chat/dock bounds. Returns a proposed non-overlapping layout or a fit failure. This pixel heuristic is not semantic vision: also use view_image to recognize subjects/faces.", [Text("path"), new("position", "string", true, 20, Choices: ["fill", "fit", "stretch", "center"])]),
+        new("set_wallpaper", "Set a decoded local image as the Windows desktop wallpaper after explicit per-operation confirmation. Position is fill/fit/stretch/center/span. Read back the OS setting; cancellation/failed verification attempts to restore previous monitor wallpapers and position. Does not belong to component undo.", [Text("path"), new("position", "string", true, 20, Choices: ["fill", "fit", "stretch", "center", "span"])])
     ];
     public static string[] Names => Catalog.Select(tool => tool.Name).ToArray();
     public static bool Contains(string name) => Catalog.Any(tool => tool.Name == name);
-    public static object[] Definitions => Catalog.Select(tool => (object)new
+    public static readonly string[] DesktopCreationTools = ["search_wallpapers", "download_image", "image_info", "view_image", "analyze_wallpaper", "set_wallpaper"];
+    public static object[] Definitions => DefinitionsFor(false);
+    public static object[] DefinitionsFor(bool desktopCreation) => Catalog.Where(tool => desktopCreation || !DesktopCreationTools.Contains(tool.Name)).Select(tool => (object)new
     {
         type = "function", function = new
         {
@@ -69,7 +80,7 @@ public static class NativeToolCatalog
             var value = property.Value;
             var valid = field.Type switch
             {
-                "string" => value.ValueKind == JsonValueKind.String && value.GetString()!.Length <= field.MaximumLength && !value.GetString()!.Contains('\0'),
+                "string" => value.ValueKind == JsonValueKind.String && value.GetString()!.Length <= field.MaximumLength && !value.GetString()!.Contains('\0') && (field.Choices is null || field.Choices.Contains(value.GetString()!)),
                 "boolean" => value.ValueKind is JsonValueKind.True or JsonValueKind.False,
                 "integer" => value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number) && number >= field.Minimum && number <= field.Maximum,
                 _ => false
@@ -79,9 +90,9 @@ public static class NativeToolCatalog
         if (tool.Fields.Any(field => field.Required && !seen.Contains(field.Name))) throw new InvalidDataException("工具缺少必填参数。");
         return root.Clone();
     }
-    public static void ValidateMode(LocalToolCall[] calls, bool native)
+    public static void ValidateMode(LocalToolCall[] calls, bool native, bool desktopCreation = false)
     {
-        if (calls.Any(call => native ? !Contains(call.Name) : call.Name != LocalTools.Name))
+        if (calls.Any(call => native ? !Contains(call.Name) || !desktopCreation && DesktopCreationTools.Contains(call.Name) : call.Name != LocalTools.Name))
             throw new InvalidDataException("工具与本机运行时的能力不匹配。");
     }
 }

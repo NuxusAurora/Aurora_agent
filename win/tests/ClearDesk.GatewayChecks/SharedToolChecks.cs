@@ -23,7 +23,7 @@ internal static class SharedToolChecks
         var plan = await Planner("tool-success", runtime).PlanAsync("读取验收文件", state, screen, default);
         check(runtime.Calls == 1 && runtime.UserRequest == "读取验收文件" && plan.Actions is [{ Kind: "set_cat_count", Count: 1 }] && upstream.SawResult,
             "API tool call runs locally, returns observed result, then produces component plan");
-        check(upstream.SawModel == "deepseek-v4-pro" && gateway.Services.GetRequiredService<TokenLedger>().Inspect(token.Token).UsedTokens == 60,
+        check(upstream.SawModel == "deepseek-flash" && gateway.Services.GetRequiredService<TokenLedger>().Inspect(token.Token).UsedTokens == 60,
             "API tool rounds retain requested model and settle each provider response");
         var longCalls = Enumerable.Range(1, 3).Select(index => new LocalToolCall("large_" + index, LocalTools.Name, "读取验收内容")).ToArray();
         var longHistory = new LocalToolTurn(longCalls, longCalls.Select(call => new LocalToolResult(call.Id, true, new string('文', 16000))).ToArray());

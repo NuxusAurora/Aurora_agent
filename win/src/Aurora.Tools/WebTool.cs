@@ -31,9 +31,7 @@ internal static partial class WebTool
     }
     internal static async Task<string> FetchAsync(HttpClient http, string value, CancellationToken cancellation)
     {
-        var uri = Url(value);
-        var addresses = await Dns.GetHostAddressesAsync(uri.DnsSafeHost, cancellation);
-        if (addresses.Length == 0 || addresses.Any(IsPrivate)) throw new ArgumentException("网页工具不访问内网或本机地址。");
+        var uri = await PublicUrlAsync(value, cancellation);
         using var request = new HttpRequestMessage(HttpMethod.Get, uri);
         request.Headers.UserAgent.ParseAdd("Aurora/1.0");
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellation);
@@ -48,6 +46,13 @@ internal static partial class WebTool
         text = Whitespace().Replace(text, " ").Trim();
         var original = text.Length; text = text[..Math.Min(2000, text.Length)];
         return JsonSerializer.Serialize(new { url = uri.AbsoluteUri, status = (int)response.StatusCode, text, truncated = text.Length != original, untrusted_content = true });
+    }
+    internal static async Task<Uri> PublicUrlAsync(string value, CancellationToken cancellation)
+    {
+        var uri = Url(value);
+        var addresses = await Dns.GetHostAddressesAsync(uri.DnsSafeHost, cancellation);
+        if (addresses.Length == 0 || addresses.Any(IsPrivate)) throw new ArgumentException("网页工具不访问内网或本机地址。");
+        return uri;
     }
     private static bool IsPrivate(IPAddress address)
     {

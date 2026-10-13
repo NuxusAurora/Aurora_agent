@@ -4,51 +4,83 @@ namespace ClearDesk.Core;
 
 public static partial class Actions
 {
-    public static readonly string[] Kinds = ["set_lyrics_count", "set_cat_count", "set_clock_count", "set_appearance", "move_widget", "set_font", "set_color", "remove_widget", "open_website", "open_app", "media_control", "undo", "import_lrc", "quit", "arrange_icons", "restore_icons", "set_icons_visible", "configure_dock", "apply_template", "save_template", "open_dock_item"];
+    public static readonly string[] Kinds = ["set_lyrics_count", "set_cat_count", "set_clock_count", "set_appearance", "move_widget", "set_font", "set_color", "remove_widget", "open_website", "open_app", "media_control", "undo", "import_lrc", "quit", "arrange_icons", "restore_icons", "set_icons_visible", "configure_dock", "apply_template", "save_template", "open_dock_item", "create_widget", "update_widget", "arrange_widgets"];
     public static readonly string[] Apps = ["cloudmusic", "vscode", "word", "codex"];
     private static readonly HashSet<string> WebHosts = new(StringComparer.OrdinalIgnoreCase)
     { "www.bilibili.com", "bilibili.com", "music.163.com", "github.com", "chatgpt.com", "www.bing.com", "www.google.com" };
 
     public static bool IsExternal(DesktopAction action) => action.Kind is "open_website" or "open_app" or "media_control" or "import_lrc" or "quit" or "arrange_icons" or "restore_icons" or "set_icons_visible" or "configure_dock" or "apply_template" or "save_template" or "open_dock_item";
-    public static (double Width, double Height) Size(Widget widget) => widget.Kind switch { "lyrics" => (360, 194), "clock" => (288, 156), _ => (178, 188) };
+    public static readonly string[] CreationKinds = ["create_widget", "update_widget", "arrange_widgets"];
+    public static (double Width, double Height) Size(Widget widget) => widget.Kind switch { "custom" when widget.Document is not null => (widget.Document.Width, widget.Document.Height), "lyrics" => (360, 194), "clock" => (288, 156), _ => (178, 188) };
 
-    public static DesktopState ValidateAndProject(DesktopState state, ActionPlan plan, ScreenArea screen)
+    public static DesktopState ValidateAndProject(DesktopState state, ActionPlan plan, ScreenArea screen, IReadOnlyList<ScreenArea>? reserved = null, WidgetLayoutMap? map = null)
     {
-        if (plan.Actions is null || plan.Actions.Length > 40) throw new ArgumentException("一次最多执行 40 个展开后的操作。");
+        if (plan.Actions is null || plan.Actions.Length > 72) throw new ArgumentException("一次最多执行 72 个展开后的操作。");
         if (plan.Actions.Any(x => x?.Kind is "undo" or "quit") && plan.Actions.Length != 1)
             throw new ArgumentException("撤销或退出需要单独说一句。");
         var projected = state.Copy();
-        foreach (var action in plan.Actions) projected = Apply(projected, action, screen);
+        foreach (var action in plan.Actions) projected = Apply(projected, action, screen, reserved, map);
+        ValidateStored(projected, screen);
         return projected;
     }
 
     public static DesktopState ValidateStored(DesktopState state, ScreenArea screen)
     {
-        if (state.Version != 1 || state.Widgets is null || state.Widgets.Length > 8 || state.Revision < 0)
+        if (state.Version != 1 || state.Widgets is null || state.Widgets.Length > WidgetLayout.MaximumWidgets || state.Revision < 0)
             throw new ArgumentException("桌面配置版本或内容不受支持。");
         if (state.Widgets.Any(x => x is null)) throw new ArgumentException("桌面配置含有空组件。");
         if (state.Widgets.Select(x => x.Id).Distinct().Count() != state.Widgets.Length)
             throw new ArgumentException("组件身份重复。");
         foreach (var widget in state.Widgets)
         {
-            if (widget is null || widget.Kind is not ("lyrics" or "cat" or "clock") || widget.Id is null || !IdPattern().IsMatch(widget.Id) || !widget.Id.StartsWith(widget.Kind + "-", StringComparison.Ordinal) || widget.Appearance is not ("light" or "dark") ||
+            if (widget is null || widget.Kind is not ("lyrics" or "cat" or "clock" or "custom") || widget.Id is null || !IdPattern().IsMatch(widget.Id) || !widget.Id.StartsWith(widget.Kind + "-", StringComparison.Ordinal) || widget.Appearance is not ("light" or "dark") ||
                 !double.IsFinite(widget.X) || !double.IsFinite(widget.Y) || !double.IsFinite(widget.FontSize) ||
                 widget.FontSize < 12 || widget.FontSize > (widget.Kind == "clock" ? 56 : 38) || widget.Color is null || !ColorPattern().IsMatch(widget.Color))
                 throw new ArgumentException("桌面配置包含无效组件。");
+            if (widget.Kind == "custom") WidgetLayout.ValidateDocument(widget.Document);
+            else if (widget.Document is not null) throw new ArgumentException("内置组件不能携带自定义代码。");
         }
-        if (state.Widgets.Count(x => x.Kind == "lyrics") > 4 || state.Widgets.Count(x => x.Kind == "cat") > 3 || state.Widgets.Count(x => x.Kind == "clock") > 1)
+        if (state.Widgets.Count(x => x.Kind == "lyrics") > 4 || state.Widgets.Count(x => x.Kind == "cat") > 3 || state.Widgets.Count(x => x.Kind == "clock") > 1 || state.Widgets.Count(x => x.Kind == "custom") > WidgetLayout.MaximumCustomWidgets)
             throw new ArgumentException("组件数量超出范围。");
         return state with { Widgets = state.Widgets.Select(x => Clamp(x with { Pinned = false }, screen)).ToArray() };
     }
 
-    public static DesktopState Apply(DesktopState state, DesktopAction action, ScreenArea screen)
+    public static DesktopState Apply(DesktopState state, DesktopAction action, ScreenArea screen, IReadOnlyList<ScreenArea>? reserved = null, WidgetLayoutMap? map = null)
     {
         if (action is null || !Kinds.Contains(action.Kind)) throw new ArgumentException("这个桌面操作暂不支持。");
         if (!double.IsFinite(screen.Width) || !double.IsFinite(screen.Height) || screen.Width < 360 || screen.Height < 240)
             throw new ArgumentException("屏幕范围不可用。");
         var list = state.Widgets.ToList();
+        if (action.AvoidAreas is { } avoid)
+        {
+            if (!CreationKinds.Contains(action.Kind) || avoid.Length > 8 || avoid.Any(area => area is null || !double.IsFinite(area.X) || !double.IsFinite(area.Y) || !double.IsFinite(area.Width) || !double.IsFinite(area.Height) ||
+                area.Width <= 0 || area.Height <= 0 || area.X < screen.X || area.Y < screen.Y || area.X + area.Width > screen.X + screen.Width || area.Y + area.Height > screen.Y + screen.Height))
+                throw new ArgumentException("壁纸主体避让区域需要最多8个屏幕内的有效矩形。");
+            reserved = (reserved ?? []).Concat(avoid).ToArray();
+        }
         switch (action.Kind)
         {
+            case "arrange_widgets":
+                if (action.Target is not (null or "all_widgets")) throw new ArgumentException("自动排列适用于all_widgets。");
+                return WidgetLayout.Arrange(state, screen, action.Anchor, reserved, map);
+            case "create_widget":
+                WidgetLayout.ValidateDocument(action.Document);
+                if (list.Count >= WidgetLayout.MaximumWidgets || list.Count(widget => widget.Kind == "custom") >= WidgetLayout.MaximumCustomWidgets)
+                    throw new ArgumentException("桌面最多12个组件，其中最多6个自编组件。");
+                var customIndex = 1;
+                while (list.Any(widget => widget.Id == "custom-" + customIndex)) customIndex++;
+                var customId = action.Target ?? "custom-" + customIndex;
+                if (!IdPattern().IsMatch(customId) || !customId.StartsWith("custom-", StringComparison.Ordinal) || list.Any(widget => widget.Id == customId))
+                    throw new ArgumentException("新组件需要未占用的custom-正整数身份。");
+                list.Add(new(customId, "custom", screen.X + 20, screen.Y + 20, Document: action.Document));
+                // A newly authored card always receives a usable non-overlapping position.
+                return WidgetLayout.Arrange(state with { Widgets = [.. list] }, screen, action.Anchor, reserved, map);
+            case "update_widget":
+                WidgetLayout.ValidateDocument(action.Document);
+                var updatedIndex = list.FindIndex(widget => widget.Id == action.Target && widget.Kind == "custom");
+                if (updatedIndex < 0) throw new ArgumentException("没有找到要更新的自编组件。");
+                list[updatedIndex] = list[updatedIndex] with { Document = action.Document };
+                return WidgetLayout.Arrange(state with { Widgets = [.. list] }, screen, action.Anchor, reserved, map);
             case "configure_dock":
             case "apply_template":
             case "save_template":
@@ -193,5 +225,5 @@ public static partial class Actions
         return widget with { X = Math.Clamp(widget.X, screen.X, screen.X + Math.Max(0, screen.Width - w)), Y = Math.Clamp(widget.Y, screen.Y, screen.Y + Math.Max(0, screen.Height - h)) };
     }
     [GeneratedRegex("^#[0-9A-Fa-f]{6}$")] private static partial Regex ColorPattern();
-    [GeneratedRegex("^(lyrics|cat|clock)-[1-9][0-9]*$")] private static partial Regex IdPattern();
+    [GeneratedRegex("^(lyrics|cat|clock|custom)-[1-9][0-9]*$")] private static partial Regex IdPattern();
 }

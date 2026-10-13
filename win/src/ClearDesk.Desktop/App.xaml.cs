@@ -41,6 +41,7 @@ public partial class App : Application
         if (e.Args is ["--native-tools-fixture", var fixture]) { NativeToolsProbe.ShowFixture(Path.GetFullPath(fixture)); return; }
         if (e.Args is ["--taskbar-smoke", var taskbarOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = TaskbarAvoidanceProbe.RunAsync(Path.GetFullPath(taskbarOutput)); return; }
         if (e.Args is ["--native-tools-smoke", var toolOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = NativeToolsProbe.RunAsync(Path.GetFullPath(toolOutput)); return; }
+        if (e.Args is ["--desktop-create-smoke", var createOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = DesktopCreationProbe.RunAsync(Path.GetFullPath(createOutput)); return; }
         var dockHitTest = e.Args.Length == 2 && e.Args[0] == "--dock-hit-smoke";
         var variantTest = e.Args.Length == 2 && e.Args[0] == "--variant-smoke";
         var dockIconTest = e.Args.Length == 2 && e.Args[0] == "--dock-icon-smoke";
@@ -60,7 +61,7 @@ public partial class App : Application
             _music = new MusicSource();
             var desktop = new DesktopLayer();
             var visibilityTest = e.Args.Length == 2 && e.Args[0] == "--music-visibility-smoke" ? new TestMusicViewSource() : null;
-            _host = new WidgetHost(visibilityTest is null ? _music : visibilityTest, desktop);
+            _host = new WidgetHost(visibilityTest is null ? _music : visibilityTest, desktop, dataRoot);
             var interactionTest = dockHitTest || e.Args.Length == 2 && e.Args[0] == "--dock-interaction-smoke";
             var entries = new DockEntries(dataRoot, interactionTest ? [Path.Combine(Path.GetFullPath(e.Args[1]), "fixtures")] : null);
             IDockLauncher launcher = interactionTest ? new DockInteractionProbe.Launcher() : new DockLauncher(entries);
@@ -74,14 +75,21 @@ public partial class App : Application
             }).OfType<ScreenArea>().ToArray(), new DockIcons(entries));
             _looks = new DesktopLookService(new LookStore(dataRoot), dock, icons, entries.Contains, entries.Describe);
             var external = new WindowsActions(_music, icons, _looks, launcher);
-            var controller = new DesktopController(state, screen, store, _host, external);
+            ScreenArea[] Reserved() => Current.Windows.Cast<Window>().Where(window => window is not WidgetWindow).Select(window =>
+            {
+                var bounds = desktop.VisibleBounds(window); var scale = System.Windows.Media.VisualTreeHelper.GetDpi(window).DpiScaleX;
+                return bounds is { } rect ? new ScreenArea(rect.X / scale, rect.Y / scale, rect.Width / scale, rect.Height / scale) : null;
+            }).OfType<ScreenArea>().ToArray();
+            var nativeWallpaper = new WindowsWallpaper();
+            var controller = new DesktopController(state, screen, store, _host, external, Reserved, () => WindowsWallpaper.CurrentLayout(screen));
+            nativeWallpaper.BindLayout(() => controller.Snapshot, () => screen, Reserved);
             var variants = new AgentVariantPreferences(dataRoot);
             IPlanner CreatePlanner(GatewaySettings? gateway)
             {
                 if (gateway is null) return new UnavailableGatewayPlanner("请通过聊天顶部或标志右键的「账号」使用用户名和密码登录Aurora。");
                 _gatewayHttp ??= new(new System.Net.Http.SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
                     { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
-                _nativeTools ??= new(dataRoot, ApproveToolAsync, new IsolatedDesktopTools(Path.Combine(dataRoot, "agent-workspace")), ToolProtectedRoots());
+                _nativeTools ??= new(dataRoot, ApproveToolAsync, new IsolatedDesktopTools(Path.Combine(dataRoot, "agent-workspace")), ToolProtectedRoots(), wallpaper: nativeWallpaper);
                 return new GatewayPlanner(new(_gatewayHttp, gateway.Endpoint, gateway.Token), dataRoot,
                     () => variants.Current, icons.DescribeConfiguration, _looks.DescribeConfiguration, entries.Ids, tools: _nativeTools);
             }

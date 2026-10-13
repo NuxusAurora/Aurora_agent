@@ -1,5 +1,12 @@
 # Aurora账号与DeepSeek网关
 
+## 2026-10-13 Flash思考与图片输入
+
+当前Windows客户端声明 `desktop_creation_available=true`，发布19个原生工具及自编组件动作；旧客户端维持13个工具。HTTP规划请求上限4MiB，最多4张128KiB JPEG实际缩略图；图片不放在工具文本/持久上下文中。两个档位固定 `deepseek-flash`，light=`low`、pro=`max`，当前客户端开启思考并以绑定额度身份的临时密文完成工具续接。旧provider配置保留密钥，读取路由规范化Flash，网站路由字段只读。
+
+服务已切换到 `/opt/aurora-gateway/releases/aurora-gateway-desktop-create-20261013-max`，旧client-entry发布保留可回退；service active、health ok，候选Gateway/Protocol/Core摘要与线上一致。原账号、账本和provider文件保持；网页登录因重启需重新登录。实际供应商已配置，两档真实图片识别、组件编写及实际交互通过；max思考独立300秒截止，其他请求90秒，失败/取消清理额度预留。完整自动选图/主体布局需实桌验收。入口、来源、模型文档及功能/解耦证据见[自制桌面验证](desktop-create-verification.md)。
+
+
 ## 当前交付
 
 2026-10-12部署到`ubuntu@111.229.103.70`，SSH私钥使用本机`C:/Users/jacky/.ssh/nuxusaurora.pem`，沿用已有known_hosts校验。`aurora-gateway.service`已启用并运行，独立账户`aurora-gateway`，只监听服务器`127.0.0.1:5284`。本机SSH隧道转发到`127.0.0.1:5284`；服务器原有80/443服务没有修改。

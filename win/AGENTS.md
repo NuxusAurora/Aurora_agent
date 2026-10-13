@@ -27,6 +27,8 @@ Windows 自用应用，清爽 Mac 风格。用户要求真实 AI 理解并操作
 | maintaining-handoff-docs | 实质开发完成 | 更新 HANDOFF.md 和 RUNBOOK.md | C:/Users/jacky/.codex/skills/maintaining-handoff-docs/SKILL.md |
 
 ## 边界与完成
+- 用户最新授权自编任意离线HTML/CSS/JavaScript组件，界面只保留标题与功能，禁止解释/介绍文字。Core拥有有界文档、模板/撤销和避让几何，WebView2独立来源/存储不接宿主账号/工具；Tools经平台适配器搜索/下载/看图/分析/设置壁纸，实际图片上传单独确认。新客户端声明desktop_creation_available，旧字段为空不序列化。网关统一deepseek-flash，light=low、pro=max思考；临时AES-GCM续接绑定额度身份/原请求/档位/revision/调用，不持久化图片或思考。布局结合当前组件数/尺寸、像素图、模型主体矩形和实际聊天/底栏可见区，溢出整批拒绝。来源、限制及验证集中见docs/desktop-create-verification.md。
+
 
 - 用户最新要求开放注册及从Aurora账号直接打开客户端网页：BrowserAccountLogin先打开带受限request的/client/，网页已登录显示自己的账号/额度并明确确认连接，未登录保留request进入登录/注册；注册普通账号独立0 Token，由管理员后续调整。ClientAccess只校验个人Cookie/Origin/CSRF并给受信任Id/Revision，BrowserLoginStore重新检查账号与期限后复用单次码/S256，HTTP不能覆盖账号身份、额度或回调。网页不持有桌面Bearer，也不声称本机保存成功；原生账号窗口继续拥有服务器地址、取消/退出及候选/DPAPI原子保存/后发布。Core/Engine/工具和聊天不读网站状态，旧认证接口兼容。此条优先于下方本机密码输入描述，现状及运行证据见docs/client-entry-verification.md和docs/gateway-runbook.md。
 

@@ -35,7 +35,8 @@ public sealed class GatewayPlanner : IPlanner
         var input = new GatewayRequest(request, _variant() == AgentVariant.Pro ? "pro" : "light", state.Copy(), screen,
             _conversation.Describe(), _icons?.Invoke() ?? "没有活动设置；默认right/normal。",
             _looks?.Invoke() ?? "底栏和模板未接入。", _dockIds?.Invoke() ?? DockSettings.AllowedItems, _tools is not null,
-            NativeToolsAvailable: _tools is INativeLocalToolRuntime);
+            NativeToolsAvailable: _tools is INativeLocalToolRuntime,
+            DesktopCreationAvailable: _tools is INativeLocalToolRuntime { DesktopCreationAvailable: true });
         GatewayValidation.Request(input);
         await using var toolScope = _tools is INativeLocalToolRuntime native ? await native.OpenRequestAsync(timeout.Token) : null;
         _conversation.Begin(request);
@@ -64,7 +65,7 @@ public sealed class GatewayPlanner : IPlanner
                     if (output.Id != call.Id) throw new InvalidDataException("本机工具返回了不匹配的身份。");
                     outputs.Add(output);
                 }
-                history.Add(new(calls, [.. outputs]));
+                history.Add(new(calls, [.. outputs], result.ProviderContinuation));
                 LocalTools.ValidateHistory([.. history]);
             }
             var failedTool = history.SelectMany(turn => turn.Results).FirstOrDefault(value => !value.Success);

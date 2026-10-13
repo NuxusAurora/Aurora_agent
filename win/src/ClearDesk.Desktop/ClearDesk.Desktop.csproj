@@ -6,4 +6,5 @@
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="../ClearDesk.Core/ClearDesk.Core.csproj" /><ProjectReference Include="../ClearDesk.GatewayProtocol/ClearDesk.GatewayProtocol.csproj" /><ProjectReference Include="../Aurora.Tools/Aurora.Tools.csproj" /></ItemGroup>
   <ItemGroup><Compile Remove="CodexPlanner.cs;CodexLocalTools.cs" /></ItemGroup>
+  <ItemGroup><PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4258.31" /></ItemGroup>
 </Project>

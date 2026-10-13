@@ -28,8 +28,8 @@
       <p class="intro">将 DeepSeek 密钥保存在你的服务器，Aurora 使用独立访问令牌调用。</p>
       <form id="provider-form" class="settings">
         <div class="setting-row"><div><label for="provider-key">DeepSeek API Key</label><p id="key-status" class="subtle">正在读取配置…</p></div><div><input id="provider-key" name="key" type="password" autocomplete="new-password" spellcheck="false" maxlength="256" placeholder="输入新密钥"><p class="hint">留空保留现有密钥，保存后不再显示。</p></div></div>
-        <div class="setting-row"><div><label for="light-model">Aurora-light</label><p class="subtle">轻量档位使用的模型</p></div><input id="light-model" required pattern="[A-Za-z0-9_.-]{1,100}" maxlength="100" spellcheck="false"></div>
-        <div class="setting-row"><div><label for="pro-model">Aurora-pro</label><p class="subtle">专业档位使用的模型</p></div><input id="pro-model" required pattern="[A-Za-z0-9_.-]{1,100}" maxlength="100" spellcheck="false"></div>
+        <div class="setting-row"><div><label for="light-model">Aurora-light</label><p class="subtle">Flash · low 思考 · 支持看图</p></div><input id="light-model" value="deepseek-flash" readonly></div>
+        <div class="setting-row"><div><label for="pro-model">Aurora-pro</label><p class="subtle">Flash · max 思考 · 支持看图</p></div><input id="pro-model" value="deepseek-flash" readonly></div>
         <div class="form-actions"><button id="clear-key" type="button" class="danger text-button">清除密钥</button><button type="submit" class="primary">保存配置</button></div>
       </form>
       <p class="footnote">配置保存后立即用于新请求。保存成功表示已写入服务器；实际调用还取决于密钥权限、账户余额和模型可用性。</p>

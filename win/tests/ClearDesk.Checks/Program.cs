@@ -64,7 +64,7 @@ Reject(() => Actions.ValidateStored(new(1, 0, [null!]), screen), "null stored wi
 Reject(() => Actions.ValidateStored(new(1, 0, [new("cat-1", "lyrics", 0, 0)]), screen), "persisted identity must match kind");
 Assert(!Actions.ValidateStored(new(1, 0, [new("lyrics-1", "lyrics", 36, 80, Pinned: true)]), screen).Widgets[0].Pinned, "legacy floating pin normalizes to desktop mode");
 Reject(() => Actions.Apply(controller.Snapshot, new("set_pinned", Target: "all_widgets", Enabled: true), screen), "desktop mode cannot create topmost overlays");
-using var schema = JsonDocument.Parse(PlanSchema.Create());
+using var schema = JsonDocument.Parse(PlanSchema.Create(desktopCreation: true));
 Assert(schema.RootElement.GetProperty("additionalProperties").GetBoolean() == false && schema.RootElement.GetProperty("properties").GetProperty("actions").GetProperty("items").GetProperty("properties").GetProperty("kind").GetProperty("enum").GetArrayLength() == Actions.Kinds.Length, "schema derives supported actions from shared contract");
 var lines = Lrc.Parse("[offset:500]\n[00:01.00][00:03.00]自写的第一行\n[00:05.50]自写的第二行");
 Assert(lines.Length == 3 && Lrc.Current(lines, TimeSpan.FromSeconds(0.6)) == "自写的第一行" && Lrc.Current(lines, TimeSpan.FromSeconds(5.1)) == "自写的第二行", "LRC supports multiple timestamps and offsets");
@@ -146,6 +146,7 @@ Reject(() => (rain with { Widgets = [new("clock", double.NaN, 0, 44, "#243443", 
 Reject(() => (rain with { Dock = null! }).Validate(), "template rejects missing dock without a null dereference");
 var detachedTemplate = rain.Copy(); detachedTemplate.Widgets![0] = detachedTemplate.Widgets[0] with { X = 0.9 };
 Assert(rain.Widgets![0].X == 0.04, "template widget arrays are detached snapshots");
+await CreationChecks.Run(Assert);
 Console.WriteLine($"{checks} checks passed");
 
 sealed class FakeStore : IStateStore

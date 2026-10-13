@@ -3,7 +3,8 @@ using System.Text.Json.Serialization;
 
 namespace ClearDesk.Core;
 
-public sealed record Widget(string Id, string Kind, double X, double Y, double FontSize = 20, string Color = "#243443", bool Pinned = false, string Appearance = "light");
+public sealed record WidgetDocument(string Title, string Html, double Width, double Height);
+public sealed record Widget(string Id, string Kind, double X, double Y, double FontSize = 20, string Color = "#243443", bool Pinned = false, string Appearance = "light", [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WidgetDocument? Document = null);
 public sealed record DesktopState(int Version, int Revision, Widget[] Widgets)
 {
     public static DesktopState Initial => new(1, 0, [new("lyrics-1", "lyrics", 36, 80)]);
@@ -13,7 +14,8 @@ public sealed record ScreenArea(double X, double Y, double Width, double Height)
 public sealed record DesktopAction(
     string Kind, string? Target = null, int? Count = null, string? Anchor = null,
     string? Reference = null, double? X = null, double? Y = null, double? FontSize = null,
-    string? Color = null, bool? Enabled = null, string? Url = null, string? App = null, string? LrcPath = null, string[]? Items = null);
+    string? Color = null, bool? Enabled = null, string? Url = null, string? App = null, string? LrcPath = null, string[]? Items = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WidgetDocument? Document = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ScreenArea[]? AvoidAreas = null);
 public sealed record ActionPlan(string Reply, DesktopAction[] Actions);
 public sealed record ActionResult(string Kind, bool Success, string Message);
 public sealed record ExecutionReport(ActionResult[] Results)
@@ -27,6 +29,11 @@ public interface IPlanner
     Task<ActionPlan> PlanAsync(string request, DesktopState state, ScreenArea screen, CancellationToken cancellation);
     // UI reports observed execution results, independently of its visual transcript.
     void RecordOutcome(string request, string outcome) { }
+    void PrepareExecution(string request) { }
+    void ReportExecution(string request, bool success, string outcome) => RecordOutcome(request, outcome);
+    void PauseTask() { }
+    void CancelTask() { }
+    string TaskStatus => "没有待继续的任务。";
     void ResetConversation() { }
     string ConversationWarning => "";
 }
