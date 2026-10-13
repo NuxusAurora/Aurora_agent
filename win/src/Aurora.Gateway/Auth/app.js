@@ -5,11 +5,10 @@ function setMode(value){
  registering=value;password.value=confirmation.value="";confirmation.setCustomValidity("");confirmation.required=value;
  $("confirmation").hidden=$("username-hint").hidden=!value;password.autocomplete=value?"new-password":"current-password";
  $("title").textContent=value?"注册 Aurora":"登录 Aurora";
- document.title=$("title").textContent;$("foot").hidden=value;
- $("description").textContent=desktop?(value?"创建账号后，将连接到发起请求的 Aurora 桌面客户端。":"登录后，账号将连接到发起请求的 Aurora 桌面客户端。"):(value?"创建账号，进入你的个人账号页。":"登录后进入你的个人账号页。");
- button.textContent=value?(desktop?"注册并返回 Aurora":"注册并进入账号页"):(desktop?"登录并返回 Aurora":"登录");
- $("switch-description").textContent=value?"已有账号？":"还没有账号？";$("switch-mode").textContent=value?"返回登录":"注册账号";
- statusText.className="";statusText.textContent=value?"新账号初始额度为 0 Token，可由管理员调整。":"";
+ document.title=$("title").textContent;
+ button.textContent=value?(desktop?"注册并连接 Aurora":"注册"):(desktop?"登录并连接 Aurora":"登录");
+ $("switch-mode").textContent=value?"返回登录":"注册账号";
+ statusText.className="";statusText.textContent="";
 }
 $("switch-mode").addEventListener("click",()=>{setMode(!registering);$("username").focus();});
 confirmation.addEventListener("input",()=>confirmation.setCustomValidity(""));

@@ -105,6 +105,10 @@ public sealed class TokenLedger : IDisposable
         }
     }
     public UsageEvent[] Activity() { lock (_gate) return _entries.SelectMany(e => e.Usage ?? []).OrderByDescending(e => e.At).ToArray(); }
+    public UsageEvent[] Activity(LedgerAccess access)
+    {
+        lock (_gate) return (_entries[FindId(access.Id)].Usage ?? []).OrderByDescending(e => e.At).ToArray();
+    }
     private int Find(string token)
     {
         if (token.Length != 50 || !token.StartsWith("aurora_", StringComparison.Ordinal)) throw Unauthorized();

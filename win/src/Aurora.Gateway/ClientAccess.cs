@@ -50,6 +50,17 @@ public sealed class ClientAccess(AccountStore accounts, TimeProvider? clock = nu
         var session = Read(context); var profile = accounts.Profile(session.Identity);
         return new { username = profile.Username, quota = profile.Quota, csrf = session.Csrf, expires_at = session.ExpiresAt };
     }
+    public object Usage(HttpContext context, TokenLedger ledger)
+    {
+        var session = Read(context);
+        var profile = accounts.Profile(session.Identity);
+        // Quota identity comes only from the verified account; HTTP supplies no selector.
+        var events = ledger.Activity(ledger.AccessById(profile.Quota.Id)).Select(e => new
+        {
+            e.Id, e.At, e.Variant, e.Model, e.Outcome, e.InputTokens, e.OutputTokens, e.ChargedTokens, e.Estimated
+        }).ToArray();
+        return new { events, retained_limit = 500, as_of = _clock.GetUtcNow() };
+    }
     private Session Command(HttpContext context)
     {
         var session = Read(context); var csrf = context.Request.Headers["X-CSRF-Token"].ToString();

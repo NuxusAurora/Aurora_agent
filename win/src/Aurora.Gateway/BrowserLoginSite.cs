@@ -31,7 +31,7 @@ public static class BrowserLoginSite
             catch (GatewayFailure failure) when (failure.Status == 410) { return Results.Content(expired, "text/html; charset=utf-8", statusCode: 410); }
         });
         app.MapGet("/client", (HttpContext context) => { Security(context); return Results.Content(Resource("client.html"), "text/html; charset=utf-8"); });
-        foreach (var (file, type) in new[] { ("app.js", "text/javascript; charset=utf-8"), ("client.js", "text/javascript; charset=utf-8"), ("style.css", "text/css; charset=utf-8") })
+        foreach (var (file, type) in new[] { ("app.js", "text/javascript; charset=utf-8"), ("client.js", "text/javascript; charset=utf-8"), ("stars.js", "text/javascript; charset=utf-8"), ("style.css", "text/css; charset=utf-8"), ("client.css", "text/css; charset=utf-8") })
         {
             var content = Resource(file); app.MapGet("/auth/" + file, () => Results.Content(content, type));
         }
@@ -53,6 +53,7 @@ public static class BrowserLoginSite
             });
         }
         app.MapGet("/client/session", (HttpContext context, ClientAccess access) => Results.Json(access.Profile(context), JsonData.Options));
+        app.MapGet("/client/usage", (HttpContext context, ClientAccess access, TokenLedger ledger) => Results.Json(access.Usage(context, ledger), JsonData.Options));
         app.MapPost("/client/desktop", (HttpContext context, ClientDesktopRequest request, ClientAccess access, BrowserLoginStore store) =>
             Results.Json(new { redirect_uri = store.AuthorizeIdentity(request.RequestId, access.CommandIdentity(context)).RedirectUri }, JsonData.Options));
         app.MapPost("/client/logout", (HttpContext context, ClientAccess access) => { access.Logout(context); return Results.NoContent(); });
