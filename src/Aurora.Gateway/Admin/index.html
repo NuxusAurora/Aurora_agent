@@ -3,7 +3,9 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Aurora 管理</title><link rel="icon" href="/admin/logo.svg" type="image/svg+xml"><link rel="stylesheet" href="/admin/style.css"><script src="/admin/app.js" defer></script></head>
 <body>
 <div id="login" class="login" hidden>
-  <div class="login-content"><img class="brand-mark" src="/admin/logo.svg" alt="" aria-hidden="true"><h1>Aurora 管理</h1><p>通过本机 SSH 入口管理你的网关。</p><p id="login-message" role="status">请运行项目中的管理入口脚本登录。</p><code>powershell -File .\scripts\gateway.ps1 -Action Admin</code><button id="login-retry" type="button">检查登录状态</button><p class="subtle">会话有效期 8 小时；网关重启后需重新登录。</p></div>
+  <div class="login-content"><img class="brand-mark" src="/admin/logo.svg" alt="" aria-hidden="true"><h1 id="login-title">登录 Aurora 管理</h1><p id="login-description">使用有管理员权限的账号登录。</p>
+    <form id="login-form"><label for="login-username">用户名</label><input id="login-username" name="username" autocomplete="username" required pattern="[A-Za-z0-9_.-]{3,32}" minlength="3" maxlength="32" autocapitalize="none" spellcheck="false"><label for="login-password">密码</label><input id="login-password" name="password" type="password" autocomplete="current-password" required minlength="10" maxlength="128"><p id="login-message" class="danger" role="alert" hidden></p><button id="login-submit" type="submit" class="primary">登录</button></form>
+    <p id="login-footnote" class="subtle">会话有效期 8 小时；密码不在此页面保存。</p><p class="subtle">首次设置管理员，请双击「打开Aurora管理.cmd」。</p></div>
 </div>
 <div id="shell" class="shell" hidden>
   <aside><a class="brand" href="#overview"><img class="brand-mark" src="/admin/logo.svg" alt="" aria-hidden="true"><span>Aurora<small>管理</small></span></a>
@@ -37,7 +39,7 @@
       <div id="token-table" class="table-wrap"></div><p class="footnote">令牌额度是网关上限，不是 DeepSeek 账户余额。撤销后无法发起新请求，已开始的请求仍会结算。</p>
     </section>
     <section id="accounts" class="page" hidden>
-      <div class="section-heading first"><p class="intro">为桌面客户端创建用户名和密码，关联已有额度。</p><button id="new-account" class="primary">创建账号</button></div>
+      <div class="section-heading first"><p class="intro">管理客户端账号和网站管理员权限。</p><button id="new-account" class="primary">创建账号</button></div>
       <div id="account-table" class="table-wrap"></div><p class="footnote">密码只保存为哈希。停用或重置密码会使该账号的所有登录状态失效，不重置用量。</p>
     </section>
     <section id="activity" class="page" hidden>
@@ -50,13 +52,14 @@
 <dialog id="account-dialog"><form id="account-form"><div class="dialog-title"><h2>创建用户账号</h2><button type="button" class="text-button" data-close="account-dialog" aria-label="关闭">关闭</button></div>
   <label for="account-username">用户名</label><input id="account-username" required pattern="[A-Za-z0-9_.-]{3,32}" minlength="3" maxlength="32" autocomplete="off" spellcheck="false"><p>3至32位英文字母、数字、点、下划线或连字符，不区分大小写。</p>
   <label for="account-password">密码</label><input id="account-password" type="password" required minlength="10" maxlength="128" autocomplete="new-password"><p>至少10个字符。保存后无法查看原密码。</p>
-  <label for="account-quota">关联额度</label><select id="account-quota" required></select><p id="account-quota-hint">关联已有的有效访问令牌额度，不改变历史用量。</p>
+  <label for="account-quota">关联额度</label><select id="account-quota"></select><p id="account-quota-hint">客户端账号需关联额度，管理员可不关联。</p><label class="check"><input id="account-administrator" type="checkbox">允许登录管理网站</label><p class="hint">管理员可修改密钥、额度及其他账号，请仅授予可信账号。</p>
   <p id="account-error" class="danger" role="alert" hidden></p><div class="form-actions"><button id="account-save" type="submit" class="primary">创建账号</button></div>
 </form></dialog>
 <dialog id="password-dialog"><form id="password-form"><div class="dialog-title"><h2 id="password-title">重置密码</h2><button type="button" class="text-button" data-close="password-dialog" aria-label="关闭">关闭</button></div>
   <label for="account-new-password">新密码</label><input id="account-new-password" type="password" required minlength="10" maxlength="128" autocomplete="new-password"><p>保存后，该账号现有登录状态全部失效，需要使用新密码登录。</p>
   <p id="password-error" class="danger" role="alert" hidden></p><div class="form-actions"><button type="submit" class="primary">保存新密码</button></div>
 </form></dialog>
+<dialog id="quota-dialog"><form id="quota-form"><div class="dialog-title"><h2 id="quota-title">关联桌面额度</h2><button type="button" class="text-button" data-close="quota-dialog" aria-label="关闭">关闭</button></div><label for="quota-select">关联额度</label><select id="quota-select" required></select><p>关联后，可使用同一用户名和密码登录客户端。原额度、有效期和历史用量保持。</p><p id="quota-error" class="danger" role="alert" hidden></p><div class="form-actions"><button id="quota-save" type="submit" class="primary">关联额度</button></div></form></dialog>
 <dialog id="secret-dialog"><div class="dialog-title"><h2>令牌已创建</h2><button type="button" class="text-button" data-close="secret-dialog">关闭</button></div><p>请立即复制保存。关闭后无法再次查看。</p><label for="issued-secret">访问令牌</label><textarea id="issued-secret" readonly rows="3" spellcheck="false"></textarea><div class="form-actions"><button id="copy-token" class="primary">复制令牌</button></div></dialog>
 <dialog id="confirm-dialog"><form id="confirm-form"><h2 id="confirm-title"></h2><p id="confirm-message"></p><p id="confirm-error" class="danger" role="alert" hidden></p><div class="form-actions"><button type="button" class="text-button" data-close="confirm-dialog">取消</button><button type="submit" class="danger-button">确认</button></div></form></dialog>
 </body></html>

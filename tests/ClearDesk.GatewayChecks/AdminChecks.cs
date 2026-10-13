@@ -52,13 +52,20 @@ static class AdminChecks
         using(var m=new HttpRequestMessage(HttpMethod.Get,"admin/overview"))
         {m.Headers.Host="evil.example";m.Headers.Authorization=new("Bearer",admin);using var r=await http.SendAsync(m);check(r.StatusCode==HttpStatusCode.Unauthorized,"DNS rebinding host cannot access admin");}
         var external=new DefaultHttpContext();external.Request.Path="/admin/overview";external.Request.Host=new("127.0.0.1:5284");external.Request.Headers.Authorization="Bearer "+admin;external.Connection.RemoteIpAddress=IPAddress.Parse("203.0.113.10");
-        try{await new AdminAccess(admin).Authorize(external,_=>Task.CompletedTask);throw new Exception("external admin accepted");}catch(GatewayFailure e){check(e.Status==401,"admin rejects non-loopback peer even with key");}
+        try{await new AdminAccess(admin,app.Services.GetRequiredService<AccountStore>()).Authorize(external,_=>Task.CompletedTask);throw new Exception("external admin accepted");}catch(GatewayFailure e){check(e.Status==401,"admin rejects non-loopback peer even with key");}
+        var expired=await Ticket();clock.Now+=TimeSpan.FromSeconds(31);using(var r=await Send("admin/bootstrap",HttpMethod.Post,new BootstrapRequest(expired),origin:origin))check(r.StatusCode==HttpStatusCode.Unauthorized,"first setup ticket expires after 30 seconds");
         var ticket=await Ticket();
-        using(var r=await Send("admin/login",HttpMethod.Post,new LoginRequest(ticket),origin:"https://evil.example"))check(r.StatusCode==HttpStatusCode.Forbidden,"cross-site login rejected without consuming ticket");
+        using(var r=await Send("admin/bootstrap",HttpMethod.Post,new BootstrapRequest(ticket),origin:"https://evil.example"))check(r.StatusCode==HttpStatusCode.Forbidden,"cross-site first setup rejected without consuming ticket");
         string csrf;
-        using(var r=await Send("admin/login",HttpMethod.Post,new LoginRequest(ticket),origin:origin))
+        using(var r=await Send("admin/bootstrap",HttpMethod.Post,new BootstrapRequest(ticket),origin:origin))
         {r.EnsureSuccessStatusCode();csrf=(await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("csrf").GetString()!;var cookie=r.Headers.GetValues("Set-Cookie").Single();check(cookie.Contains("httponly",StringComparison.OrdinalIgnoreCase)&&cookie.Contains("samesite=strict",StringComparison.OrdinalIgnoreCase)&&cookie.Contains("path=/admin"),"browser session cookie is HttpOnly and SameSite Strict");}
-        using(var r=await Send("admin/login",HttpMethod.Post,new LoginRequest(ticket),origin:origin))check(r.StatusCode==HttpStatusCode.Unauthorized,"login ticket cannot be reused");
+        using(var r=await Send("admin/bootstrap",HttpMethod.Post,new BootstrapRequest(ticket),origin:origin))check(r.StatusCode==HttpStatusCode.Unauthorized,"first setup ticket cannot be reused");
+        using(var r=await Send("admin/overview"))check(r.StatusCode==HttpStatusCode.Unauthorized,"first setup cookie cannot read administrative data");
+        var administrator = new AccountLoginRequest("admin_fixture", "AdministratorFixture!234");
+        using(var r=await Send("admin/setup",HttpMethod.Post,administrator,origin:origin))check(r.StatusCode==HttpStatusCode.Forbidden,"first administrator setup requires CSRF");
+        using(var r=await Send("admin/setup",HttpMethod.Post,administrator,csrf:csrf,origin:origin))
+        {r.EnsureSuccessStatusCode();var value=await r.Content.ReadFromJsonAsync<JsonElement>();csrf=value.GetProperty("csrf").GetString()!;check(!value.GetProperty("setup").GetBoolean()&&value.GetProperty("username").GetString()==administrator.Username,"protected first setup creates administrator and rotates into password identity session");}
+        using(var r=await Send("admin/login-ticket",HttpMethod.Post,bearer:admin))check(r.StatusCode==HttpStatusCode.Conflict,"initialized website cannot receive an automatic SSH login ticket");
         using(var r=await Send("admin/session"))check(r.IsSuccessStatusCode&&(await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("csrf").GetString()==csrf,"cookie authenticates session without admin key in browser");
         var accountQuota = app.Services.GetRequiredService<TokenLedger>().Issue(new("account admin fixture", 1000000, 90, ["light","pro"]));
         var accountCreate = new CreateAccountRequest("browser_fixture", "BrowserFixture!234", accountQuota.Info.Id);
@@ -93,10 +100,9 @@ static class AdminChecks
         using(var r=await Send("admin/provider",HttpMethod.Put,new ProviderUpdate(null,"replacement-light","replacement-pro",true),csrf:csrf,origin:origin))r.EnsureSuccessStatusCode();
         check(new ProviderSettings(options with {DeepSeekKey=key}).Snapshot().Key is null,"explicit clear remains cleared despite legacy environment seed");
         var before=ledger.Inspect(token.Token).UsedTokens;try{await engine.PlanAsync(token.Token,request,default);throw new Exception("clear failed");}catch(GatewayFailure e){check(e.Code=="provider_not_configured"&&ledger.Inspect(token.Token).UsedTokens==before,"cleared provider rejects request before spending quota");}
-        var expired=await Ticket();clock.Now+=TimeSpan.FromSeconds(31);using(var r=await Send("admin/login",HttpMethod.Post,new LoginRequest(expired),origin:origin))check(r.StatusCode==HttpStatusCode.Unauthorized,"login ticket expires after 30 seconds");
         using(var r=await Send("admin/logout",HttpMethod.Post,csrf:csrf,origin:origin))r.EnsureSuccessStatusCode();
         using(var r=await Send("admin/overview"))check(r.StatusCode==HttpStatusCode.Unauthorized,"logout removes server session");
-        using(var r=await Send("admin/login",HttpMethod.Post,new LoginRequest(await Ticket()),origin:origin))r.EnsureSuccessStatusCode();clock.Now+=TimeSpan.FromHours(9);
+        using(var r=await Send("admin/login",HttpMethod.Post,administrator,origin:origin))r.EnsureSuccessStatusCode();clock.Now+=TimeSpan.FromHours(9);
         using(var r=await Send("admin/overview"))check(r.StatusCode==HttpStatusCode.Unauthorized,"browser session expires without refresh extension");
         await app.StopAsync();
         var ledgerDirectory=Path.Combine(root,"history-bound");IssuedToken old;

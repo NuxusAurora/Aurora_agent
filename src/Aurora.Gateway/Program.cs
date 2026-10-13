@@ -26,8 +26,8 @@ public static class Program
         });
         builder.Services.AddSingleton(_ => new TokenLedger(options.DataDirectory, clock));
         builder.Services.AddSingleton(_ => new ProviderSettings(options, clock));
-        builder.Services.AddSingleton(_ => new AdminAccess(options.AdminKey, clock));
         builder.Services.AddSingleton(sp => new AccountStore(options.DataDirectory, sp.GetRequiredService<TokenLedger>(), clock));
+        builder.Services.AddSingleton(sp => new AdminAccess(options.AdminKey, sp.GetRequiredService<AccountStore>(), clock));
         builder.Services.AddSingleton(_ => new HttpClient(upstream ?? new SocketsHttpHandler
             { AllowAutoRedirect = false, UseCookies = false }, true) { Timeout = Timeout.InfiniteTimeSpan });
         builder.Services.AddSingleton(sp => new GatewayEngine(sp.GetRequiredService<HttpClient>(), options, sp.GetRequiredService<TokenLedger>(), sp.GetRequiredService<ProviderSettings>()));

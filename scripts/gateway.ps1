@@ -78,11 +78,17 @@ switch ($Action) {
     }
     'Status' { Invoke-RestMethod -Uri ($endpoint+'health') -TimeoutSec 5 }
     'Admin' {
-        $ticket = Admin-Request 'Post' 'admin/login-ticket'
-        if ($ticket.ticket -notmatch '^[A-Za-z0-9_-]{43}$') { throw '管理登录票据无效。' }
-        # Single-use fragment cleared by the page; never print admin or provider credentials.
-        Start-Process ($endpoint+'admin/#ticket='+$ticket.ticket)
-        Write-Output '已打开Aurora管理网站；登录票据已隐藏且仅能使用一次。'
+        $setup = Admin-Request 'Get' 'admin/setup-status'
+        if ($setup.needs_setup) {
+            $ticket = Admin-Request 'Post' 'admin/login-ticket'
+            if ($ticket.ticket -notmatch '^[A-Za-z0-9_-]{43}$') { throw '首次设置票据无效。' }
+            # Only first setup is authorized; the user enters their own password in the page.
+            Start-Process ($endpoint+'admin/#setup='+$ticket.ticket)
+            Write-Output '已打开首次管理员设置；请自行填写用户名和密码，授权票据未输出。'
+        } else {
+            Start-Process ($endpoint+'admin/')
+            Write-Output '已打开Aurora管理网站，请使用管理员用户名和密码登录。'
+        }
     }
     'Issue' {
         $issued = Admin-Request 'Post' 'admin/tokens' @{label=$Label;token_limit=$TokenLimit;valid_days=$ValidDays;variants=$Variants}

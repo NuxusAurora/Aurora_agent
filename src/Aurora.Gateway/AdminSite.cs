@@ -15,8 +15,12 @@ public static class AdminSite
             app.MapGet(path, () => Results.Content(content, type));
         }
         app.MapPost("/admin/login-ticket", (AdminAccess access) => Results.Json(access.Ticket(), JsonData.Options));
-        app.MapPost("/admin/login", (HttpContext context, LoginRequest request, AdminAccess access) => Results.Json(access.Login(context, request), JsonData.Options));
-        app.MapGet("/admin/session", (HttpContext context) => new { csrf = context.Items["admin_csrf"] });
+        app.MapGet("/admin/setup-status", (AccountStore accounts) => new { needs_setup = !accounts.HasAdministrator });
+        app.MapPost("/admin/bootstrap", (HttpContext context, BootstrapRequest request, AdminAccess access) => Results.Json(access.Bootstrap(context, request), JsonData.Options));
+        app.MapPost("/admin/setup", (HttpContext context, AccountLoginRequest request, AdminAccess access) => Results.Json(access.Setup(context, request), JsonData.Options));
+        app.MapPost("/admin/login", (HttpContext context, AccountLoginRequest request, AdminAccess access) => Results.Json(access.Login(context, request), JsonData.Options));
+        app.MapGet("/admin/session", (HttpContext context) => new { csrf = context.Items["admin_csrf"], username = (context.Items["admin_identity"] as AdministratorIdentity)?.Username,
+            setup = context.Items["admin_identity"] is null });
         app.MapGet("/admin/accounts", (AccountStore accounts) => Results.Json(accounts.List(), JsonData.Options));
         app.MapPost("/admin/accounts", (CreateAccountRequest request, AccountStore accounts) => Results.Json(accounts.Create(request), JsonData.Options));
         app.MapPut("/admin/accounts/{id}", (string id, AccountUpdate request, AccountStore accounts) => Results.Json(accounts.Update(id, request), JsonData.Options));

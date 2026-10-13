@@ -6,26 +6,28 @@
 
 已签发自用令牌`aurora-self`：90天有效期，light/pro权限，100万输入+输出token额度。额度是Aurora网关账本中的上限，不代表已购买DeepSeek余额。令牌不展示在聊天或命令行，CurrentUser DPAPI加密保存在`%LOCALAPPDATA%/AuroraGatewayControl/issued-09bf12652fba41829eac0c506d7431e3.bin`。管理密钥单独加密在同目录`admin-key.bin`；均不在仓库。
 
-服务端目前**没有DeepSeek API Key**，真实模型调用未验证。本机没有网关配置时提示账号入口，**不再回退Codex**。正式发布必须包含 `Aurora.Tools.dll`、Protocol/Core DLL及更新deps，不能只替换Aurora.dll。2026-10-13当前服务器/桌面发布与用户名密码登录证据见[账号登录验证](account-login-verification.md)，工具迁移和范围见[原生工具验证](native-tools-verification.md)。
+服务端目前**没有DeepSeek API Key**，真实模型调用未验证。本机没有网关配置时提示账号入口，**不再回退Codex**。正式发布必须包含 `Aurora.Tools.dll`、Protocol/Core DLL及更新deps，不能只替换Aurora.dll。2026-10-13当前服务器及两端用户名密码登录证据见[管理员密码登录验证](admin-password-login-verification.md)，桌面发布/WPF证据见[账号登录验证](account-login-verification.md)，工具迁移和范围见[原生工具验证](native-tools-verification.md)。
 
 当前客户端发送 `local_tools_available=true`、`native_tools_available=true`，网关发布Protocol的13个具名JSON工具；工具回路由GatewayPlanner调用Aurora.Tools执行，实际结果返回后继续规划。最多8轮、每轮4调用、上下文总长65536字符，HTTP上限1MiB；每次供应商响应独立结算，无Codex工具模型费用。旧客户端未声明原生能力时保持原协议，新客户端拒绝旧 `use_local_tools`。按次确认、独立进程取消和工具范围以 [RUNBOOK](../RUNBOOK.md#aurora工具与操作确认) 为准；没有运行时的旧客户端仍只接收组件计划。
 
 ## 管理网站
 
-管理员网站已部署在同一网关，浏览器访问本机`http://127.0.0.1:5284/admin/`。双击根目录`打开Aurora管理.cmd`即可建立SSH隧道并登录。首次登录、退出后、隧道中断或服务重启后，也可在项目根目录运行：
+管理员网站已部署在同一网关，浏览器访问本机`http://127.0.0.1:5284/admin/`。双击根目录`打开Aurora管理.cmd`建立SSH隧道并打开用户名/密码登录。首次无管理员时打开受SSH授权的首位管理员设置，由使用者自行设置账号密码；以后不再自动登录。首次登录、退出后、隧道中断或服务重启后，也可在项目根目录运行：
 
 ```powershell
 powershell -NoProfile -File .\scripts\gateway.ps1 -Action Connect
 powershell -NoProfile -File .\scripts\gateway.ps1 -Action Admin
 ```
 
-Admin从本机DPAPI读取独立管理凭据，申请30秒一次性票据后打开默认浏览器。票据位于URL片段且页面立即清除，不输出到控制台；管理凭据和DeepSeek密钥不进入URL。浏览器使用8小时、HttpOnly、SameSite=Strict会话，写操作另校验Origin和CSRF；退出或服务重启使会话失效。直接打开地址可复用已有会话，未登录时显示脚本入口。
+Admin从本机DPAPI读取独立维护凭据，只查询是否需要首次设置。普通打开页面使用AccountStore用户名/密码验证管理员角色，发放8小时、HttpOnly、SameSite=Strict内存Cookie；写操作校验Origin和CSRF，退出/重启失效。密码重置、停用或降权使旧Cookie失效。首次设置仅在无管理员时申请30秒一次性SSH票据，片段立即清除；兑换的10分钟Cookie只准创建首位管理员，不准读取密钥/账本/账号。没有默认账号密码。旧Bearer维护脚本继续兼容，凭据和DeepSeek密钥不进入浏览器。
 
-「模型与密钥」配置DeepSeek Key及light/pro模型。密钥留空表示保留；保存后清空输入，查询接口不返回原文；清除有确认。配置原子保存到服务账户0600的provider.json，立即用于新请求，进行中的请求使用开始时快照。「访问令牌」签发额度/有效期/档位令牌，原文只显示一次，可复制；撤销有确认。「用户账号」创建桌面用户名/密码并关联现有额度，也可重置密码、停用或启用。密码只保存哈希，不返回或回填；重置/停用使该账号全部登录状态失效，不重置历史用量。没有默认账号，需管理员自行创建；原始令牌仅作旧脚本兼容。
+首位管理员默认仅用于网站；在「用户账号」选择自己的「关联额度」并绑定已有`aurora-self`后，同一用户名和密码可登录客户端。管理员可不关联额度，网站权限不受桌面额度到期/撤销影响；最后一位启用管理员不可停用或降权。界面/验证/部署和剩余条件见[管理员密码登录验证](admin-password-login-verification.md)。
+
+「模型与密钥」配置DeepSeek Key及light/pro模型。密钥留空表示保留；保存后清空输入，查询接口不返回原文；清除有确认。配置原子保存到服务账户0600的provider.json，立即用于新请求，进行中的请求使用开始时快照。「访问令牌」签发额度/有效期/档位令牌，原文只显示一次，可复制；撤销有确认。「用户账号」创建桌面用户名/密码并关联现有额度，也可重置密码、停用或启用。密码只保存哈希，不返回或回填；重置/停用使该账号全部登录状态失效，不重置历史用量。首次管理员由SSH授权设置，没有默认密码；其他账号由管理员创建；原始令牌仅作旧脚本兼容。
 
 「使用概览」显示真实累计扣额、有效令牌剩余额度、当前预留和服务配置状态。「请求记录」保存最近500次结算的令牌ID、UTC时间、档位/模型、结果、输入/输出及扣额，不保存提示词、回复或密钥。可信usage标为已确认，取消/中断/无可靠usage时标为保守扣额；记录淘汰不减少累计额度。近7天图表只汇总当前保留记录，不能当作无限历史。每20秒刷新，可手动刷新；离线报错，旧数据保留更新时间。零记录显示明确空状态，不填充示例数据。网关额度不等于供应商余额。
 
-界面源为`src/Aurora.Gateway/Admin/`（HTML/CSS/JS/SVG内嵌资源，无前端依赖）；`logo.svg`为中心正六边形及相隔120°的三个小三角，登录页、导航和浏览器标签共用，按正方形等比缩放。`AdminSite.cs`组合端点，`AdminAccess.cs`会话，`ProviderSettings.cs`配置，`TokenLedger.cs`用量。实际浏览器、部署与解耦检查见[管理网站验证](gateway-admin-verification.md)。
+界面源为`src/Aurora.Gateway/Admin/`（HTML/CSS/JS/SVG内嵌资源，无前端依赖）；`logo.svg`为中心正六边形及相隔120°的三个小三角，登录页、导航和浏览器标签共用，按正方形等比缩放。`AdminSite.cs`组合端点，`AdminAccess.cs`网站会话/首次设置，`AccountStore.cs`共享密码/角色/认证版本，`ProviderSettings.cs`配置，`TokenLedger.cs`用量。实际浏览器、部署与解耦检查见[管理网站验证](gateway-admin-verification.md)。
 
 ## 客户端账号登录
 
@@ -76,12 +78,12 @@ Issue只加密保存令牌和显示元数据，默认不覆盖客户端配置；
 | 路径 | 用途 |
 |---|---|
 | `/opt/aurora-gateway/current` | 当前发布软链接，独立Linux x64自包含.NET10产物 |
-| `/opt/aurora-gateway/releases/aurora-gateway-upload-account-20261013-b4d9` | 当前用户名密码/原生工具不可变发布；旧版本保留供回退 |
+| `/opt/aurora-gateway/releases/aurora-gateway-upload-admin-login-20261013-d8c1` | 当前两端密码登录/原生工具不可变发布；旧版本保留供回退 |
 | `/opt/aurora-gateway/set-provider-key.py` | 兼容旧SSH输入，调用同一管理配置接口，不再重启服务 |
 | `/etc/aurora-gateway/credentials.env` | root/0600，独立管理密钥及初始环境配置 |
 | `/var/lib/aurora-gateway/provider.json` | 服务账户/0600，网页写入的密钥与模型快照；不会返回密钥 |
 | `/var/lib/aurora-gateway/tokens.json`、`ledger.lock` | 服务账户/0700目录，令牌哈希与账本 |
-| `/var/lib/aurora-gateway/accounts.json` | 账号密码哈希、会话哈希及锁定状态，创建账号后写入；Linux写入为0600 |
+| `/var/lib/aurora-gateway/accounts.json` | 共享账号密码哈希、管理员角色/认证版本、桌面会话哈希及锁定状态，创建账号后写入；Linux写入为0600 |
 | `/etc/systemd/system/aurora-gateway.service` | 专用服务账户、只读系统及限定写目录 |
 
 环境`AURORA_LIGHT_MODEL`/`AURORA_PRO_MODEL`和`DEEPSEEK_API_KEY`仅在provider.json不存在时提供初始值；网页配置优先，清除后不从环境重新恢复旧密钥。`AURORA_DEEPSEEK_URL`仍由部署配置（默认官方HTTPS接口），不允许网页任意改上游地址。当前模型映射light→`deepseek-flash`，pro→`deepseek-v4-pro`；使用非思考模式、JSON输出，不传任意客户端指定模型或系统提示。见[官方模型](https://api-docs.deepseek.com/quick_start/pricing/)和[JSON输出](https://api-docs.deepseek.com/guides/json_mode/)。环境修改需`sudo systemctl restart aurora-gateway`；网页修改无需重启。不输出Environment、provider.json或credentials.env，以免泄露密钥。

@@ -8,9 +8,9 @@ namespace ClearDesk.GatewayProtocol;
 
 public sealed record AccountLoginRequest(string Username, string Password) { public override string ToString() => "Aurora账号登录（密码已隐藏）"; }
 public sealed record AccountLoginReply(string AccessToken, string Username, DateTimeOffset ExpiresAt, TokenInfo Quota) { public override string ToString() => "Aurora登录结果（凭据已隐藏）"; }
-public sealed record CreateAccountRequest(string Username, string Password, string TokenId) { public override string ToString() => "Aurora账号创建（密码已隐藏）"; }
-public sealed record AccountUpdate(string? Password = null, bool? Enabled = null) { public override string ToString() => "Aurora账号更新（密码已隐藏）"; }
-public sealed record AccountInfo(string Id, string Username, string TokenId, bool Enabled, DateTimeOffset CreatedAt);
+public sealed record CreateAccountRequest(string Username, string Password, string? TokenId = null, bool Administrator = false) { public override string ToString() => "Aurora账号创建（密码已隐藏）"; }
+public sealed record AccountUpdate(string? Password = null, bool? Enabled = null, bool? Administrator = null, string? TokenId = null) { public override string ToString() => "Aurora账号更新（密码已隐藏）"; }
+public sealed record AccountInfo(string Id, string Username, string? TokenId, bool Enabled, DateTimeOffset CreatedAt, bool Administrator = false);
 
 public static partial class AccountProtocol
 {

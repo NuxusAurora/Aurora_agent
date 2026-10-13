@@ -22,16 +22,21 @@ if (args is ["--settings", var settingsDirectory])
     Console.WriteLine("PASS Windows DPAPI token authenticates against deployed gateway; ID="+info.Id);
     return;
 }
-if (args is ["--site-preview", var previewDirectory])
+if (args.Length == 2 && args[0] is "--site-preview" or "--setup-preview")
 {
+    var previewDirectory = args[1]; var setupPreview = args[0] == "--setup-preview";
     Directory.CreateDirectory(previewDirectory);
     var options = new GatewayOptions(previewDirectory, TokenLedger.Secret(), null, new Uri("https://provider.invalid/"));
     await using var preview = Aurora.Gateway.Program.Build(options);
     preview.Urls.Clear(); preview.Urls.Add("http://127.0.0.1:0");
     var quota = preview.Services.GetRequiredService<TokenLedger>().Issue(new("网站验收额度",1000000,90,["light","pro"]));
-    preview.Services.GetRequiredService<AccountStore>().Create(new("preview_user", "PreviewFixture!234", quota.Info.Id));
+    if (!setupPreview)
+    {
+        preview.Services.GetRequiredService<AccountStore>().Create(new("preview_user", "PreviewFixture!234", quota.Info.Id, Administrator: true));
+        preview.Services.GetRequiredService<AccountStore>().Create(new("website_only", "WebsiteFixture!234", Administrator: true));
+    }
     _ = preview.Services.GetRequiredService<TokenLedger>().Issue(new("可分配验收额度",1000000,90,["light","pro"]));
-    preview.MapGet("/test-login", (AdminAccess access) => Results.Redirect("/admin/#ticket=" + JsonSerializer.SerializeToElement(access.Ticket()).GetProperty("ticket").GetString()));
+    preview.MapGet("/test-login", (AdminAccess access) => Results.Redirect(setupPreview ? "/admin/#setup=" + JsonSerializer.SerializeToElement(access.Ticket()).GetProperty("ticket").GetString() : "/admin/"));
     await preview.StartAsync(); File.WriteAllText(Path.Combine(previewDirectory,"site-url.txt"),preview.Urls.Single()+"/test-login");
     await preview.WaitForShutdownAsync(); return;
 }
@@ -48,6 +53,7 @@ var clock = new MutableClock();
 await SharedToolChecks.RunAsync(root, Check);
 await NativeToolChecks.RunAsync(root, Check);
 await AccountChecks.RunAsync(root, Check);
+await AdminPasswordChecks.RunAsync(root, Check);
 var ledgerPath = Path.Combine(root, "ledger-unit");
 IssuedToken durable;
 using (var ledger = new TokenLedger(ledgerPath, clock))
