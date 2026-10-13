@@ -14,12 +14,14 @@ public sealed class GatewayPlanner : IPlanner
     private readonly Func<string>? _looks;
     private readonly Func<string[]>? _dockIds;
     private readonly TimeSpan _timeout;
+    private readonly ILocalToolRuntime? _tools;
     public GatewayPlanner(GatewayClient client, string dataRoot, Func<AgentVariant> variant,
-        Func<string>? icons = null, Func<string>? looks = null, Func<string[]>? dockIds = null, TimeSpan? timeout = null)
+        Func<string>? icons = null, Func<string>? looks = null, Func<string[]>? dockIds = null, TimeSpan? timeout = null, ILocalToolRuntime? tools = null)
     {
         _client = client; _variant = variant; _icons = icons; _looks = looks; _dockIds = dockIds;
         _conversation = new(Path.Combine(dataRoot, "gateway-context"));
-        _timeout = timeout ?? TimeSpan.FromSeconds(105);
+        _tools = tools;
+        _timeout = timeout ?? (tools is null ? TimeSpan.FromSeconds(105) : TimeSpan.FromMinutes(12));
     }
     public string ConversationWarning => _conversation.Warning;
     public void RecordOutcome(string request, string outcome) => _conversation.RecordOutcome(request, outcome);
@@ -32,24 +34,51 @@ public sealed class GatewayPlanner : IPlanner
         // Capture the persisted product choice at request start, never consult WPF controls.
         var input = new GatewayRequest(request, _variant() == AgentVariant.Pro ? "pro" : "light", state.Copy(), screen,
             _conversation.Describe(), _icons?.Invoke() ?? "没有活动设置；默认right/normal。",
-            _looks?.Invoke() ?? "底栏和模板未接入。", _dockIds?.Invoke() ?? DockSettings.AllowedItems);
+            _looks?.Invoke() ?? "底栏和模板未接入。", _dockIds?.Invoke() ?? DockSettings.AllowedItems, _tools is not null);
         GatewayValidation.Request(input);
         _conversation.Begin(request);
         try
         {
-            var result = await _client.PlanAsync(input, timeout.Token);
+            var history = new List<LocalToolTurn>();
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            GatewayReply result;
+            while (true)
+            {
+                result = await _client.PlanAsync(input with { ToolHistory = history.Count == 0 ? null : [.. history] }, timeout.Token);
+                if (result.ToolCalls is not { Length: > 0 } calls) break;
+                if (_tools is null || history.Count >= LocalTools.MaximumTurns || history.Any(turn => turn.Results.Any(value => !value.Success)))
+                    throw new InvalidOperationException("AI工具回路未完成，剩余计划未执行。已完成的系统操作可能保留。");
+                LocalTools.ValidateCalls(calls);
+                if (calls.Any(call => !ids.Add(call.Id))) throw new InvalidDataException("AI重复返回已执行的工具身份，未重放操作。");
+                var outputs = new List<LocalToolResult>();
+                foreach (var call in calls)
+                {
+                    timeout.Token.ThrowIfCancellationRequested();
+                    // Once a tool fails, do not execute the rest of the batch or
+                    // let a later model response route around an approval denial.
+                    var output = outputs.Any(value => !value.Success)
+                        ? new LocalToolResult(call.Id, false, "前一个工具失败，本工具未执行。")
+                        : await _tools.ExecuteAsync(request, call, timeout.Token);
+                    if (output.Id != call.Id) throw new InvalidDataException("本机工具返回了不匹配的身份。");
+                    outputs.Add(output);
+                }
+                history.Add(new(calls, [.. outputs]));
+                LocalTools.ValidateHistory([.. history]);
+            }
+            if (history.Any(turn => turn.Results.Any(value => !value.Success)) && result.Plan.Actions.Length != 0)
+                throw new InvalidOperationException("本机工具失败，后续组件计划未执行。已完成的系统操作可能保留。");
             timeout.Token.ThrowIfCancellationRequested();
             _conversation.Remember(request, result.Plan);
             return result.Plan;
         }
         catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
         {
-            const string message = "AI网关请求超时，本机没有执行该计划；上游可能已有用量。";
+            const string message = "AI网关请求超时，剩余计划未执行；已完成的系统操作可能保留，上游可能已有用量。";
             _conversation.RememberFailure(request, message); throw new TimeoutException(message);
         }
         catch (OperationCanceledException)
-        { _conversation.RememberFailure(request, "请求已取消，本机没有执行该计划；上游可能已有用量。"); throw; }
+        { _conversation.RememberFailure(request, "请求已取消，剩余计划未执行；已完成的系统操作可能保留，上游可能已有用量。"); throw; }
         catch (Exception)
-        { _conversation.RememberFailure(request, "网关请求失败，本机没有执行该计划。"); throw; }
+        { _conversation.RememberFailure(request, "网关请求失败，剩余计划未执行；已完成的系统操作可能保留。"); throw; }
     }
 }

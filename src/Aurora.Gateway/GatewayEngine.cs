@@ -24,24 +24,35 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
         var outcome = "failed";
         try
         {
-            var system = GatewayPrompt.System(request.DockItemIds);
-            var user = GatewayPrompt.User(request);
+            var system = GatewayPrompt.System(request.DockItemIds, request.LocalToolsAvailable);
+            var user = GatewayPrompt.User(request with { ToolHistory = null });
+            var messages = new List<object> { new { role = "system", content = system }, new { role = "user", content = user } };
+            foreach (var turn in request.ToolHistory ?? [])
+            {
+                messages.Add(new { role = "assistant", content = (string?)null, tool_calls = turn.Calls.Select(LocalTools.Wire).ToArray() });
+                foreach (var result in turn.Results)
+                    messages.Add(new { role = "tool", tool_call_id = result.Id, content = JsonSerializer.Serialize(result, ClearDesk.Core.JsonData.Options) });
+            }
+            var toolsEnabled = request.LocalToolsAvailable && (request.ToolHistory?.Length ?? 0) < LocalTools.MaximumTurns &&
+                !(request.ToolHistory?.Any(turn => turn.Results.Any(result => !result.Success)) ?? false);
             // Byte count is a conservative input bound, including JSON/schema/context;
             // leave extra headroom for provider message framing. No client-supplied usage.
-            var maximum = checked(Encoding.UTF8.GetByteCount(system) + Encoding.UTF8.GetByteCount(user) + 1024L + options.MaxOutputTokens);
+            var maximum = checked(Encoding.UTF8.GetByteCount(JsonSerializer.Serialize(messages)) +
+                (toolsEnabled ? Encoding.UTF8.GetByteCount(JsonSerializer.Serialize(LocalTools.Definition)) : 0) + 1024L + options.MaxOutputTokens);
             reservation = ledger.Reserve(token, request.Variant, maximum);
             cancellation.ThrowIfCancellationRequested();
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
             timeout.CancelAfter(TimeSpan.FromSeconds(options.TimeoutSeconds));
             using var message = new HttpRequestMessage(HttpMethod.Post, new Uri(options.Upstream, "chat/completions"));
             message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", settings.Key);
-            message.Content = JsonContent.Create(new
+            var body = new Dictionary<string, object?>
             {
-                model,
-                messages = new[] { new { role = "system", content = system }, new { role = "user", content = user } },
-                response_format = new { type = "json_object" }, thinking = new { type = "disabled" },
-                max_tokens = options.MaxOutputTokens, stream = false
-            });
+                ["model"] = model, ["messages"] = messages,
+                ["response_format"] = new { type = "json_object" }, ["thinking"] = new { type = "disabled" },
+                ["max_tokens"] = options.MaxOutputTokens, ["stream"] = false
+            };
+            if (toolsEnabled) body["tools"] = new[] { LocalTools.Definition };
+            message.Content = JsonContent.Create(body);
             // Once send begins, failures may still have been billed by the provider.
             usage = null;
             using var response = await http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
@@ -57,8 +68,19 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
             usage = totalTokens;
             inputUsage = inputTokens; outputUsage = outputTokens;
             if (!root.TryGetProperty("choices", out var choices) || choices.ValueKind != JsonValueKind.Array || choices.GetArrayLength() != 1 ||
-                !choices[0].TryGetProperty("finish_reason", out var finish) || finish.GetString() != "stop" ||
-                !choices[0].TryGetProperty("message", out var answer) || !answer.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.String)
+                !choices[0].TryGetProperty("finish_reason", out var finish) ||
+                !choices[0].TryGetProperty("message", out var answer))
+                throw new GatewayFailure(502, "incomplete_plan", "AI回复不完整，未返回可执行计划。");
+            if (finish.GetString() == "tool_calls" && toolsEnabled && answer.TryGetProperty("tool_calls", out var calls))
+            {
+                var parsed = LocalTools.Parse(calls);
+                var previousIds = request.ToolHistory?.SelectMany(turn => turn.Calls).Select(call => call.Id).ToHashSet(StringComparer.Ordinal);
+                if (parsed.Any(call => previousIds?.Contains(call.Id) == true)) throw new InvalidDataException("AI重复请求已经执行的工具。");
+                timeout.Token.ThrowIfCancellationRequested();
+                outcome = "success"; return new(new("", []), totalTokens, parsed);
+            }
+            if (finish.GetString() != "stop" || answer.TryGetProperty("tool_calls", out var unexpected) && unexpected.ValueKind == JsonValueKind.Array && unexpected.GetArrayLength() > 0 ||
+                !answer.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.String)
                 throw new GatewayFailure(502, "incomplete_plan", "AI回复不完整，未返回可执行计划。");
             var plan = GatewayValidation.Plan(content.GetString()!);
             timeout.Token.ThrowIfCancellationRequested();
@@ -68,7 +90,7 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
         { outcome = "timeout"; throw new GatewayFailure(504, "upstream_timeout", "AI服务超时，未返回可执行计划。"); }
         catch (OperationCanceledException) { outcome = "cancelled"; throw; }
         catch (GatewayFailure failure) { outcome = failure.Code; throw; }
-        catch (Exception error) when (error is HttpRequestException or JsonException or InvalidDataException or InvalidOperationException or OverflowException)
+        catch (Exception error) when (error is HttpRequestException or JsonException or InvalidDataException or InvalidOperationException or OverflowException or KeyNotFoundException)
         { throw new GatewayFailure(502, "invalid_response", "AI服务未返回有效计划，请稍后重试。"); }
         finally
         {

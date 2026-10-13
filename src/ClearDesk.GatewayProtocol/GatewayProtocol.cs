@@ -2,13 +2,16 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using ClearDesk.Core;
 
 namespace ClearDesk.GatewayProtocol;
 
 public sealed record GatewayRequest(string Request, string Variant, DesktopState State, ScreenArea Screen,
-    string Conversation, string IconConfiguration, string LookConfiguration, string[] DockItemIds);
-public sealed record GatewayReply(ActionPlan Plan, long UsedTokens);
+    string Conversation, string IconConfiguration, string LookConfiguration, string[] DockItemIds,
+    bool LocalToolsAvailable = false, LocalToolTurn[]? ToolHistory = null);
+public sealed record GatewayReply(ActionPlan Plan, long UsedTokens,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LocalToolCall[]? ToolCalls = null);
 public sealed record GatewayError(string Code, string Message);
 public sealed record IssueTokenRequest(string Label, long TokenLimit, int ValidDays, string[] Variants);
 public sealed record TokenInfo(string Id, string Label, DateTimeOffset ExpiresAt, string[] Variants,
@@ -38,6 +41,8 @@ public static class GatewayValidation
             value.Screen.Width is < 360 or > 65536 || value.Screen.Height is < 240 or > 65536)
             throw new ArgumentException("请求内容或档位无效，或超出长度限制。");
         Actions.ValidateStored(value.State, value.Screen);
+        LocalTools.ValidateHistory(value.ToolHistory);
+        if (!value.LocalToolsAvailable && value.ToolHistory is { Length: > 0 }) throw new ArgumentException("没有本机工具运行时。");
     }
     public static ActionPlan Plan(string json)
     {
@@ -93,6 +98,12 @@ public sealed class GatewayClient(HttpClient http, Uri endpoint, string token)
             ?? throw new InvalidDataException("网关返回空计划。");
         if (reply.UsedTokens < 0) throw new InvalidDataException("网关返回无效用量。");
         GatewayValidation.Plan(JsonSerializer.Serialize(reply.Plan, JsonData.Options));
+        if (reply.ToolCalls is { Length: > 0 })
+        {
+            LocalTools.ValidateCalls(reply.ToolCalls);
+            if (!request.LocalToolsAvailable || reply.Plan.Actions.Length != 0 || reply.Plan.Reply.Length != 0)
+                throw new InvalidDataException("网关混合了工具调用与未执行的组件计划。");
+        }
         cancellation.ThrowIfCancellationRequested();
         return reply;
     }

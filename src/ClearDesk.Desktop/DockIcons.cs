@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using System.Collections.Concurrent;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media.Imaging;
@@ -9,12 +8,13 @@ namespace ClearDesk.Desktop;
 internal sealed record DockIcon(string Item, string Name, bool Available, BitmapSource? Image);
 internal sealed class DockIcons(DockEntries? entries = null)
 {
-    private readonly ConcurrentDictionary<string, DockIcon> _cache = new();
     public Task<DockIcon[]> LoadAsync(string[] items, CancellationToken cancellation) => Task.Run(() =>
     {
         var initialized = CoInitializeEx(IntPtr.Zero, 0);
         if (initialized < 0) Marshal.ThrowExceptionForHR(initialized);
-        try { return items.Select(item => _cache.GetOrAdd(item, Read)).ToArray(); }
+        // Apply runs on configuration changes, not animation frames. Re-read the
+        // shell so a missing installation or replaced icon cannot stay cached.
+        try { return items.Select(Read).ToArray(); }
         finally { CoUninitialize(); }
     }).WaitAsync(cancellation);
     private DockIcon Read(string item)

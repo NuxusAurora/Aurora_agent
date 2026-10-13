@@ -34,6 +34,7 @@ async Task Status(Func<Task> action, string label)
     catch (Exception error) when (error is InvalidOperationException or GatewayFailure or ArgumentException or IOException or TimeoutException) { Check(true, label); }
 }
 var clock = new MutableClock();
+await SharedToolChecks.RunAsync(root, Check);
 var ledgerPath = Path.Combine(root, "ledger-unit");
 IssuedToken durable;
 using (var ledger = new TokenLedger(ledgerPath, clock))

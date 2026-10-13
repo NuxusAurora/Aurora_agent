@@ -17,7 +17,8 @@ public partial class App : Application
         base.OnStartup(e);
         var dockHitTest = e.Args.Length == 2 && e.Args[0] == "--dock-hit-smoke";
         var variantTest = e.Args.Length == 2 && e.Args[0] == "--variant-smoke";
-        var messageTest = variantTest || e.Args.Length == 2 && e.Args[0] is "--message-smoke" or "--message-close-smoke";
+        var dockIconTest = e.Args.Length == 2 && e.Args[0] == "--dock-icon-smoke";
+        var messageTest = variantTest || dockIconTest || e.Args.Length == 2 && e.Args[0] is "--message-smoke" or "--message-close-smoke";
         var probeSuffix = messageTest ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(e.Args[1]))))[..12] : "";
         _instance = new Mutex(true, dockHitTest ? "Local\\ClearDeskDockHitProbe" : messageTest ? "Local\\ClearDeskMessageProbe-" + probeSuffix : "Local\\ClearDeskDesktopAgent", out var first);
         if (!first) { MessageBox.Show("Aurora已经在运行。按 Win+D 可看到桌面对话入口。", "Aurora"); Shutdown(); return; }
@@ -55,7 +56,7 @@ public partial class App : Application
                 _gatewayHttp = new(new System.Net.Http.SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
                     { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
                 planner = new GatewayPlanner(new(_gatewayHttp, gateway.Endpoint, gateway.Token), dataRoot,
-                    () => variants.Current, icons.DescribeConfiguration, _looks.DescribeConfiguration, entries.Ids);
+                    () => variants.Current, icons.DescribeConfiguration, _looks.DescribeConfiguration, entries.Ids, tools: new CodexLocalTools(dataRoot));
             }
             else planner = new CodexPlanner(dataRoot, icons.DescribeConfiguration, _looks.DescribeConfiguration, entries.Ids);
             var inputScreen = messageTest ? screen with { Height = Math.Max(240, screen.Height / 2) } : screen;
@@ -66,6 +67,7 @@ public partial class App : Application
             desktop.Attach(window, window.Left, window.Top, 6, 16, viewportHeight: window.PresentedHeight);
             window.BindInputReveal(height => desktop.Reveal(window, height));
             _looks.Start();
+            if (dockIconTest) _ = DockIconProbe.RunAsync(Path.GetFullPath(e.Args[1]), dock, _looks);
             if (visibilityTest is null) _music.Start();
             else _ = MusicVisibilityProbe.RunAsync(Path.GetFullPath(e.Args[1]), _host, visibilityTest, screen);
             if (e.Args.Length == 2 && e.Args[0] == "--smoke-test")

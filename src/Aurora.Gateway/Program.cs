@@ -16,7 +16,8 @@ public static class Program
         var builder = WebApplication.CreateBuilder(args ?? []);
         builder.Logging.ClearProviders(); // Self-use gateway never logs request bodies or bearer credentials.
         builder.WebHost.UseUrls(Environment.GetEnvironmentVariable("AURORA_GATEWAY_URLS") ?? "http://127.0.0.1:5284");
-        builder.WebHost.ConfigureKestrel(server => server.Limits.MaxRequestBodySize = 262144);
+        // Bounded tool history may expand Chinese text to JSON escapes on wire.
+        builder.WebHost.ConfigureKestrel(server => server.Limits.MaxRequestBodySize = 1048576);
         builder.Services.ConfigureHttpJsonOptions(json =>
         {
             json.SerializerOptions.PropertyNamingPolicy = JsonData.Options.PropertyNamingPolicy;

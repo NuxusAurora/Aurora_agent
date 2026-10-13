@@ -1,6 +1,7 @@
 # Handoff
 
 ## Completed
+- 2026-10-12 共享本机工具：Codex恢复基础工具/已配置插件，第三方API通过供应商函数调用→GatewayPlanner→ILocalToolRuntime复用本机Codex工具与审批；固定动作仅作组件设置协议。200项检查、真实Luna文件创建/补丁/读回及CUA查询、实际网易云原生图标刷新/预览和聊天回归通过。正常关闭30184并更新完整正式包，重启38472；配置/聊天/偏好字节保持。服务器发布aurora-gateway-upload-tools-20261012-a73b，健康ok且provider_configured=false。解耦复查通过；仍需Codex登录，API推理与Codex工具用量分开；CUA部分枚举报连接错误、原生desktop surface未开放，真实DeepSeek调用待密钥。证据、入口和限制集中见[共享工具验证](docs/shared-tools-verification.md)。
 - 2026-10-12 管理网站图标：改为中心正六边形及三个相隔120°的小三角，登录页、导航和标签声明共用SVG，移除字母A。已部署完整Linux候选并核对摘要；68项原有检查、HTTP图片200/管理API未登录401、实际Chrome导航及登录页显示通过，解耦复查通过；恢复登录停留配置页。源码入口见[网关手册](docs/gateway-runbook.md)，部署、截图及并发改动边界见[图标验证](docs/gateway-admin-verification.md#正六边形与三个小三角2026-10-12)。
 - 2026-10-12 管理网站：现有服务器网关增加密钥/模型热更新、令牌签发/撤销、累计用量及最近500次请求记录；SSH自动登录、8小时会话、Origin/CSRF和密钥只写。独立Linux发布摘要一致，配置0600、服务重启保留既有令牌；68项模拟检查、JS/PowerShell解析及真实Chrome宽屏/390窄屏、保存/表单/退出检查通过，解耦复查通过。已打开配置页，新增`打开Aurora管理.cmd`供后续一键连接登录。真实DeepSeek Key仍待用户输入，供应商调用未验证；未修改桌面代码或既有80/443服务。操作见[网关手册](docs/gateway-runbook.md)，证据与保留项见[管理网站验证](docs/gateway-admin-verification.md)。
 - 2026-10-12 已授权软件发现：修正Codex把“在电脑上查找网易云，然后自己接入”误判成修改Aurora源码的拒绝；既有open_app会查32/64位安装记录及开始菜单/桌面快捷方式，AppCatalog统一供启动与DockIcons使用。改前4项发现失败，改后5项、真实Luna旧拒绝上下文原句、12权限/15修复/88Core通过；发布程序集配原正式Core/Protocol也通过5项发现及真实Luna，解耦复查通过。基于d9ea114保留重绘与网关客户端，正常关闭7296，仅更新正式Aurora.dll并重启30184，程序集候选一致，192DPI下720×880原生窗口及804..868可见区域保持，已有4份配置/聊天/偏好文件字节不变。正式输出已释放。本机实际没有找到网易云安装，不能声称软件已接入或音乐会话已验证；查找失败与权限拒绝分开报告。命令、源码与限制见RUNBOOK及[软件发现验证](docs/app-discovery-verification.md)。管理员网站工作区改动保留，未编入本次桌面包。

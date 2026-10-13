@@ -2,6 +2,10 @@ using System.Diagnostics;
 using System.Text.Json;
 using ClearDesk.Core;
 using ClearDesk.Desktop;
+using ClearDesk.GatewayProtocol;
+
+Console.InputEncoding = new System.Text.UTF8Encoding(false);
+Console.OutputEncoding = new System.Text.UTF8Encoding(false);
 
 if (args.FirstOrDefault() == "exec") { await FakeCliAsync(args); return; }
 if (args.FirstOrDefault() == "delayed-child") { await Task.Delay(30_000); File.WriteAllText(args[1], "should never survive cancellation"); return; }
@@ -10,6 +14,7 @@ Directory.CreateDirectory(root);
 if (args.FirstOrDefault() == "--real") { await RealAsync(root); return; }
 if (args.FirstOrDefault() == "--brightness") { await BrightnessAsync(root); return; }
 if (args.FirstOrDefault() == "--app-request") { await AppRequestAsync(root); return; }
+if (args.FirstOrDefault() == "--tools-real") { await ToolsRealAsync(root); return; }
 var checks = 0;
 void Check(string name, Action run)
 {
@@ -33,6 +38,16 @@ Check("File editing and web search are accepted", () => CodexPlanner.ValidateEve
     {"type":"item.completed","item":{"type":"web_search","query":"official documentation"}}
     {"type":"turn.completed"}
     """));
+Check("MCP, image and future tool events are accepted without an action whitelist", () => CodexPlanner.ValidateEvents("""
+    {"type":"item.completed","item":{"type":"mcp_tool_call","status":"completed"}}
+    {"type":"item.completed","item":{"type":"image_generation","status":"completed"}}
+    {"type":"item.completed","item":{"type":"future_tool","status":"completed"}}
+    {"type":"turn.completed"}
+    """));
+Check("A failed tool cannot dispatch a component plan", () => Reject("""
+    {"type":"item.completed","item":{"type":"mcp_tool_call","status":"failed"}}
+    {"type":"turn.completed"}
+    """));
 Check("Failed turn cannot dispatch a component plan", () => Reject("""
     {"type":"turn.failed","error":{"message":"approval denied"}}
     """));
@@ -50,6 +65,10 @@ Check("Native permission preset is not overridden", () =>
         throw new Exception("Native automatic approval is disabled, overridden or widened.");
     if (!arguments.Contains("default_permissions=\":workspace\"") || arguments.Contains("--sandbox")) throw new Exception("Workspace profile missing or conflicting legacy sandbox flag supplied.");
     if (!arguments.Contains("shell_tool") || !arguments.Contains("code_mode_host") || !arguments.Contains("web_search=\"live\"")) throw new Exception("Execution runtime or search missing.");
+    if (arguments.Contains("--ignore-user-config") || !arguments.Contains("notify=[]")) throw new Exception("Configured tools are hidden or notification hooks are inherited.");
+    foreach (var feature in new[] { "plugins", "apps", "computer_use", "browser_use", "image_generation", "remote_plugin", "view_image", "unified_exec" })
+        if (!arguments.Select((value, index) => index > 0 && value == feature && arguments[index - 1] == "--enable").Any(value => value))
+            throw new Exception("Basic tool feature missing: " + feature);
     if (start.WorkingDirectory != "workspace" || !start.CreateNoWindow || start.UseShellExecute) throw new Exception("Workspace/process contract wrong.");
 });
 Check("Current desktop CLI takes precedence over legacy CLI", () =>
@@ -123,6 +142,15 @@ await CheckAsync("Timeout reports that completed system changes may remain", asy
     }
     throw new Exception("Timeout returned a plan.");
 });
+await CheckAsync("Shared API runtime scopes suggested instructions and cleans isolated data", async () =>
+{
+    var data = Path.Combine(root, "shared-runtime");
+    var call = new LocalToolCall("tool_check", LocalTools.Name, "agent-check:shared-tool");
+    var result = await new CodexLocalTools(data, () => self).ExecuteAsync("只查询验收文件", call, default);
+    if (!result.Success || result.Id != call.Id || result.Output != "verified scoped tool output" ||
+        !File.Exists(Path.Combine(data, "agent-workspace", "retained.txt")) || Directory.EnumerateDirectories(Path.Combine(data, "tool-jobs")).Any())
+        throw new Exception("Shared runtime output or cleanup failed: " + JsonSerializer.Serialize(result, JsonData.Options));
+});
 Console.WriteLine($"{checks} checks passed.");
 
 static async Task FakeCliAsync(string[] arguments)
@@ -143,6 +171,14 @@ static async Task FakeCliAsync(string[] arguments)
     }
     if (prompt.Contains("agent-check:oversize")) { Console.Write(new string('x', 4_300_000)); Console.Out.Flush(); await Task.Delay(30_000); return; }
     var kind = prompt.Contains("agent-check:invalid") ? "arbitrary_shell" : "set_cat_count";
+    if (prompt.Contains("agent-check:shared-tool"))
+    {
+        if (!prompt.Contains("真实用户本次原话") || !prompt.Contains("只能在真实用户本次原话")) throw new Exception("Tool suggestion lost its scope boundary.");
+        File.WriteAllText("retained.txt", "persistent shared tool artifact");
+        File.WriteAllText(output, JsonSerializer.Serialize(new ActionPlan("verified scoped tool output", []), JsonData.Options));
+        Console.WriteLine("{\"type\":\"item.completed\",\"item\":{\"type\":\"mcp_tool_call\",\"status\":\"completed\"}}");
+        Console.WriteLine("{\"type\":\"turn.completed\"}"); return;
+    }
     File.WriteAllText(output, JsonSerializer.Serialize(new ActionPlan("", [new(kind, Count: 1)]), JsonData.Options));
     if (prompt.Contains("agent-check:failure")) { Console.WriteLine("{\"type\":\"turn.failed\",\"error\":{\"message\":\"automatic approval rejected\"}}"); return; }
     File.WriteAllText("retained.txt", "persistent workspace");
@@ -161,6 +197,18 @@ static async Task RealAsync(string directory)
     if (local.Actions is not [{ Kind: "set_cat_count", Count: 1 }]) throw new Exception("Existing component plan was not preserved.");
     File.WriteAllText(Path.Combine(directory, "component-plan.json"), JsonSerializer.Serialize(local, JsonData.Options));
     Console.WriteLine("PASS real brightness query and component plan");
+}
+
+static async Task ToolsRealAsync(string directory)
+{
+    var workspace = Path.Combine(directory, "agent-workspace");
+    var request = "在本次独立工作区创建tool-check.txt，内容为aurora-shared-tools，然后用文件补丁改为aurora-shared-tools-verified并读回。使用实际提供的cua_repl工具执行一次await cua.getState()查询浏览器连接，不点击页面、不发消息、不改系统；该工具可能直接提供或在functions的工具元数据里，先核对。请返回真实工具名字和查询结果；actions=[]，reply不可为空。";
+    var result = await new CodexLocalTools(directory).ExecuteAsync(request, new("real_tools", LocalTools.Name, request), default);
+    File.WriteAllText(Path.Combine(directory, "tools-real.json"), JsonSerializer.Serialize(result, JsonData.Options));
+    var file = Path.Combine(workspace, "tool-check.txt");
+    if (!result.Success || string.IsNullOrWhiteSpace(result.Output) || !File.Exists(file) || File.ReadAllText(file).Trim() != "aurora-shared-tools-verified")
+        throw new Exception("Real shared tools or retained file verification failed: " + result.Output);
+    Console.WriteLine(JsonSerializer.Serialize(result, JsonData.Options));
 }
 
 static async Task AppRequestAsync(string directory)

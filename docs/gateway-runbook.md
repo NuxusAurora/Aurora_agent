@@ -6,7 +6,9 @@
 
 已签发自用令牌`aurora-self`：90天有效期，light/pro权限，100万输入+输出token额度。额度是Aurora网关账本中的上限，不代表已购买DeepSeek余额。令牌不展示在聊天或命令行，CurrentUser DPAPI加密保存在`%LOCALAPPDATA%/AuroraGatewayControl/issued-09bf12652fba41829eac0c506d7431e3.bin`。管理密钥单独加密在同目录`admin-key.bin`；均不在仓库。
 
-服务端目前**没有DeepSeek API Key**。健康检查`provider_configured=false`，真实模型调用未验证。本机正式Aurora没有启用网关配置，继续原Codex；含网关适配器的独立桌面包在`artifacts/gateway-desktop/`。正式输出另有界面重绘任务，后续发布需纳入本任务源码和`ClearDesk.GatewayProtocol.dll`/更新的`Aurora.deps.json`，不能只替换Aurora.dll。
+服务端目前**没有DeepSeek API Key**。健康检查`provider_configured=false`，真实模型调用未验证。本机正式Aurora没有启用网关配置，继续Codex；正式`artifacts/app/`已含共享本机工具回路、网关Protocol DLL与更新deps。发布必须保留这些依赖，不能只替换Aurora.dll。当前服务器共享工具版本见[验证记录](shared-tools-verification.md)。
+
+API模型通过`use_local_tools`请求本机执行任务，客户端回传真实结果后继续规划；工具层独立于模型供应商，替换其他API适配器仍复用`ILocalToolRuntime`。初版运行时`CodexLocalTools`使用本机Codex的终端、文件、网页、图片、浏览器及已配置插件，仍需要Codex安装/登录；API模型不持有本机权限或供应商之外的凭据。工具拒绝后不绕过或自动重试，取消停止进程树，已完成系统操作可能保留。最多8轮、每轮4调用、结果总长65536字符，HTTP上限1MiB；每次供应商响应独立结算用量。旧客户端无运行时时仍只接收组件计划。
 
 ## 管理网站
 
@@ -81,7 +83,7 @@ Issue只加密保存令牌和显示元数据，默认不覆盖客户端配置；
 
 `App`读已保存的`AgentVariantPreferences`，请求开始时快照light/pro；忙碌时仍禁止切换。`GatewayPlanner`只返回既有ActionPlan，MainWindow继续调用Controller完整预检和本地执行，反馈真实结果。有界语义上下文单独保存在`ClearDesk/gateway-context/planner-context.json`，不读显示层聊天，不共享Codex上下文，不传令牌/图标路径给模型。
 
-支持问答及既有组件、底栏、模板、媒体和图标动作。此直接API模式没有Codex工具进程、任意Shell、网页搜索或原生auto_review；模型不能声称已经完成这些操作，也不会因更换Key获得Codex权限。未知动作/截断/无效回复不交给执行器。普通问答模型仍可能答错，真实系统事实应通过已接入的本地工具验证。
+支持问答、既有组件设置与共享本机工具任务。API本身不获得Codex权限；本机运行时独立执行和审批，模型等待真实结果后继续规划。旧客户端没有运行时仍只处理组件计划。未知函数/截断/无效回复不交给执行器，工具失败后不绕过拒绝；真实系统事实通过工具读回确认。
 
 ## 构建与验收
 

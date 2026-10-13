@@ -5,6 +5,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/ClearDesk.Core/ClearDesk.Core.csproj" />
+    <ProjectReference Include="../../src/ClearDesk.GatewayProtocol/ClearDesk.GatewayProtocol.csproj" />
+    <Compile Include="../../src/ClearDesk.Desktop/CodexLocalTools.cs" Link="CodexLocalTools.cs" />
     <Compile Include="../../src/ClearDesk.Desktop/CodexPlanner.cs" Link="CodexPlanner.cs" />
     <Compile Include="../../src/ClearDesk.Desktop/PlannerConversation.cs" Link="PlannerConversation.cs" />
     <Compile Include="../../src/ClearDesk.Desktop/ConversationFile.cs" Link="ConversationFile.cs" />

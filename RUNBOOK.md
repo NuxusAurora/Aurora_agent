@@ -84,9 +84,9 @@ rtk proxy dotnet run --project tests/ClearDesk.RepairChecks/ClearDesk.RepairChec
 
 Aurora 使用 Codex CLI 的原生「替我批准」模式：工作区内可执行命令与文件编辑，越界请求交给 Codex 自动审批，网络仍受工作区权限限制。可以说“亮一点”“把屏幕亮度调到50%”或“现在亮度是多少”；实际查询设备能力，执行后读回验证。系统操作成功不显示回执，查询答案、澄清或失败使用现有输入框反馈。无法执行时说明真实原因，不以关闭沙箱或改成完全访问重试。
 
-组件、底栏和模板仍使用已有本地动作；系统工具不会直接修改 Aurora 配置。组件撤销不回滚亮度、文件或其他系统操作；取消/退出会结束剩余工作并清理进程树。两类操作不构成跨系统的整体事务。权限模式等同于 Codex 替我批准；本轮开放的是 Shell、文件编辑和网页搜索，原生鼠标/浏览器界面、应用连接器和自主子代理未接入。
+组件、底栏和模板仍使用已有本地动作；固定动作表不是全部电脑能力。其他软件、文件、网页和系统任务通过真实基础工具执行并读回。组件撤销不回滚文件或系统操作；取消/退出清理剩余进程，已完成操作可能保留。现已启用终端/文件补丁、网页、图片、浏览器/电脑工具和当前已配置插件；实际可用范围仍由本机登录、插件连接及设备决定，子代理不启用。浏览器复用运行中的Codex所发布的CUA配置和原有surface策略，不擅自开启原生桌面权限。
 
-调用参数为 `exec --model gpt-6-luna --approve-for-me -c default_permissions=":workspace"`，保留本机登录而忽略用户 config.toml，仅本次进程使用指定配置。实际生效的是 `on-request` + `auto_review` + `:workspace`；新版 CLI 的旧 sandbox_policy 字段可仍显示 read-only，应核对 active_permission_profile 及文件系统策略。不要同时传 --sandbox，它与 --approve-for-me 互斥。自动审批需要保留会话供 reviewer 分叉，记录按 Codex 默认存入 `%USERPROFILE%/.codex/sessions/`；每请求临时文件清理不等于删除这些会话记录。需要更新的 CLI 不会静默降级权限。
+调用参数为 `exec --model gpt-6-luna --approve-for-me -c default_permissions=":workspace"`，读取本机用户工具配置并保留登录，不改全局配置。仅本次进程覆盖notify=[]、禁用hooks/子代理/自动目标，避免无关通知和后台任务。审批仍为 `on-request` + `auto_review` + `:workspace`；不要同时传--sandbox或绕过审批。会话按Codex默认保留供reviewer分叉；每请求清理不删除会话或用户生成文件。API模式通过`GatewayPlanner→ILocalToolRuntime→CodexLocalTools`共享同一套本机工具；需要本机Codex安装和登录，不声称第三方模型继承其权限。工具工作区固定为`%LOCALAPPDATA%/ClearDesk/agent-workspace`，每次短期工具记录在tool-jobs，结束清理。供应商回路与运行时替换方式、验收和限制见[共享工具验证](docs/shared-tools-verification.md)。
 
 源码入口仍为 `src/ClearDesk.Desktop/CodexPlanner.cs`；跨进程契约、失败与取消检查在 `tests/ClearDesk.AgentChecks/`。验证说明及真实调光证据见 [自动审批验证](docs/auto-review-verification.md)。独立交付构建为 `artifacts/auto-review-app/Aurora.exe`，正式 artifacts/app 的更新按 workbook 的活动任务资源约定串行进行。
 
@@ -170,7 +170,7 @@ rtk git push -u origin codex/desktop-agent-v01
 | src/ClearDesk.Desktop/MainWindow.AgentVariant.cs、AgentVariantPreferences.cs、AgentVariantProbe.cs | light/pro 图标选择、独立偏好、旋转与角块生长/收回时钟、快速反向/请求优先/关闭清理及 --variant-smoke 实际控件验收 |
 | src/ClearDesk.Desktop/WidgetWindow.xaml(.cs)、WidgetHost.cs | 独立歌词/猫/时钟窗口、音乐显示订阅和时钟计时器清理 |
 | src/ClearDesk.Desktop/DesktopLayer.cs、DesktopProbe.cs、NativeProbe.cs | 查找 Explorer；创建自己的原生容器承接现代桌面合成、WPF 挂载及 DPI/圆角；原生位置和生命周期验收 |
-| src/ClearDesk.Desktop/CodexPlanner.cs | Codex CLI 推理适配器、受约束 JSON、禁用工具、超时/取消清理 |
+| src/ClearDesk.Desktop/CodexPlanner.cs、CodexLocalTools.cs | 本机Codex基础工具/插件、原生自动审批、API共享工具适配、受约束组件结果及进程清理 |
 | src/ClearDesk.Desktop/StateStore.cs、WindowsActions.cs、MusicSource.cs | 原子存储、限定网站/软件启动、网易云媒体适配 |
 | src/ClearDesk.Desktop/MusicVisibilityProbe.cs | 明确启用的模拟音乐源；真实原生窗口的无曲收起、有曲恢复及清理验收 |
 | src/ClearDesk.Desktop/ShellDesktopIcons.cs、DesktopIconService.cs | Shell 视图/图标身份、物理坐标、原子备份、恢复及失败回滚；每次操作释放 COM/PIDL |
