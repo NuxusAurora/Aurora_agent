@@ -7,6 +7,7 @@ namespace ClearDesk.Desktop;
 // Read-only Windows adapter. Never changes Shell visibility, auto-hide or Z order.
 internal static class WindowsTaskbar
 {
+    private delegate void WinEventProc(IntPtr hook, uint kind, IntPtr window, int objectId, int childId, uint thread, uint time);
     private delegate bool EnumProc(IntPtr window, IntPtr parameter);
     [StructLayout(LayoutKind.Sequential)] private struct Rect { public int Left, Top, Right, Bottom; }
     [StructLayout(LayoutKind.Sequential)] private struct MonitorInfo { public uint Size; public Rect Monitor, Work; public uint Flags; }
@@ -15,6 +16,38 @@ internal static class WindowsTaskbar
     [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr window, uint flags);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
     [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr window);
+    [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr SetWinEventHook(uint first, uint last, IntPtr module, WinEventProc callback, uint process, uint thread, uint flags);
+    [DllImport("user32.dll", SetLastError = true)] private static extern bool UnhookWinEvent(IntPtr hook);
+
+    internal static IDisposable WatchLocations(Action changed) => new LocationWatch(changed);
+
+    private sealed class LocationWatch : IDisposable
+    {
+        private readonly WinEventProc _callback;
+        private GCHandle _root;
+        private IntPtr _hook;
+        internal LocationWatch(Action changed)
+        {
+            // Out-of-context callbacks run on this WPF message-loop thread.
+            // Skip our process so the synchronized moves cannot feed back.
+            _callback = (_, _, window, objectId, childId, _, _) =>
+            {
+                if (_hook != IntPtr.Zero && objectId == 0 && childId == 0 &&
+                    DesktopLayer.ClassName(window) is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd") changed();
+            };
+            _root = GCHandle.Alloc(_callback);
+            _hook = SetWinEventHook(0x800B, 0x800B, IntPtr.Zero, _callback, 0, 0, 0x02);
+            if (_hook == IntPtr.Zero)
+            { _root.Free(); throw new Win32Exception(Marshal.GetLastPInvokeError(), "任务栏位置监听不可用。"); }
+        }
+        public void Dispose()
+        {
+            if (_hook == IntPtr.Zero) return;
+            if (!UnhookWinEvent(_hook)) throw new Win32Exception(Marshal.GetLastPInvokeError(), "任务栏位置监听未能释放。");
+            _hook = IntPtr.Zero;
+            _root.Free();
+        }
+    }
 
     internal static IconRect? ClipBottomEdge(IconRect taskbar, IconRect monitor, double scale)
     {

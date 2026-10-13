@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Threading;
@@ -10,22 +9,20 @@ namespace ClearDesk.Desktop;
 public sealed partial class DesktopLayer
 {
     private readonly Func<IconRect[]> _readTaskbars;
-    private readonly Func<bool> _animateTaskbar;
+    private readonly Func<Action, IDisposable>? _watchTaskbars;
     private DispatcherTimer? _taskbarTimer;
-    private DispatcherTimer? _taskbarMotionTimer;
+    private IDisposable? _taskbarWatch;
+    private string? _taskbarWatchError;
+    private bool _refreshingTaskbar;
     private double _taskbarLift;
-    private double _taskbarTargetLift;
-    private double _taskbarFromLift;
-    private long _taskbarMotionStarted;
-    internal bool TaskbarWatchClean => _taskbarTimer is null && TaskbarMotionClean;
-    internal bool TaskbarMotionClean => _taskbarMotionTimer is null;
+    internal bool TaskbarWatchClean => _taskbarTimer is null && _taskbarWatch is null;
     internal string? TaskbarWarning { get; private set; }
 
-    public DesktopLayer() : this(WindowsTaskbar.VisibleBottomEdges) { }
-    internal DesktopLayer(Func<IconRect[]> readTaskbars, Func<bool>? animateTaskbar = null)
+    public DesktopLayer() : this(WindowsTaskbar.VisibleBottomEdges, WindowsTaskbar.WatchLocations) { }
+    internal DesktopLayer(Func<IconRect[]> readTaskbars, Func<Action, IDisposable>? watchTaskbars = null)
     {
         _readTaskbars = readTaskbars;
-        _animateTaskbar = animateTaskbar ?? (() => SystemParameters.ClientAreaAnimation);
+        _watchTaskbars = watchTaskbars;
     }
 
     private void UpdateTaskbarWatch(Dispatcher dispatcher)
@@ -33,15 +30,18 @@ public sealed partial class DesktopLayer
         if (!_hosts.Values.Any(host => host.AvoidTaskbar))
         {
             if (_taskbarTimer is { } timer) { timer.Stop(); timer.Tick -= Taskbar_OnTick; _taskbarTimer = null; }
-            StopTaskbarMotion();
-            _taskbarLift = _taskbarTargetLift = 0;
+            try { _taskbarWatch?.Dispose(); _taskbarWatch = null; }
+            catch (Win32Exception error) { TaskbarWarning = error.Message; }
+            _taskbarLift = 0;
             return;
         }
         if (_taskbarTimer is null)
         {
-            // Auto-hide does not change WorkArea. Read only the Shell's visible
-            // edge; idle ticks never reposition a window or touch its region.
-            _taskbarTimer = new DispatcherTimer(DispatcherPriority.Normal, dispatcher) { Interval = TimeSpan.FromMilliseconds(80) };
+            // Location events apply the current Shell edge immediately. The
+            // frame-rate fallback also covers Shell builds with sparse events.
+            try { _taskbarWatch ??= _watchTaskbars?.Invoke(RefreshTaskbarAvoidance); }
+            catch (Win32Exception error) { _taskbarWatchError = error.Message; }
+            _taskbarTimer = new DispatcherTimer(DispatcherPriority.Render, dispatcher) { Interval = TimeSpan.FromSeconds(1.0 / 60) };
             _taskbarTimer.Tick += Taskbar_OnTick;
             _taskbarTimer.Start();
         }
@@ -52,6 +52,8 @@ public sealed partial class DesktopLayer
 
     internal void RefreshTaskbarAvoidance()
     {
+        if (_refreshingTaskbar) return;
+        _refreshingTaskbar = true;
         try
         {
             var bars = _readTaskbars();
@@ -63,11 +65,13 @@ public sealed partial class DesktopLayer
                 var right = (host.X + window.Width) * scale;
                 var bottom = (host.Y + window.Height) * scale;
                 foreach (var bar in bars)
-                    if (right > bar.X && left < bar.X + bar.Width && bottom > bar.Y && host.Y * scale < bar.Y + bar.Height)
-                        lift = Math.Max(lift, (bottom - bar.Y) / scale + 12);
+                    if (right > bar.X && left < bar.X + bar.Width && host.Y * scale < bar.Y + bar.Height)
+                        lift = Math.Max(lift, (bottom + 12 * scale - bar.Y) / scale);
             }
-            SetTaskbarTarget(lift);
-            TaskbarWarning = null;
+            // The Shell supplies the animation curve. Never ease behind it:
+            // reserve the gap before overlap, then track its current position.
+            ApplyTaskbarLift(lift);
+            TaskbarWarning = _taskbarWatchError;
         }
         catch (Exception error) when (error is Win32Exception or InvalidOperationException)
         {
@@ -75,52 +79,7 @@ public sealed partial class DesktopLayer
             // treating unavailable Shell geometry as a hidden taskbar.
             TaskbarWarning = error.Message;
         }
-    }
-
-    private void SetTaskbarTarget(double lift)
-    {
-        var changed = Math.Abs(_taskbarTargetLift - lift) >= 0.01;
-        _taskbarTargetLift = lift;
-        if (!_animateTaskbar())
-        {
-            StopTaskbarMotion();
-            ApplyTaskbarLift(lift);
-        }
-        else if (changed || (_taskbarMotionTimer is null && Math.Abs(_taskbarLift - lift) >= 0.01))
-        {
-            // One presented offset for all containers. Reversals start here;
-            // repeated Shell reads with the same target never restart motion.
-            _taskbarFromLift = _taskbarLift;
-            _taskbarMotionStarted = Stopwatch.GetTimestamp();
-            if (_taskbarMotionTimer is null && _taskbarTimer is { } watch)
-            {
-                _taskbarMotionTimer = new DispatcherTimer(DispatcherPriority.Render, watch.Dispatcher)
-                { Interval = TimeSpan.FromSeconds(1.0 / 60) };
-                _taskbarMotionTimer.Tick += TaskbarMotion_OnTick;
-                _taskbarMotionTimer.Start();
-            }
-        }
-        else if (_taskbarMotionTimer is null) ApplyTaskbarLift(lift);
-    }
-
-    private void TaskbarMotion_OnTick(object? sender, EventArgs args)
-    {
-        if (sender != _taskbarMotionTimer) return;
-        var progress = _animateTaskbar()
-            ? Math.Min(1, Stopwatch.GetElapsedTime(_taskbarMotionStarted).TotalMilliseconds / 260)
-            : 1;
-        var eased = 0.5 - Math.Cos(Math.PI * progress) / 2;
-        try
-        {
-            ApplyTaskbarLift(progress >= 1 ? _taskbarTargetLift : _taskbarFromLift + (_taskbarTargetLift - _taskbarFromLift) * eased);
-            if (progress >= 1) StopTaskbarMotion();
-        }
-        catch (Exception error) when (error is Win32Exception or InvalidOperationException)
-        {
-            StopTaskbarMotion();
-            TaskbarWarning = error.Message;
-            // The watcher can retry from the last successfully applied frame.
-        }
+        finally { _refreshingTaskbar = false; }
     }
 
     private void ApplyTaskbarLift(double lift)
@@ -150,14 +109,6 @@ public sealed partial class DesktopLayer
             foreach (var move in moves) _hosts[move.Window] = move.Host with { Lift = lift };
         }
         _taskbarLift = lift;
-    }
-
-    private void StopTaskbarMotion()
-    {
-        if (_taskbarMotionTimer is not { } timer) return;
-        timer.Stop();
-        timer.Tick -= TaskbarMotion_OnTick;
-        _taskbarMotionTimer = null;
     }
 
     [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr BeginDeferWindowPos(int count);
