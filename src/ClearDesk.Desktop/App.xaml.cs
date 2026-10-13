@@ -11,6 +11,7 @@ public partial class App : Application
     private WidgetHost? _host;
     private MusicSource? _music;
     private DesktopLookService? _looks;
+    private System.Net.Http.HttpClient? _gatewayHttp;
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -45,9 +46,19 @@ public partial class App : Application
             _looks = new DesktopLookService(new LookStore(dataRoot), dock, icons, entries.Contains, entries.Describe);
             var external = new WindowsActions(_music, icons, _looks, launcher);
             var controller = new DesktopController(state, screen, store, _host, external);
-            IPlanner planner = messageTest || e.Args.Length == 2 && e.Args[0] == "--input-smoke" ? new InputProbe.Planner() : new CodexPlanner(dataRoot, icons.DescribeConfiguration, _looks.DescribeConfiguration, entries.Ids);
+            var variants = new AgentVariantPreferences(dataRoot);
+            IPlanner planner;
+            if (messageTest || e.Args.Length == 2 && e.Args[0] == "--input-smoke") planner = new InputProbe.Planner();
+            else if (GatewaySettings.Load(dataRoot) is { } gateway)
+            {
+                _gatewayHttp = new(new System.Net.Http.SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
+                    { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
+                planner = new GatewayPlanner(new(_gatewayHttp, gateway.Endpoint, gateway.Token), dataRoot,
+                    () => variants.Current, icons.DescribeConfiguration, _looks.DescribeConfiguration, entries.Ids);
+            }
+            else planner = new CodexPlanner(dataRoot, icons.DescribeConfiguration, _looks.DescribeConfiguration, entries.Ids);
             var inputScreen = messageTest ? screen with { Height = Math.Max(240, screen.Height / 2) } : screen;
-            var window = new MainWindow(controller, _host, planner, inputScreen, warning, new AgentVariantPreferences(dataRoot), new ChatHistoryStore(dataRoot));
+            var window = new MainWindow(controller, _host, planner, inputScreen, warning, variants, new ChatHistoryStore(dataRoot));
             dock.Bind(new DockInteractions(_looks, entries, launcher, () => window.IsBusy, window.ShowExternalError));
             MainWindow = window;
             window.Show();
@@ -91,6 +102,6 @@ public partial class App : Application
     }
     protected override void OnExit(ExitEventArgs e)
     {
-        _looks?.Dispose(); _host?.Dispose(); _music?.Dispose(); _instance?.Dispose(); base.OnExit(e);
+        _gatewayHttp?.Dispose(); _looks?.Dispose(); _host?.Dispose(); _music?.Dispose(); _instance?.Dispose(); base.OnExit(e);
     }
 }

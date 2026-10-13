@@ -1,0 +1,79 @@
+# Aurora 令牌与 DeepSeek 网关
+
+## 当前交付
+
+2026-10-12部署到`ubuntu@111.229.103.70`，SSH私钥使用本机`C:/Users/jacky/.ssh/nuxusaurora.pem`，沿用已有known_hosts校验。`aurora-gateway.service`已启用并运行，独立账户`aurora-gateway`，只监听服务器`127.0.0.1:5284`。本机SSH隧道转发到`127.0.0.1:5284`；服务器原有80/443服务没有修改。
+
+已签发自用令牌`aurora-self`：90天有效期，light/pro权限，100万输入+输出token额度。额度是Aurora网关账本中的上限，不代表已购买DeepSeek余额。令牌不展示在聊天或命令行，CurrentUser DPAPI加密保存在`%LOCALAPPDATA%/AuroraGatewayControl/issued-09bf12652fba41829eac0c506d7431e3.bin`。管理密钥单独加密在同目录`admin-key.bin`；均不在仓库。
+
+服务端目前**没有DeepSeek API Key**。健康检查`provider_configured=false`，真实模型调用未验证。本机正式Aurora没有启用网关配置，继续原Codex；含网关适配器的独立桌面包在`artifacts/gateway-desktop/`。正式输出另有界面重绘任务，后续发布需纳入本任务源码和`ClearDesk.GatewayProtocol.dll`/更新的`Aurora.deps.json`，不能只替换Aurora.dll。
+
+## 安全输入密钥、验证、启用
+
+在项目根目录的Windows PowerShell运行。脚本会隐藏密钥输入，只通过SSH送到自己的服务器，不在参数、日志或客户端保存DeepSeek密钥：
+
+```powershell
+powershell -NoProfile -File .\scripts\gateway.ps1 -Action Connect
+powershell -NoProfile -File .\scripts\gateway.ps1 -Action SetDeepSeekKey
+powershell -NoProfile -File .\scripts\gateway.ps1 -Action Status
+powershell -NoProfile -File .\scripts\gateway.ps1 -Action Verify -TokenFile "$env:LOCALAPPDATA\AuroraGatewayControl\issued-09bf12652fba41829eac0c506d7431e3.bin"
+powershell -NoProfile -File .\scripts\gateway.ps1 -Action ConfigureClient -TokenFile "$env:LOCALAPPDATA\AuroraGatewayControl\issued-09bf12652fba41829eac0c506d7431e3.bin"
+```
+
+`Verify`对light和pro各发一次纯问答请求，报告实际usage，不执行桌面动作、不自动重试。通过后启用配置并正常关闭旧Aurora，启动已纳入网关适配器的正式包；也可先使用`artifacts/gateway-desktop/Aurora.exe`（同一时间只运行一个正式实例）。以后重启电脑或SSH连接中断，再运行`Connect`；`Disconnect`只停止本脚本记录的SSH隧道。此版本没有添加自启动任务。
+
+`ConfigureClient`在`%LOCALAPPDATA%/ClearDesk/`写`gateway.json`（仅地址）和`gateway-token.bin`（DPAPI）。缺少gateway.json时使用Codex，配置存在但无效或网关离线时明确失败，不静默改用其他模型。回到原接入：
+
+```powershell
+powershell -NoProfile -File .\scripts\gateway.ps1 -Action DisableClient
+```
+
+随后重启Aurora。此操作保留聊天、组件和档位偏好。
+
+## 令牌管理
+
+```powershell
+powershell -NoProfile -File .\scripts\gateway.ps1 -Action List
+powershell -NoProfile -File .\scripts\gateway.ps1 -Action Issue -Label self-next -TokenLimit 1000000 -ValidDays 90
+powershell -NoProfile -File .\scripts\gateway.ps1 -Action Revoke -TokenId <List返回的ID>
+```
+
+Issue只加密保存令牌和显示元数据，默认不覆盖客户端配置；`-EnableClient`可同时启用新令牌。令牌HTTP签发接口仅返回原文一次，服务端只保存SHA256哈希、权限、有效期与用量；客户端令牌不能调用管理接口。管理接口校验真实TCP来源为回环及独立管理密钥，不信任X-Forwarded-For。
+
+每个令牌只允许一个进行中请求，每分钟最多30次；全服务同时最多8次。发起供应商请求前按输入UTF8字节数+格式余量+4096最大输出预留额度，完成后按上游可信usage结算。缺少密钥/请求无效不扣额度；请求已开始后取消、网络中断或缺少可信usage时按预留上限保守计量，重启也结算未结束请求，不重放或假定退款。临近额度上限时，即使通常实际用量较小，也可能因不足以预留而拒绝。
+
+单进程账本持有文件锁，原子保存；账本损坏/被其他实例锁定时拒绝启动，不自动清空。只适用于自用单实例，不提供多实例数据库、充值、商业结算或用户登录系统。
+
+## 服务端路径与配置
+
+| 路径 | 用途 |
+|---|---|
+| `/opt/aurora-gateway/current` | 当前发布软链接，独立Linux x64自包含.NET10产物 |
+| `/opt/aurora-gateway/releases/aurora-gateway-upload-20261012-f813ab` | 本次不可变发布 |
+| `/opt/aurora-gateway/set-provider-key.py` | root接收SSH标准输入，原子更新密钥并重启此服务 |
+| `/etc/aurora-gateway/credentials.env` | root/0600，独立管理密钥与供应商密钥 |
+| `/var/lib/aurora-gateway/tokens.json`、`ledger.lock` | 服务账户/0700目录，令牌哈希与账本 |
+| `/etc/systemd/system/aurora-gateway.service` | 专用服务账户、只读系统及限定写目录 |
+
+可在credentials.env集中配置`AURORA_LIGHT_MODEL`/`AURORA_PRO_MODEL`、`AURORA_DEEPSEEK_URL`（默认官方HTTPS接口）。当前模型映射light→`deepseek-flash`，pro→`deepseek-v4-pro`；使用非思考模式、JSON输出，不传任意客户端指定模型或系统提示。见[官方模型](https://api-docs.deepseek.com/quick_start/pricing/)和[JSON输出](https://api-docs.deepseek.com/guides/json_mode/)。修改后`sudo systemctl restart aurora-gateway`。不输出Environment或credentials.env，以免泄露密钥。
+
+当前通过SSH隧道保护传输，没有公网HTTP入口或绑定域名。以后要直接公网访问，必须配置可信HTTPS并**在反向代理禁止转发/admin路径**；本机代理转发会使来源变成回环，不能只依赖网关的TCP来源检查。此次没有配置或修改现有反向代理。
+
+## 桌面能力与边界
+
+`App`读已保存的`AgentVariantPreferences`，请求开始时快照light/pro；忙碌时仍禁止切换。`GatewayPlanner`只返回既有ActionPlan，MainWindow继续调用Controller完整预检和本地执行，反馈真实结果。有界语义上下文单独保存在`ClearDesk/gateway-context/planner-context.json`，不读显示层聊天，不共享Codex上下文，不传令牌/图标路径给模型。
+
+支持问答及既有组件、底栏、模板、媒体和图标动作。此直接API模式没有Codex工具进程、任意Shell、网页搜索或原生auto_review；模型不能声称已经完成这些操作，也不会因更换Key获得Codex权限。未知动作/截断/无效回复不交给执行器。普通问答模型仍可能答错，真实系统事实应通过已接入的本地工具验证。
+
+## 构建与验收
+
+```powershell
+dotnet publish src/Aurora.Gateway/Aurora.Gateway.csproj -c Release -r linux-x64 --self-contained true --artifacts-path <独立构建目录> -o artifacts/gateway
+dotnet publish src/ClearDesk.Desktop/ClearDesk.Desktop.csproj -c Release --self-contained false --artifacts-path <独立构建目录> -o artifacts/gateway-desktop
+dotnet run --project tests/ClearDesk.GatewayChecks/ClearDesk.GatewayChecks.csproj -c Release --artifacts-path <独立构建目录> -- <独立检查目录>
+dotnet run --project tests/ClearDesk.GatewayChecks/ClearDesk.GatewayChecks.csproj -c Release --artifacts-path <独立构建目录> -- --settings <已用脚本配置的测试目录>
+```
+
+服务实现`src/Aurora.Gateway/`，HTTP契约/客户端`src/ClearDesk.GatewayProtocol/`，桌面适配`GatewayPlanner.cs`和`GatewaySettings.cs`。部署脚本在`scripts/server/`；先上传经过验证的完整Linux发布及三个服务脚本，再以sudo运行install-gateway.sh，只操作其声明的Aurora路径。
+
+当前功能、真实部署及解耦证据见[网关验证](gateway-verification.md)。
