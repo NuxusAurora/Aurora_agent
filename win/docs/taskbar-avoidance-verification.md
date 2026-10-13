@@ -1,5 +1,24 @@
 # 系统任务栏避让 · 2026-10-13
 
+## Win 键开合修复（当前）
+
+实机复现了按 Win 打开菜单时不避让、收起时先跳高再回落。只读记录确认：菜单期间 `EnumWindows` 暂时漏掉 `Shell_TrayWnd`，但已知 HWND 仍可见、无父窗口且 `GetWindowRect` 返回 y=1904；旧发现路径返回空集合，让两者回到原位。菜单关闭后任务栏重回枚举，才触发上移和回落。修复前记录有12次“可见任务栏存在但枚举遗漏”。
+
+`WindowsTaskbar.Handles` 改用 [FindWindowEx](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-findwindowexw) 直接按 `Shell_TrayWnd` / `Shell_SecondaryTrayWnd` 查找；不再以 [EnumWindows](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-enumwindows) 的顶层桌面应用列表作为可见任务栏清单。发现不依赖旧 HWND 缓存、键盘钩子或开始菜单状态，启动时也使用同一路径。可见性、显示器裁剪、隐藏激活条与DPI规则不变。`DesktopLayer.Taskbar` 的唯一偏移、位置监听、约60Hz采样和三个容器同帧移动继续复用。
+
+- 用户实际用 Win 键开合时，完整包完成 **3054项检查 / 3000次实机采样**：直接查找持续发现任务栏，31次原生位置事件、18个输入条位置；同步偏移不一致0次，任务栏退下期间输入条向上跳动0次，最小间距24物理像素（本机200%缩放）。已知任务栏窗口身份另行读回，避免“空边界”误通过。
+- 单文件完成53项原生检查 / 113组坐标，99个模拟曲线帧的出现、收起、反向、重绘及关闭清理通过。WPF合成预览仍保持现有紧凑尺寸、品牌、颜色和内容层级，无新增界面文案；预览中的灰条是注入边界。
+- 第一轮实机探针严格比较两个不同时刻的任务栏矩形，在移动期间报告不匹配；探针改为检查已知 HWND 是否持续被发现，避免几何采样竞态。生产修复没有因此加入延时或额外缓动。
+- 已核对并更新 `artifacts/app` 22文件和 `artifacts/exe/Aurora.exe`；旧PID30668正常关闭，新PID39612独立启动、主窗口可见且已挂载，跨命令仍运行。持久数据摘要保持。回退包：`artifacts/backups/taskbar-keyboard-20261013/`；证据：`artifacts/evidence/taskbar-keyboard/final/`（修复前记录、实机/单文件检查、汇总、发布源码与部署摘要）。
+
+本次仅修改 `WindowsTaskbar.cs` 与 `TaskbarAvoidanceProbe.cs`；发布继续使用现用自编组件版 `ea1ccdb` 源码及已交付的三个任务栏文件，不发布并发恢复、持续任务或登录改版候选。
+
+解耦复查：**通过（本次直接调用链）**。已检查两文件diff及 App/DockHost→DesktopLayer、Place/LayoutBounds、Reveal/Closed；外部窗口身份和几何只由Windows适配器读取，显示偏移/计时器/订阅生命周期仍由DesktopLayer拥有。无新增跨功能状态、资源或反向依赖，关闭与失败保持路径沿用已通过的原生回归。保留既有Explorer容器和主屏布局依赖。实机坐标验证支持本机 Win 开合无遮挡与同步；未录制桌面合成层的完整开启动画，其他设备/Windows版本未验收。
+
+复验：`--taskbar-smoke <独立目录>`；`AURORA_TASKBAR_LIVE_CHECK=1` 开启3000次被动采样，出现 `live-ready.json` 后由用户用Win键开合。该入口只写指定验收目录，不读写个人配置、不注入系统输入。
+
+## 先前逐帧跟随实现与验收（历史）
+
 系统底部任务栏出现和收起时，Aurora 输入条、底栏图标与命中层跟随 Shell 当前报告的边界同步移动，最低窗口预留 12 个 WPF 逻辑像素。取消原来的 80ms 检测后另播 260ms 动画，避免应用追赶任务栏时被遮挡；移动曲线由系统位置变化决定。系统直接显示或隐藏时立即避让或恢复，快速反向没有独立动画积压。
 
 ## 当前实现与责任契约

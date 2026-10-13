@@ -22,7 +22,7 @@ Aurora现在可自行编写有交互的离线HTML/CSS/JavaScript组件，组件�
 
 Windows恢复：聊天顶部「恢复」或标志右键「恢复 Aurora 的修改…」，输入当前客户端账号密码验证后逆序恢复，冲突/不可撤销操作逐项报告；结果关闭后重载。候选 `artifacts/recovery-app/Aurora.exe`，旧线上网关尚需更新密码接口；未替换现用包或部署生产。源码入口、日志位置、保护边界与复验集中见[恢复验证](docs/recovery-verification.md)；内核 `src/Aurora.Recovery/` 已封存，未来修改需用户明确授权。
 
-系统任务栏出现和收起时，Aurora输入条、底栏图标与命中层跟随Shell实际边界同帧移动，提前预留12个逻辑像素间距；位置事件立即更新，约60Hz采样补充，无独立追赶动画。底栏重绘沿用当前偏移，聊天记录照常展开。入口为 `DesktopLayer.Taskbar.cs` / `WindowsTaskbar.cs`，App和DockHost显式启用；复验使用 `--taskbar-smoke <独立目录>`，设置 `AURORA_TASKBAR_LIVE_CHECK=1` 可做被动实机采样。两版各53项检查、发布及视觉边界见[任务栏避让验证](docs/taskbar-avoidance-verification.md)。
+系统任务栏出现和收起时，Aurora输入条、底栏图标与命中层跟随Shell实际边界同帧移动，提前预留12个逻辑像素间距；位置事件立即更新，约60Hz采样补充，无独立追赶动画。按Win打开菜单时直接按任务栏类名查找，避免顶层枚举遗漏导致收起时跳高。底栏重绘沿用当前偏移，聊天记录照常展开。入口为 `DesktopLayer.Taskbar.cs` / `WindowsTaskbar.cs`，App和DockHost显式启用；复验使用 `--taskbar-smoke <独立目录>`，设置 `AURORA_TASKBAR_LIVE_CHECK=1` 可做3000次被动实机采样，出现live-ready.json后由用户用Win键开合。当前发布、3054项实机/53项单文件检查及视觉边界见[任务栏避让验证](docs/taskbar-avoidance-verification.md)。
 
 新壁纸：`artifacts/wallpapers/aurora-mist-blue-v1.png`，雾蓝山景、上部留白，实际1586×992。打开PNG右键“设置为桌面背景”，适配建议“填充”；本次仅生成，当前桌面叠放效果尚待观察。用户要求的旧构建输出已清理，现用`artifacts/app`、最新`artifacts/exe`及browser-login活动输出保留；历史证据不代表当前外观。详情及清单见[壁纸与清理记录](docs/wallpaper.md)。
 

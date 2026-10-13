@@ -8,10 +8,9 @@ namespace ClearDesk.Desktop;
 internal static class WindowsTaskbar
 {
     private delegate void WinEventProc(IntPtr hook, uint kind, IntPtr window, int objectId, int childId, uint thread, uint time);
-    private delegate bool EnumProc(IntPtr window, IntPtr parameter);
     [StructLayout(LayoutKind.Sequential)] private struct Rect { public int Left, Top, Right, Bottom; }
     [StructLayout(LayoutKind.Sequential)] private struct MonitorInfo { public uint Size; public Rect Monitor, Work; public uint Flags; }
-    [DllImport("user32.dll", SetLastError = true)] private static extern bool EnumWindows(EnumProc callback, IntPtr parameter);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string className, string? title);
     [DllImport("user32.dll", SetLastError = true)] private static extern bool GetWindowRect(IntPtr window, out Rect rect);
     [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr window, uint flags);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
@@ -61,23 +60,40 @@ internal static class WindowsTaskbar
         return new(left, top, right - left, bottom - top);
     }
 
+    internal static IntPtr[] Handles()
+    {
+        var result = new HashSet<IntPtr>();
+        foreach (var className in new[] { "Shell_TrayWnd", "Shell_SecondaryTrayWnd" })
+        {
+            var after = IntPtr.Zero;
+            // EnumWindows can omit the still-visible taskbar while Start/Search
+            // is open. Query its exact class directly, including at startup.
+            // No cached HWND or menu/keyboard state is needed.
+            while (FindWindowEx(IntPtr.Zero, after, className, null) is var window && window != IntPtr.Zero && result.Add(window))
+                after = window;
+        }
+        return [.. result];
+    }
+
     internal static IconRect[] VisibleBottomEdges()
     {
         var result = new List<IconRect>();
-        Exception? failure = null;
-        if (!EnumWindows((window, _) =>
+        foreach (var window in Handles())
         {
-            if (DesktopLayer.ClassName(window) is not ("Shell_TrayWnd" or "Shell_SecondaryTrayWnd") || !DesktopLayer.IsWindowVisible(window)) return true;
-            var info = new MonitorInfo { Size = (uint)Marshal.SizeOf<MonitorInfo>() };
-            if (!GetWindowRect(window, out var bounds) || !GetMonitorInfo(MonitorFromWindow(window, 2), ref info))
-            { failure = new Win32Exception(Marshal.GetLastPInvokeError(), "无法读取系统任务栏边界。"); return false; }
-            var monitor = info.Monitor;
-            var edge = ClipBottomEdge(new(bounds.Left, bounds.Top, bounds.Right - bounds.Left, bounds.Bottom - bounds.Top),
-                new(monitor.Left, monitor.Top, monitor.Right - monitor.Left, monitor.Bottom - monitor.Top), GetDpiForWindow(window) / 96.0);
+            var edge = ReadBottomEdge(window);
             if (edge is { } rect) result.Add(rect);
-            return true;
-        }, IntPtr.Zero) && failure is null) failure = new Win32Exception(Marshal.GetLastPInvokeError());
-        if (failure is not null) throw failure;
+        }
         return [.. result];
+    }
+
+    internal static IconRect? ReadBottomEdge(IntPtr window)
+    {
+        if (!DesktopLayer.IsWindowVisible(window)) return null;
+        var info = new MonitorInfo { Size = (uint)Marshal.SizeOf<MonitorInfo>() };
+        if (!GetWindowRect(window, out var bounds) || !GetMonitorInfo(MonitorFromWindow(window, 2), ref info))
+            throw new Win32Exception(Marshal.GetLastPInvokeError(), "无法读取系统任务栏边界。");
+        var monitor = info.Monitor;
+        return ClipBottomEdge(new(bounds.Left, bounds.Top, bounds.Right - bounds.Left, bounds.Bottom - bounds.Top),
+            new(monitor.Left, monitor.Top, monitor.Right - monitor.Left, monitor.Bottom - monitor.Top), GetDpiForWindow(window) / 96.0);
     }
 }

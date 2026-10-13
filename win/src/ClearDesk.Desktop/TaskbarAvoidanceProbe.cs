@@ -192,16 +192,26 @@ internal static class TaskbarAvoidanceProbe
                 Check(true, "真实 Shell 位置监听注册成功");
                 if (Environment.GetEnvironmentVariable("AURORA_TASKBAR_LIVE_CHECK") == "1")
                 {
+                    var knownHandles = WindowsTaskbar.Handles();
                     File.WriteAllText(Path.Combine(output, "live-ready.json"), "{\"ready\":true}");
-                    for (var i = 0; i < 900; i++)
+                    for (var i = 0; i < 3000; i++)
                     {
                         desktop.RefreshTaskbarAvoidance();
                         var edges = WindowsTaskbar.VisibleBottomEdges();
+                        var handles = WindowsTaskbar.Handles();
+                        foreach (var handle in knownHandles)
+                            if (DesktopLayer.ClassName(handle) is "Shell_TrayWnd" or "Shell_SecondaryTrayWnd" &&
+                                WindowsTaskbar.ReadBottomEdge(handle) is { } knownEdge && !handles.Contains(handle))
+                            {
+                                File.WriteAllText(Path.Combine(output, "discovery-failure.json"), JsonSerializer.Serialize(new { handle = handle.ToInt64(), handles = handles.Select(h => h.ToInt64()).ToArray(), known_edge = knownEdge, edges, frames }, JsonData.Options));
+                                throw new InvalidOperationException("可见任务栏丢失：直接读取已知 HWND 有边界，但发现路径未返回。");
+                            }
                         var m = Bounds(main); var d = Bounds(dock.Window!);
                         Check(edges.All(edge => !m.Intersects(edge) && !d.Intersects(edge)), "真实 Shell 采样 " + i + " 无遮挡");
-                        frames.Add(new { phase = "live-shell", sample = i, input = m, dock = d, taskbars = edges, shell_events = shellEvents });
+                        frames.Add(new { phase = "live-shell", sample = i, input = m, dock = d, taskbars = edges, taskbar_handles = handles.Select(handle => handle.ToInt64()).ToArray(), shell_events = shellEvents });
                         await Task.Delay(16);
                     }
+                    Check(true, "开始/搜索期间仍发现可见任务栏，不把枚举遗漏当成隐藏");
                 }
             }
             Check(true, "真实 Shell 位置监听正常释放");
