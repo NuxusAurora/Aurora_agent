@@ -10,6 +10,7 @@ using Microsoft.Extensions.Options;
 namespace Aurora.Gateway;
 
 public sealed record AdministratorIdentity(string Id, string Username, int Revision);
+public sealed record DesktopAccountIdentity(string Id, int Revision);
 
 // Account passwords/sessions stay separate from quota, provider keys and desktop tools.
 public sealed class AccountStore
@@ -27,6 +28,7 @@ public sealed class AccountStore
     private readonly string _dummyHash;
     private readonly object _gate = new();
     private readonly Dictionary<string, Attempts> _sources = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Attempts> _registrations = new(StringComparer.Ordinal);
     private Account[] _accounts;
     public AccountStore(string directory, TokenLedger ledger, TimeProvider? clock = null)
     {
@@ -90,6 +92,45 @@ public sealed class AccountStore
             else if (!input.Administrator) throw new ArgumentException("客户端账号需关联有效额度。");
             var account = new Account(Guid.NewGuid().ToString("N"), name, _hasher.HashPassword(this, input.Password), input.TokenId, true, _clock.GetUtcNow(), [], Administrator: input.Administrator);
             Commit([.. _accounts, account]); return Info(account);
+        }
+    }
+    public DesktopAccountIdentity Register(AccountLoginRequest input, string source)
+    {
+        var name = AccountProtocol.Username(input.Username); AccountProtocol.Password(input.Password);
+        lock (_gate)
+        {
+            var now = _clock.GetUtcNow();
+            foreach (var key in _registrations.Where(p => now - p.Value.Since >= TimeSpan.FromHours(1)).Select(p => p.Key).ToArray()) _registrations.Remove(key);
+            foreach (var key in new[] { "all", "source:" + source })
+            {
+                var bucket = _registrations.GetValueOrDefault(key) ?? new(now, 0);
+                if (bucket.Count >= (key == "all" ? 100 : 5) || _registrations.Count >= 2048 && !_registrations.ContainsKey(key))
+                    throw new GatewayFailure(429, "registration_rate", "注册尝试过多，请稍后重试。");
+                _registrations[key] = bucket with { Count = bucket.Count + 1 };
+            }
+            if (_accounts.Any(a => a.Username == name)) throw new GatewayFailure(409, "username_exists", "用户名已被使用，请更换用户名或直接登录。");
+            if (_accounts.Length >= 1000) throw new GatewayFailure(409, "account_limit", "账号数量已达上限，请联系管理员。");
+            var passwordHash = _hasher.HashPassword(this, input.Password);
+            var quota = _ledger.RegistrationQuota(name);
+            var account = new Account(Guid.NewGuid().ToString("N"), name, passwordHash, quota.Id, true, now, []);
+            try { Commit([.. _accounts, account]); }
+            catch
+            {
+                // A crash can leave an unbound zero quota; a normal failure is compensated.
+                try { _ledger.DiscardUnusedRegistration(quota.Id); } catch { }
+                throw;
+            }
+            return new(account.Id, account.Revision);
+        }
+    }
+    public (string Username, TokenInfo Quota) Profile(DesktopAccountIdentity identity)
+    {
+        lock (_gate)
+        {
+            var account = _accounts.SingleOrDefault(a => a.Id == identity.Id && a.Revision == identity.Revision && a.Enabled);
+            if (account?.TokenId is not { } id) throw Unauthorized();
+            try { return (account.Username, _ledger.Inspect(_ledger.AccessById(id))); }
+            catch (GatewayFailure) { throw Unauthorized(); }
         }
     }
     public AccountInfo Update(string id, AccountUpdate input)
@@ -164,16 +205,31 @@ public sealed class AccountStore
         }
     }
     public AccountLoginReply Login(AccountLoginRequest input, string source)
+    { lock (_gate) return IssueSession(AuthenticateDesktop(input, source)); }
+    public DesktopAccountIdentity AuthenticateDesktop(AccountLoginRequest input, string source)
     {
         lock (_gate)
         {
-            var (index, result) = Authenticate(input, source, false); var account = _accounts[index]; var now = _clock.GetUtcNow();
+            var (index, result) = Authenticate(input, source, false); var account = _accounts[index];
+            try { _ = account.TokenId is { } id ? _ledger.AccessById(id) : throw Unauthorized(); } catch (GatewayFailure) { throw Unauthorized(); }
+            var next = _accounts.ToArray(); next[index] = account with { Failures = 0, LockedUntil = null,
+                PasswordHash = result == PasswordVerificationResult.SuccessRehashNeeded ? _hasher.HashPassword(this, input.Password) : account.PasswordHash };
+            Commit(next); return new(account.Id, account.Revision);
+        }
+    }
+    public AccountLoginReply IssueSession(DesktopAccountIdentity identity)
+    {
+        lock (_gate)
+        {
+            var index = Array.FindIndex(_accounts, account => account.Id == identity.Id && account.Revision == identity.Revision && account.Enabled);
+            if (index < 0) throw Unauthorized();
+            var account = _accounts[index]; var now = _clock.GetUtcNow();
             LedgerAccess access;
             try { access = account.TokenId is { } id ? _ledger.AccessById(id) : throw Unauthorized(); } catch (GatewayFailure) { throw Unauthorized(); }
             var raw = AccountProtocol.SessionPrefix + TokenLedger.Secret();
             var expiry = new[] { now.AddDays(30), _ledger.Inspect(access).ExpiresAt }.Min();
             var updated = account with { Sessions = [.. account.Sessions.Where(session => session.ExpiresAt > now).OrderBy(session => session.ExpiresAt).TakeLast(4), new(Hash(raw), expiry)],
-                Failures = 0, LockedUntil = null, PasswordHash = result == PasswordVerificationResult.SuccessRehashNeeded ? _hasher.HashPassword(this, input.Password) : account.PasswordHash };
+                Failures = 0, LockedUntil = null };
             var values = _accounts.ToArray(); values[index] = updated; Commit(values);
             return new(raw, account.Username, expiry, _ledger.Inspect(access));
         }

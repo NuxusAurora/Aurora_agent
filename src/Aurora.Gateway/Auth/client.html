@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Aurora 账号</title><link rel="icon" href="/admin/logo.svg" type="image/svg+xml"><link rel="stylesheet" href="/auth/style.css"><script src="/auth/client.js" defer></script></head>
+<body><main class="account-page"><header><a class="brand" href="/client/" aria-label="Aurora 账号"><img src="/admin/logo.svg" width="36" height="36" alt=""><span>Aurora</span></a><button id="logout" class="text-button" disabled>退出登录</button></header>
+<p id="status" role="status" aria-live="polite">正在读取账号…</p><button id="retry" class="secondary" hidden>重新加载</button>
+<div id="account" hidden><h1>我的账号</h1><p id="username" class="intro"></p>
+<section aria-labelledby="quota-title"><div class="section-heading"><h2 id="quota-title">可用额度</h2><button id="refresh" class="text-button">刷新</button></div><p class="quota-total"><strong id="remaining">—</strong><span>Token</span></p><p id="quota-note" class="subtle"></p>
+<dl class="account-details"><div><dt>总额度</dt><dd id="limit">—</dd></div><div><dt>已用</dt><dd id="used">—</dd></div><div><dt>正在预留</dt><dd id="reserved">—</dd></div><div><dt>可用档位</dt><dd id="variants">—</dd></div><div><dt>额度到期</dt><dd id="expiry">—</dd></div></dl></section>
+<section aria-labelledby="desktop-title"><h2 id="desktop-title">桌面客户端</h2><p class="subtle">在 Aurora 中连接此账号，使用同一份额度。</p><button id="connect" class="secondary" aria-expanded="false" aria-controls="desktop-help">连接桌面客户端</button><div id="desktop-help" class="desktop-help" hidden><ol><li>打开 Aurora，点击聊天面板顶部的「账号」。</li><li>在打开的网页中登录，认证结果会自动返回 Aurora。</li></ol><p class="subtle">如果网页由 Aurora 打开，完成登录后请返回客户端查看连接结果。</p></div></section>
+</div></main></body></html>

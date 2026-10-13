@@ -27,6 +27,8 @@ public static class Program
         builder.Services.AddSingleton(_ => new TokenLedger(options.DataDirectory, clock));
         builder.Services.AddSingleton(_ => new ProviderSettings(options, clock));
         builder.Services.AddSingleton(sp => new AccountStore(options.DataDirectory, sp.GetRequiredService<TokenLedger>(), clock));
+        builder.Services.AddSingleton(sp => new BrowserLoginStore(sp.GetRequiredService<AccountStore>(), clock));
+        builder.Services.AddSingleton(sp => new ClientAccess(sp.GetRequiredService<AccountStore>(), clock));
         builder.Services.AddSingleton(sp => new AdminAccess(options.AdminKey, sp.GetRequiredService<AccountStore>(), clock));
         builder.Services.AddSingleton(_ => new HttpClient(upstream ?? new SocketsHttpHandler
             { AllowAutoRedirect = false, UseCookies = false }, true) { Timeout = Timeout.InfiniteTimeSpan });
@@ -53,9 +55,13 @@ public static class Program
         app.Use(app.Services.GetRequiredService<AdminAccess>().Authorize);
         app.Use(async (context, next) =>
         {
-            if (context.Request.Path == "/v1/login")
+            if (context.Request.Path == "/v1/login" || context.Request.Path.StartsWithSegments("/auth") || context.Request.Path.StartsWithSegments("/client") || context.Request.Path.StartsWithSegments("/v1/browser-login"))
             {
-                context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>()!.MaxRequestBodySize = 4096;
+                context.Response.Headers["Referrer-Policy"] = "no-referrer";
+                context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+                context.Response.Headers["X-Frame-Options"] = "DENY";
+                var limit = context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
+                if (limit is not null) limit.MaxRequestBodySize = 4096;
                 if (!context.Request.IsHttps && (context.Connection.RemoteIpAddress is not { } address || !System.Net.IPAddress.IsLoopback(address)))
                     throw new GatewayFailure(403, "login_transport", "账号登录需要HTTPS或本机SSH隧道。");
                 if (!context.Request.IsHttps && !(context.Request.Host.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
@@ -63,13 +69,17 @@ public static class Program
                     throw new GatewayFailure(403, "login_host", "本机登录地址无效。");
                 if (context.Request.Headers.ContainsKey("Origin") && context.Request.Headers.Origin != $"{context.Request.Scheme}://{context.Request.Host}")
                     throw new GatewayFailure(403, "login_origin", "拒绝跨站登录请求。");
+                if ((context.Request.Path.StartsWithSegments("/auth") || context.Request.Path.StartsWithSegments("/client")) && context.Request.Method != "GET" && context.Request.Headers.Origin != $"{context.Request.Scheme}://{context.Request.Host}")
+                    throw new GatewayFailure(403, "login_origin", "拒绝跨站登录请求。");
             }
             await next(context);
         });
         AdminSite.Map(app);
+        BrowserLoginSite.Map(app);
         app.MapGet("/health", (ProviderSettings provider) => new { status = "ok", provider_configured = provider.Snapshot().Key is not null });
         app.MapPost("/admin/tokens", (IssueTokenRequest request, TokenLedger ledger) => Results.Json(ledger.Issue(request), JsonData.Options));
         app.MapGet("/admin/tokens", (TokenLedger ledger) => Results.Json(ledger.List(), JsonData.Options));
+        app.MapPut("/admin/tokens/{id}", (string id, QuotaUpdate request, TokenLedger ledger) => Results.Json(ledger.UpdateLimit(id, request.TokenLimit), JsonData.Options));
         app.MapDelete("/admin/tokens/{id}", (string id, TokenLedger ledger) => { ledger.Revoke(id); return Results.NoContent(); });
         app.MapPost("/v1/login", (HttpContext context, AccountLoginRequest request, AccountStore accounts) =>
             Results.Json(accounts.Login(request, context.Connection.RemoteIpAddress?.ToString() ?? "unknown"), JsonData.Options));

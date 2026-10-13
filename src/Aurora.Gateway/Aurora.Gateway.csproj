@@ -2,4 +2,5 @@
   <PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><TreatWarningsAsErrors>true</TreatWarningsAsErrors></PropertyGroup>
   <ItemGroup><ProjectReference Include="../ClearDesk.GatewayProtocol/ClearDesk.GatewayProtocol.csproj" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="Admin/*" /></ItemGroup>
+  <ItemGroup><EmbeddedResource Include="Auth/*" /></ItemGroup>
 </Project>

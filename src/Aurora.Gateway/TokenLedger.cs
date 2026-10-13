@@ -19,6 +19,7 @@ public sealed class LedgerAccess
     internal LedgerAccess(string id) => Id = id;
 }
 public sealed record UsageDetails(string Variant, string Model, string Outcome, long? InputTokens, long? OutputTokens);
+public sealed record QuotaUpdate(long TokenLimit);
 public sealed record UsageEvent(string Id, DateTimeOffset At, string TokenId, string Variant, string Model,
     string Outcome, long? InputTokens, long? OutputTokens, long ChargedTokens, bool Estimated);
 
@@ -45,7 +46,7 @@ public sealed class TokenLedger : IDisposable
             _entries = File.Exists(_path) ? JsonSerializer.Deserialize<Entry[]>(File.ReadAllBytes(_path), JsonData.Options)
                 ?? throw new InvalidDataException("令牌账本为空。") : [];
             if (_entries.Length > 1000 || _entries.Any(e => e is null || e.Id is not { Length: 32 } || e.Hash is not { Length: 64 } ||
-                e.Label is not { Length: >= 1 and <= 80 } || e.TokenLimit <= 0 || e.UsedTokens < 0 ||
+                e.Label is not { Length: >= 1 and <= 80 } || e.TokenLimit < 0 || e.UsedTokens < 0 ||
                 e.Variants is not { Length: >= 1 and <= 2 } || e.Variants.Any(v => v is not ("light" or "pro")) ||
                 e.Reservations is null || e.Reservations.Values.Any(v => v <= 0)) ||
                 _entries.Select(e => e.Id).Distinct().Count() != _entries.Length || _entries.Select(e => e.Hash).Distinct().Count() != _entries.Length)
@@ -65,7 +66,7 @@ public sealed class TokenLedger : IDisposable
     public IssuedToken Issue(IssueTokenRequest request)
     {
         if (request.Label is not { Length: >= 1 and <= 80 } || string.IsNullOrWhiteSpace(request.Label) ||
-            request.TokenLimit is < 1 or > 1_000_000_000_000 || request.ValidDays is < 1 or > 365 ||
+            request.TokenLimit is < 0 or > 1_000_000_000_000 || request.ValidDays is < 1 or > 365 ||
             request.Variants is not { Length: >= 1 and <= 2 } || request.Variants.Any(v => v is not ("light" or "pro")) ||
             request.Variants.Distinct().Count() != request.Variants.Length)
             throw new GatewayFailure(400, "invalid_token", "令牌名称、额度、有效期或档位无效。");
@@ -80,6 +81,29 @@ public sealed class TokenLedger : IDisposable
         }
     }
     public TokenInfo[] List() { lock (_gate) return _entries.Select(Info).ToArray(); }
+    internal TokenInfo RegistrationQuota(string username) => Issue(new("账号 " + username, 0, 365, ["light", "pro"])).Info;
+    // Only compensates a failed registration before its account is published.
+    internal void DiscardUnusedRegistration(string id)
+    {
+        lock (_gate)
+        {
+            var entry = _entries.Single(e => e.Id == id);
+            if (entry.TokenLimit != 0 || entry.UsedTokens != 0 || entry.Reservations.Count != 0 || entry.Usage is { Length: > 0 })
+                throw new InvalidOperationException("不能移除已使用额度。");
+            Commit(_entries.Where(e => e.Id != id).ToArray());
+        }
+    }
+    public TokenInfo UpdateLimit(string id, long tokenLimit)
+    {
+        if (tokenLimit is < 0 or > 1_000_000_000_000) throw new GatewayFailure(400, "invalid_quota", "额度需为0至1000000000000的整数。");
+        lock (_gate)
+        {
+            var index = FindId(id); var entry = _entries[index];
+            if (tokenLimit < checked(entry.UsedTokens + entry.Reservations.Values.Sum()))
+                throw new GatewayFailure(400, "quota_in_use", "总额度不能低于已用与正在预留的用量。");
+            var next = _entries.ToArray(); next[index] = entry with { TokenLimit = tokenLimit }; Commit(next); return Info(next[index]);
+        }
+    }
     public UsageEvent[] Activity() { lock (_gate) return _entries.SelectMany(e => e.Usage ?? []).OrderByDescending(e => e.At).ToArray(); }
     private int Find(string token)
     {

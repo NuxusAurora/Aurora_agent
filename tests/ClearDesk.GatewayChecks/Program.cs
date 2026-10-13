@@ -22,6 +22,25 @@ if (args is ["--settings", var settingsDirectory])
     Console.WriteLine("PASS Windows DPAPI token authenticates against deployed gateway; ID="+info.Id);
     return;
 }
+if (args.Length == 2 && args[0] == "--browser-preview")
+{
+    var directory = args[1]; Directory.CreateDirectory(directory);
+    await using var preview = Aurora.Gateway.Program.Build(new(directory, TokenLedger.Secret(), null, new("https://provider.invalid/")));
+    preview.Urls.Clear(); preview.Urls.Add("http://127.0.0.1:0");
+    var quota = preview.Services.GetRequiredService<TokenLedger>().Issue(new("浏览器验收额度",100000,90,["light","pro"]));
+    preview.Services.GetRequiredService<AccountStore>().Create(new("preview_user", "PreviewFixture!234", quota.Info.Id));
+    await preview.StartAsync();
+    using var browserPreviewHttp = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false }) { Timeout = TimeSpan.FromSeconds(15) };
+    File.WriteAllText(Path.Combine(directory, "endpoint.txt"), preview.Urls.Single());
+    try
+    {
+        var reply = await BrowserAccountLogin.LoginAsync(browserPreviewHttp, new(preview.Urls.Single()), default,
+            uri => File.WriteAllText(Path.Combine(directory, "auth-url.txt"), uri.AbsoluteUri));
+        File.WriteAllText(Path.Combine(directory, "browser-result.json"), JsonSerializer.Serialize(new { reply.Username, reply.ExpiresAt, quota_id = reply.Quota.Id, returned = true }, JsonData.Options));
+    }
+    catch (Exception error) { File.WriteAllText(Path.Combine(directory,"browser-error.txt"), error.GetType().Name); }
+    await preview.WaitForShutdownAsync(); return;
+}
 if (args.Length == 2 && args[0] is "--site-preview" or "--setup-preview")
 {
     var previewDirectory = args[1]; var setupPreview = args[0] == "--setup-preview";
@@ -54,6 +73,8 @@ await SharedToolChecks.RunAsync(root, Check);
 await NativeToolChecks.RunAsync(root, Check);
 await AccountChecks.RunAsync(root, Check);
 await AdminPasswordChecks.RunAsync(root, Check);
+await BrowserLoginChecks.RunAsync(root, Check);
+await RegistrationChecks.RunAsync(root, Check);
 var ledgerPath = Path.Combine(root, "ledger-unit");
 IssuedToken durable;
 using (var ledger = new TokenLedger(ledgerPath, clock))

@@ -13,6 +13,7 @@ test ! -e "/opt/aurora-gateway/releases/$version"
 cp -a "$release" "/opt/aurora-gateway/releases/$version"
 chown -R root:root "/opt/aurora-gateway/releases/$version"
 chmod -R go-w "/opt/aurora-gateway/releases/$version"
+chmod 755 "/opt/aurora-gateway/releases/$version"
 chmod 755 "/opt/aurora-gateway/releases/$version/Aurora.Gateway"
 if test ! -e /etc/aurora-gateway/credentials.env; then
     umask 077

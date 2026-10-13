@@ -45,12 +45,17 @@ public static partial class AccountProtocol
         });
         var bytes = await GatewayValidation.ReadBoundedAsync(response.Content, 8192, cancellation);
         var result = JsonSerializer.Deserialize<AccountLoginReply>(bytes, JsonData.Options);
-        if (result is null || !IsSession(result.AccessToken) || result.Username != name || result.ExpiresAt <= DateTimeOffset.UtcNow ||
+        ValidateReply(result);
+        if (result.Username != name) throw new InvalidDataException("登录账号与请求不匹配。");
+        cancellation.ThrowIfCancellationRequested(); return result;
+    }
+    public static void ValidateReply([System.Diagnostics.CodeAnalysis.NotNull] AccountLoginReply? result)
+    {
+        if (result is null || !IsSession(result.AccessToken) || result.Username != Username(result.Username) || result.ExpiresAt <= DateTimeOffset.UtcNow ||
             result.ExpiresAt > DateTimeOffset.UtcNow.AddDays(31) || result.Quota is null || result.Quota.Revoked || result.Quota.TokenLimit < 0 ||
             result.Quota.UsedTokens < 0 || result.Quota.ReservedTokens < 0 || result.Quota.ExpiresAt < result.ExpiresAt ||
             result.Quota.Variants is not { Length: > 0 and <= 2 } || result.Quota.Variants.Any(v => v is not ("light" or "pro")))
             throw new InvalidDataException("服务器未返回有效的登录结果。");
-        cancellation.ThrowIfCancellationRequested(); return result;
     }
     public static async Task LogoutAsync(HttpClient http, Uri endpoint, string credential, CancellationToken cancellation)
     {
