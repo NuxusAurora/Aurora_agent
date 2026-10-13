@@ -104,7 +104,7 @@ internal static class AgentVariantProbe
             main.Request.Text = string.Concat(Enumerable.Repeat("很长的草稿。", 14));
             main.ProVariant.IsChecked = true; await Task.Delay(250);
             Toggle(); await Task.Delay(100); await Render();
-            Require(main.Height == 44 && !main.MessageRotation.HasAnimatedProperties, "收起时中心提示抢占了模式切换。");
+            Require(!main.HistoryExpanded && main.Height >= 44 && !main.MessageRotation.HasAnimatedProperties, "收起时中心提示抢占了模式切换。");
             if (SystemParameters.ClientAreaAnimation) Require(main.IsVariantTransitioning, "开合聊天提前中断了模式切换。");
             UnclippedMark();
             Toggle(); await SettleVariant(); main.Request.Clear();

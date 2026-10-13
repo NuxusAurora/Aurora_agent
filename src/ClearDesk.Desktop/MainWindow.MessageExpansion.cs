@@ -105,24 +105,16 @@ public partial class MainWindow
             content.Measure(new Size(Math.Max(1, Request.ActualWidth), double.PositiveInfinity));
             height = Math.Clamp(Math.Ceiling(content.DesiredSize.Height) + 16, CompactHeight, Math.Max(CompactHeight, Math.Min(240, _screen.Height - 48)));
         }
-        InputRow.Height = new GridLength(Math.Max(28, height - 16));
-        HistoryPane.Visibility = _historyExpanded ? Visibility.Visible : Visibility.Collapsed;
+        var inputHeight = Math.Max(28, height - 16);
         if (_historyExpanded)
         {
             var maximum = Math.Max(CompactHeight, Math.Min(440, _screen.Height - 48));
             // Give the transcript space while keeping the editable input at the bottom.
             height = Math.Min(maximum, height + 260);
-            InputRow.Height = new GridLength(Math.Min(InputRow.Height.Value, Math.Max(28, height - 140)));
-        }
-        if (Math.Abs(Height - height) > 0.1)
-        {
-            var x = _screen.X + Math.Max(0, _screen.Width - Width - 24);
-            var y = _screen.Y + Math.Max(0, _screen.Height - height - 24);
-            // The native host batches size, position and clip before exposing the new frame.
-            if (_placeInput is { } place) place(x, y, height);
-            else { Height = height; Left = x; Top = y; }
+            inputHeight = Math.Min(inputHeight, Math.Max(28, height - 140));
         }
         RefreshChatHistory();
+        UpdateChatBounds(height, inputHeight);
         RefreshMessageHint();
     }
 
@@ -198,6 +190,7 @@ public partial class MainWindow
     {
         _messageClosed = true;
         _messageRefresh?.Abort(); _messageRefresh = null;
+        StopChatBoundsMotion();
         _placeInput = null;
         CloseChatHistory();
         StopMessageMotion();

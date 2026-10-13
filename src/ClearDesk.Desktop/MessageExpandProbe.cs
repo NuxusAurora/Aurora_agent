@@ -28,9 +28,11 @@ internal static class MessageExpandProbe
             await Task.Delay(80);
             var activeHint = main.MessageRotation.HasAnimatedProperties;
             var activeFeet = main.ThinkingRotation.HasAnimatedProperties;
+            var activeBounds = !main.ChatBoundsMotionClean;
             if (SystemParameters.ClientAreaAnimation && (!activeHint || !activeFeet)) throw new InvalidOperationException("关闭验收没有同时启动提示和反向过渡。");
+            if (SystemParameters.ClientAreaAnimation && !activeBounds) throw new InvalidOperationException("关闭验收没有活动的高度过渡。");
             main.Closed += (_, _) => File.WriteAllText(Path.Combine(output, "active-close.json"), JsonSerializer.Serialize(new
-            { passed = main.MessageMotionClean && !main.ThinkingRotation.HasAnimatedProperties, active_hint_before_close = activeHint, active_feet_before_close = activeFeet, all_clocks_removed = main.MessageMotionClean }, JsonData.Options));
+            { passed = main.MessageMotionClean && !main.ThinkingRotation.HasAnimatedProperties && main.ChatBoundsMotionClean, active_hint_before_close = activeHint, active_feet_before_close = activeFeet, active_bounds_before_close = activeBounds, bounds_timer_removed = main.ChatBoundsMotionClean, all_clocks_removed = main.MessageMotionClean }, JsonData.Options));
             main.Close();
         }
         catch (Exception error) { File.WriteAllText(Path.Combine(output, "error.txt"), error.ToString()); Application.Current.Shutdown(1); }
@@ -42,13 +44,22 @@ internal static class MessageExpandProbe
         try
         {
             void Require(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
-            async Task Render(string? name = null)
+            void SaveFrame(string name)
             {
-                await main.Dispatcher.InvokeAsync(main.UpdateLayout, DispatcherPriority.ApplicationIdle);
-                if (name is null) return;
                 var bitmap = new RenderTargetBitmap((int)Math.Ceiling(main.ActualWidth), (int)Math.Ceiling(main.ActualHeight), 96, 96, PixelFormats.Pbgra32);
                 bitmap.Render(main); var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
                 using var file = File.Create(Path.Combine(output, name + ".png")); encoder.Save(file);
+            }
+            async Task Render(string? name = null, bool settle = true)
+            {
+                await main.Dispatcher.InvokeAsync(main.UpdateLayout, settle ? DispatcherPriority.ApplicationIdle : DispatcherPriority.Normal);
+                if (settle)
+                {
+                    for (var attempt = 0; !main.ChatBoundsMotionClean && attempt < 100; attempt++) await Task.Delay(16);
+                    Require(main.ChatBoundsMotionClean, "开合动画没有结束。");
+                    main.UpdateLayout();
+                }
+                if (name is not null) SaveFrame(name);
             }
             void Click()
             {
@@ -58,6 +69,56 @@ internal static class MessageExpandProbe
             }
             IconRect Bounds() => ShellDesktopIcons.Bounds(new WindowInteropHelper(main).Handle) ?? throw new InvalidOperationException("没有原生输入窗口。");
             await Render("idle");
+            // Observe the production window over time, rather than accepting a final size
+            // as evidence that opening has an animation.
+            var motionFrames = new List<object>();
+            var intermediateHeights = new HashSet<int>();
+            var bottom = Bounds().Y + Bounds().Height;
+            var inputTop = main.MarkToggle.PointToScreen(new Point(0, 0)).Y;
+            var motionStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+            Click();
+            for (var frame = 0; frame < 30; frame++)
+            {
+                main.UpdateLayout();
+                var bounds = Bounds();
+                var frameInputTop = main.MarkToggle.PointToScreen(new Point(0, 0)).Y;
+                motionFrames.Add(new { frame, milliseconds = System.Diagnostics.Stopwatch.GetElapsedTime(motionStarted).TotalMilliseconds, height = main.Height, bounds, input_top = frameInputTop });
+                if (main.Height > 45 && !main.ChatBoundsMotionClean) intermediateHeights.Add((int)Math.Round(main.Height));
+                Require(Math.Abs(bounds.Y + bounds.Height - bottom) <= 1, "开合动画移动了下沿。");
+                Require(Math.Abs(frameInputTop - inputTop) <= 1, "开合动画移动了单行输入位置。");
+                if (frame < 18) SaveFrame("opening-" + frame.ToString("D2"));
+                await Task.Delay(16);
+            }
+            File.WriteAllText(Path.Combine(output, "opening-motion.json"), JsonSerializer.Serialize(new { intermediate_heights = intermediateHeights.Count, frames = motionFrames }, JsonData.Options));
+            Require(!SystemParameters.ClientAreaAnimation || intermediateHeights.Count >= 3, "聊天高度直接跳到最终值，没有展开动画。");
+            var fullHistoryHeight = main.Height;
+            Require(main.ChatBoundsMotionClean && fullHistoryHeight > 44, "展开没有到达最终高度。");
+            Click();
+            var closingStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+            var closingHeights = new HashSet<int>();
+            var closingFrames = new List<object>();
+            for (var frame = 0; frame < 30; frame++)
+            {
+                main.UpdateLayout(); var bounds = Bounds();
+                closingFrames.Add(new { frame, milliseconds = System.Diagnostics.Stopwatch.GetElapsedTime(closingStarted).TotalMilliseconds, height = main.Height, bounds, history_visible = main.HistoryPane.IsVisible });
+                if (main.Height > 45 && main.Height < fullHistoryHeight - 1) closingHeights.Add((int)Math.Round(main.Height));
+                Require(Math.Abs(bounds.Y + bounds.Height - bottom) <= 1, "收起动画移动了下沿。");
+                if (!main.ChatBoundsMotionClean) Require(main.HistoryPane.IsVisible && !main.HistoryPane.IsHitTestVisible, "收起期间提前隐藏记录或仍可操作。");
+                if (frame < 18) SaveFrame("closing-" + frame.ToString("D2"));
+                await Task.Delay(16);
+            }
+            File.WriteAllText(Path.Combine(output, "closing-motion.json"), JsonSerializer.Serialize(new { intermediate_heights = closingHeights.Count, frames = closingFrames }, JsonData.Options));
+            Require(!SystemParameters.ClientAreaAnimation || closingHeights.Count >= 3, "聊天高度直接收起，没有收起动画。");
+            Require(main.Height == 44 && main.ChatBoundsMotionClean && !main.HistoryPane.IsVisible, "收起未完成清理。");
+            Click(); await Task.Delay(70);
+            var reverseHeight = main.Height;
+            Click();
+            Require(Math.Abs(main.Height - reverseHeight) <= 0.01, "快速反向跳到目标高度。");
+            await Task.Delay(70); var reopeningHeight = main.Height; Click();
+            Require(Math.Abs(main.Height - reopeningHeight) <= 0.01, "再次展开没有衔接当前高度。");
+            await Render();
+            Require(main.HistoryExpanded && main.Height == fullHistoryHeight, "旧开合回调覆盖了最新选择。");
+            Click(); await Render();
             var compactBounds = Bounds();
             var compactInputTop = main.MarkToggle.PointToScreen(new Point(0, 0)).Y;
             try
@@ -116,7 +177,7 @@ internal static class MessageExpandProbe
             Require(!SystemParameters.ClientAreaAnimation || hintTo > hintFrom && main.ThinkingRotation.Angle == 0, "没有单独旋转中央六边形。");
             var fixedCenter = main.CenterHexagon.TransformToAncestor(main.AgentMark).Transform(new Point(16, 16));
             Require((fixedCenter - new Point(14, 14)).Length < 0.001, "六边形旋转偏离标志中心。");
-            Click(); await Task.Delay(140); await Render("expanded");
+            Click(); await Task.Delay(140); await Render("expanded", settle: false);
             var reversedAngle = main.ThinkingRotation.Angle;
             var expandedBounds = Bounds();
             Require(main.HistoryExpanded && main.Height > 44 && main.ChatHistory[^1].Text == sentence && !main.FeedbackScroll.IsVisible && !main.MessageRotation.HasAnimatedProperties, "点击后未在记录里展开完整文字或六边形未停止提示。");
@@ -130,12 +191,13 @@ internal static class MessageExpandProbe
             Require(!main.HistoryExpanded && main.Height == 44 && main.FullFeedback == sentence, "第二次点击没有收起或丢失全文。");
             // Rapid toggles must reverse from the current angle, retain final state,
             // and finish at a symmetric resting orientation without a stale callback.
-            await Task.Delay(70); var beforeRapid = main.ThinkingRotation.Angle;
+            // Start a fresh motion before reversing it while both transitions run.
+            Click(); await Task.Delay(70); var beforeRapid = main.ThinkingRotation.Angle;
             var rapidStarted = System.Diagnostics.Stopwatch.GetTimestamp();
-            Click(); await Render(); var afterRapid = main.ThinkingRotation.Angle;
+            Click(); await Render(settle: false); var afterRapid = main.ThinkingRotation.Angle;
             Require(!SystemParameters.ClientAreaAnimation || Math.Abs(afterRapid - beforeRapid) < 12,
                 $"连续点击出现角度跳变：before={beforeRapid}, after={afterRapid}, elapsed_ms={System.Diagnostics.Stopwatch.GetElapsedTime(rapidStarted).TotalMilliseconds}。");
-            await Task.Delay(70); Click(); await Task.Delay(450); await Render();
+            await Task.Delay(450); await Render();
             Require(!main.HistoryExpanded && main.ThinkingRotation.Angle == 0 && main.MessageOverflow, "连续点击留下过渡或旧状态。");
             main.Request.Text = sentence;
             await Render("long-input");
@@ -186,9 +248,11 @@ internal static class MessageExpandProbe
                 cancellation_cleans_expansion = true, width = main.Width, compact_height = 44,
                 empty_history_opens = true, history_preserves_success_clarification_and_errors = true,
                 history_scroll_preserves_reader_position = true, cancellation_is_recorded = true,
-                history_keeps_draft = true, current_session_only = true,
+                history_keeps_draft = true, isolated_probe_history = true,
                 resize_frames_checked = resizeFrames.Count, exposed_resize_frames = exposedResizeFrames,
                 redraw_restored_after_click_and_failure = true, input_fixed_in_first_frame = true,
+                smooth_opening_heights = intermediateHeights.Count, smooth_closing_heights = closingHeights.Count,
+                rapid_height_reversal = true, bounds_timer_removed = main.ChatBoundsMotionClean,
                 compact_bounds = compactBounds, expanded_bounds = expandedBounds, expanded_native = expandedNative
             }, JsonData.Options));
             main.Closed += (_, _) => File.WriteAllText(Path.Combine(output, "message-close.json"), JsonSerializer.Serialize(new { passed = main.MessageMotionClean && !main.IsBusy && !main.ThinkingRotation.HasAnimatedProperties && main.ChatHistory.Count == 0, closes_all_message_motion = main.MessageMotionClean, history_cleared = main.ChatHistory.Count == 0 }, JsonData.Options));
