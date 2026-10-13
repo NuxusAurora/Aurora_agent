@@ -10,6 +10,8 @@
 
 双击项目根目录的 `启动Aurora.cmd`；缺少可执行程序时，脚本自动按当前源码发布为 `artifacts/app/Aurora.exe`。发布后也可以直接双击该程序。需要 .NET 10 桌面运行时及已配置的Aurora网关；供应商密钥仅在服务器。客户端和本机工具不依赖Codex安装、登录、CLI、插件或用量。没有网关配置时明确提示账号入口，不再回退启动Codex。
 
+独立单文件版：直接双击 `artifacts/exe/Aurora.exe`，Windows x64，已包含 .NET 10 桌面运行时，只需复制这个文件。AI 请求仍需通过「账号」登录已配置的 Aurora 网关；本机配置继续保存在 `%LOCALAPPDATA%/ClearDesk`。重建方式见下方「单文件 exe 发布」，产物和运行证据见[单文件发布验证](docs/exe-publish-verification.md)。
+
 历史CLI接入及迁移前证据保留在 [Luna 接入验证](docs/model-luna-verification.md)，不作为当前产品前提。原生工具、确认方式、限制与实际证据见 [Aurora原生工具](docs/native-tools-verification.md)。旧上下文/配置不删除，当前网关语义上下文继续独立持久化。
 
 界面默认是一个 360×44 的深色输入条（WPF 逻辑尺寸），没有标题、状态文字或示例。点击左侧标志，在输入框上方展开已保存的聊天记录，再点一次收起；可用滚轮或右侧细滚动条查看旧消息。记录保留你的原话、回复、每项实际执行结果、澄清、失败和取消；成功回执只在记录里显示。展开后仍可输入，提交或取消保持记录展开，收起不会清空草稿。聊天全文每条消息自动保存，程序重启后恢复；启动仍保持紧凑输入条。
@@ -184,6 +186,20 @@ rtk git push -u origin codex/desktop-agent-v01
 | src/ClearDesk.Desktop/DesktopLookProbe.cs | 模板/存储/表面故障及取消、实际整套布局、真实 AI 与原图标恢复验收 |
 | tests/ClearDesk.Checks/Program.cs | 核心边界与失败行为检查 |
 | scripts/run.ps1、启动Aurora.cmd | 无构建产物时自动发布并启动 |
+
+## 单文件 exe 发布
+
+发布脚本为 `scripts/publish.ps1`，调用现有 `src/ClearDesk.Desktop/ClearDesk.Desktop.csproj`，使用 Release、win-x64、自包含和单文件发布；保留完整 WPF/反射能力，不裁剪程序集，原生运行库随 exe 内置并在首次启动时解压到系统临时目录。默认只输出 `artifacts/exe/Aurora.exe`，无配套 DLL、运行时配置文件或 PDB；已有的 `启动Aurora.cmd` 继续使用 `artifacts/app`。
+
+在项目根目录运行，需要 .NET 10 SDK：
+
+```powershell
+rtk proxy powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/publish.ps1
+```
+
+`-OutputDirectory <目录>` 可指定交付目录；`-ArtifactsPath <本任务独立构建目录>` 可指定构建缓存。默认构建缓存为系统临时目录下唯一的 `codex-work/aurora-publish-<GUID>`，脚本结束清理；显式传入的缓存由调用者清理。脚本不启动应用或写入账号、聊天、组件配置。发布失败返回非零退出。
+
+单文件运行验收使用同一个 exe 的 `--native-tools-smoke`、`--connection-smoke`、`--message-smoke`，每项指定独立输出目录；分别覆盖工具进程/确认、账号窗口和聊天/原生区域。后两项可从只含 exe 的目录启动，验收使用替换规划器/账号服务和独立数据，无真实模型请求。当前证据见[单文件发布验证](docs/exe-publish-verification.md)。
 
 ## 开发与验证
 
