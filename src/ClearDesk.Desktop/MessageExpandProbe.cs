@@ -52,11 +52,17 @@ internal static class MessageExpandProbe
             IconRect Bounds() => ShellDesktopIcons.Bounds(new WindowInteropHelper(main).Handle) ?? throw new InvalidOperationException("没有原生输入窗口。");
             await Render("idle");
             var compactBounds = Bounds();
+            Require(main.MarkToggle.IsEnabled && main.ChatHistory.Count == 0 && !main.HistoryExpanded, "空会话不能点击标志。");
+            Click(); await Render("empty-history");
+            Require(main.HistoryExpanded && main.HistoryPane.IsVisible && main.HistoryEmpty.IsVisible && main.Height > 44, "空会话未展开记录视图。");
+            Click(); await Render();
             main.ShowExternalError("请稍后再试。");
             await Render("short");
-            Require(!main.MessageOverflow && !main.MessageExpanded && !main.MarkToggle.IsEnabled && main.MessageMotionClean, "短句错误启动展开提示。");
+            await Task.Delay(400);
+            Require(!main.MessageOverflow && !main.MessageExpanded && main.MarkToggle.IsEnabled && main.MessageMotionClean, "短句错误启动展开提示。");
             Click(); await Render();
-            Require(main.Height == 44 && !main.MessageExpanded, "短句点击改变了尺寸。");
+            Require(main.HistoryExpanded && main.Height > 44 && !main.MessageExpanded && main.ChatHistory.Single().Text == "请稍后再试。", "短句时不能查看聊天记录。");
+            Click(); await Task.Delay(400); await Render();
             const string sentence = "可以把时钟放到左上角，歌词放到右侧，再在底栏里保留 Codex、Bilibili、Word 和 VS Code。你也可以继续告诉我每个组件的位置、大小和颜色，我会按你的要求逐项调整，并保留这段完整说明。";
             main.ShowExternalError(sentence);
             await Render("overflow");
@@ -69,7 +75,7 @@ internal static class MessageExpandProbe
             Click(); await Task.Delay(140); await Render("expanded");
             var reversedAngle = main.ThinkingRotation.Angle;
             var expandedBounds = Bounds();
-            Require(main.MessageExpanded && main.Height > 44 && main.Feedback.Text == sentence && main.Feedback.TextTrimming == TextTrimming.None && !main.MessageRotation.HasAnimatedProperties, "点击后没有展开完整文字或六边形未停止提示。");
+            Require(main.HistoryExpanded && main.Height > 44 && main.ChatHistory[^1].Text == sentence && !main.FeedbackScroll.IsVisible && !main.MessageRotation.HasAnimatedProperties, "点击后未在记录里展开完整文字或六边形未停止提示。");
             Require(!SystemParameters.ClientAreaAnimation || reversedAngle < -1, "外侧三角块没有反向旋转。");
             var dpi = VisualTreeHelper.GetDpi(main).DpiScaleY;
             Require(expandedBounds.Width == compactBounds.Width && Math.Abs(expandedBounds.Height - main.Height * dpi) <= 1 && Math.Abs((expandedBounds.Y + expandedBounds.Height) - (compactBounds.Y + compactBounds.Height)) <= 1, "展开原生容器未同步变大或下沿移动。");
@@ -77,34 +83,51 @@ internal static class MessageExpandProbe
             await Task.Delay(280); await Render();
             Require(main.MessageMotionClean && main.ThinkingRotation.Angle == 0, "展开过渡未清理。");
             Click(); await Render("collapsed");
-            Require(!main.MessageExpanded && main.Height == 44 && main.FullFeedback == sentence, "第二次点击没有收起或丢失全文。");
+            Require(!main.HistoryExpanded && main.Height == 44 && main.FullFeedback == sentence, "第二次点击没有收起或丢失全文。");
             // Rapid toggles must reverse from the current angle, retain final state,
             // and finish at a symmetric resting orientation without a stale callback.
             await Task.Delay(70); var beforeRapid = main.ThinkingRotation.Angle;
             Click(); await Render(); var afterRapid = main.ThinkingRotation.Angle;
             Require(!SystemParameters.ClientAreaAnimation || Math.Abs(afterRapid - beforeRapid) < 12, "连续点击出现角度跳变。");
             await Task.Delay(70); Click(); await Task.Delay(450); await Render();
-            Require(!main.MessageExpanded && main.ThinkingRotation.Angle == 0 && main.MessageOverflow, "连续点击留下过渡或旧状态。");
+            Require(!main.HistoryExpanded && main.ThinkingRotation.Angle == 0 && main.MessageOverflow, "连续点击留下过渡或旧状态。");
             main.Request.Text = sentence;
             await Render("long-input");
             Click(); await Task.Delay(400); await Render("input-expanded");
             Require(main.MessageExpanded && main.Request.Text == sentence && main.Request.TextWrapping == TextWrapping.Wrap && !main.Feedback.IsVisible, "长输入不能完整展开或旧提示叠加。");
             main.Request.Text = "左上角";
             await Render();
-            Require(!main.MessageExpanded && !main.MessageOverflow && main.Height == 44 && main.MessageMotionClean, "改成短输入没有恢复紧凑入口。");
+            Require(!main.MessageExpanded && !main.MessageOverflow && main.HistoryExpanded && main.MessageMotionClean, "改成短输入关闭了正在浏览的聊天记录。");
+            Click(); await Task.Delay(400); await Render();
             main.Request.Clear();
             var enormous = string.Join('\n', Enumerable.Repeat(sentence, 18));
             main.ShowExternalError(enormous); await Render(); Click(); await Task.Delay(400); await Render("scrollable");
-            Require(main.MessageExpanded && main.Height <= 240 && main.FullFeedback == enormous && main.Feedback.Text == enormous && main.FeedbackScroll.ScrollableHeight > 0, "超长全文丢失或超出可用空间。");
-            main.FeedbackScroll.ScrollToBottom(); await Render();
-            Require(main.FeedbackScroll.VerticalOffset > 0, "超长句不可滚动查看末尾。");
+            Require(main.HistoryExpanded && main.Height <= Math.Min(440, SystemParameters.WorkArea.Height / 2 - 48) && main.FullFeedback == enormous && main.ChatHistory[^1].Text == enormous && main.HistoryScroll.ScrollableHeight > 0 && !main.FeedbackScroll.IsVisible, "超长记录丢失、重复展示或超出可用空间。");
+            main.HistoryScroll.ScrollToBottom(); await Render();
+            Require(main.HistoryScroll.VerticalOffset > 0, "超长记录不可滚动查看末尾。");
+            Require(main.HistoryScroll.ScrollableHeight > 0, "超长聊天记录不能滚动。");
+            main.HistoryScroll.ScrollToTop(); await Render();
+            main.ShowExternalError("滚动位置应保留。"); await Render();
+            Require(main.HistoryScroll.VerticalOffset == 0, "新消息打断了旧记录的浏览位置。");
+            Click(); await Task.Delay(400); await Render();
+            var beforeSuccess = main.ChatHistory.Count;
+            await main.RunRequestAsync("显示时钟"); await Render();
+            Require(main.ChatHistory.Count == beforeSuccess + 2 && main.ChatHistory[^2] == new MainWindow.ChatMessage("你", "显示时钟") && main.ChatHistory[^1].Speaker == "Aurora" && main.ChatHistory[^1].Text.Length > 0 && main.Height == 44, "成功请求未成对记录或紧凑入口自动展开。");
+            await main.RunRequestAsync("需要补充");
+            await main.RunRequestAsync("连接失败");
+            await main.RunRequestAsync("无效操作");
+            Require(main.ChatHistory.Any(message => message.Text == "想把时钟放在哪一侧？") && main.ChatHistory.Any(message => message.Text == "暂时无法连接，请稍后再试。") && controller.Snapshot.Widgets.Count(widget => widget.Kind == "clock") == 1, "澄清/失败未保留或拒绝的操作被执行。");
             main.Request.Text = sentence; await Render();
             var pending = main.RunRequestAsync("等待"); await Task.Delay(280); await Render("thinking-priority");
             Require(main.IsThinking && main.MessageMotionClean && main.MessageRotation.Angle == 0 && main.Height == 44, "提交时未清理提示/展开动画。");
             main.Request.Text = sentence; await Render(); Click(); await Render();
             Require(main.MessageExpanded && main.IsThinking && main.MessageRotation.Angle == 0 && (!SystemParameters.ClientAreaAnimation || main.ThinkingRotation.Angle > 0), "思考时查看长输入干扰了原来的正向旋转。");
             await main.RunRequestAsync("取消"); await pending; await Render("cancelled");
-            Require(!main.IsThinking && main.Height == 44 && main.MessageMotionClean && !main.MessageOverflow, "取消后仍然展开或旋转。");
+            Require(!main.IsThinking && main.HistoryExpanded && main.MessageMotionClean && !main.MessageOverflow && main.ChatHistory[^2] == new MainWindow.ChatMessage("你", "取消") && main.ChatHistory[^1].Text.Contains("已停止"), "取消丢失聊天记录或仍然旋转。");
+            main.Request.Text = "保留这段草稿";
+            Click(); await Task.Delay(400); await Render("history-collapsed");
+            Require(main.Height == 44 && !main.HistoryExpanded && main.Request.Text == "保留这段草稿", $"收起记录影响草稿：height={main.Height}, expanded={main.HistoryExpanded}, draft={main.Request.Text}");
+            main.Request.Clear();
             File.WriteAllText(Path.Combine(output, "message-expand.json"), JsonSerializer.Serialize(new
             {
                 passed = true, full_text_preserved = true, short_text_no_hint = true,
@@ -113,9 +136,12 @@ internal static class MessageExpandProbe
                 click_expands_second_click_collapses = true, rapid_click_continuity = true,
                 editable_long_input = true, long_text_scrolls = true, thinking_takes_priority = true,
                 cancellation_cleans_expansion = true, width = main.Width, compact_height = 44,
+                empty_history_opens = true, history_preserves_success_clarification_and_errors = true,
+                history_scroll_preserves_reader_position = true, cancellation_is_recorded = true,
+                history_keeps_draft = true, current_session_only = true,
                 compact_bounds = compactBounds, expanded_bounds = expandedBounds, expanded_native = expandedNative
             }, JsonData.Options));
-            main.Closed += (_, _) => File.WriteAllText(Path.Combine(output, "message-close.json"), JsonSerializer.Serialize(new { passed = main.MessageMotionClean && !main.IsBusy && !main.ThinkingRotation.HasAnimatedProperties, closes_all_message_motion = main.MessageMotionClean }, JsonData.Options));
+            main.Closed += (_, _) => File.WriteAllText(Path.Combine(output, "message-close.json"), JsonSerializer.Serialize(new { passed = main.MessageMotionClean && !main.IsBusy && !main.ThinkingRotation.HasAnimatedProperties && main.ChatHistory.Count == 0, closes_all_message_motion = main.MessageMotionClean, history_cleared = main.ChatHistory.Count == 0 }, JsonData.Options));
             // Existing thinking/clarification/error lifecycle checks run on this same
             // isolated production window; they finish by quitting the application.
             await InputProbe.RunAsync(Path.Combine(output, "input"), main, controller);

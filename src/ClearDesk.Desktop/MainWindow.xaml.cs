@@ -24,13 +24,15 @@ public partial class MainWindow : Window
     private IEnumerable<ScaleTransform> MarkScales => [TopFootScale, RightFootScale, LeftFootScale, CenterScale];
     internal bool IsBusy => _request is not null;
     internal bool IsThinking { get; private set; }
-    internal void ShowExternalError(string text) => ShowFeedback(text);
+    internal void ShowExternalError(string text) { ShowFeedback(text); RecordChat("Aurora", text); }
     public MainWindow(DesktopController controller, WidgetHost host, IPlanner planner, ScreenArea screen, string warning)
     {
         InitializeComponent(); _controller = controller; _host = host; _planner = planner; _screen = screen;
         Left = screen.X + Math.Max(0, screen.Width - Width - 24);
         Top = screen.Y + Math.Max(0, screen.Height - Height - 24);
         if (warning != "") ShowFeedback(warning);
+        InitializeChatHistory();
+        if (warning != "") RecordChat("Aurora", warning);
         InitializeMessageExpansion();
         Loaded += (_, _) => Request.Focus();
         Closed += (_, _) => { CloseMessageExpansion(); ResetMark(); };
@@ -51,10 +53,11 @@ public partial class MainWindow : Window
     {
         text = text.Trim();
         if (text.Length == 0) return (null, null);
+        RecordChat("你", text);
         if (_request is not null)
         {
             if (text is "取消" or "停止" or "算了") { Request.Clear(); _request.Cancel(); Status.Text = "正在停止…"; }
-            else { Request.Clear(); ShowFeedback("正在处理上一句，可以说「取消」。"); }
+            else { Request.Clear(); ShowExternalError("正在处理上一句，可以说「取消」。"); }
             return (null, null);
         }
         Request.Clear();
@@ -71,7 +74,7 @@ public partial class MainWindow : Window
             var plan = await _planner.PlanAsync(text, snapshot, _screen, request.Token);
             request.Token.ThrowIfCancellationRequested();
             quitting = plan.Actions is [{ Kind: "quit" }];
-            if (plan.Actions.Length == 0) { ShowFeedback(plan.Reply); Status.Text = "等你补充"; return (plan, null); }
+            if (plan.Actions.Length == 0) { ShowFeedback(plan.Reply); RecordChat("Aurora", plan.Reply); Status.Text = "等你补充"; return (plan, null); }
             Status.Text = "正在调整…";
             var report = await _controller.ExecuteAsync(plan, snapshot.Revision, request.Token, text);
             Result.Text = report.Success && plan.Actions.Any(action => action.Kind == "apply_template") ?
@@ -80,12 +83,13 @@ public partial class MainWindow : Window
                 report.Success ? string.Join(" ", report.Results.Select(x => x.Message)) :
                 string.Join(" ", report.Results.Where(x => !x.Success).Select(x => x.Message));
             Status.Text = report.Success ? "好了" : "有操作未完成";
+            RecordChat("Aurora", string.Join(Environment.NewLine, report.Results.Select(result => result.Success ? result.Message : "未完成：" + result.Message)));
             if (!report.Success) ShowFeedback(Result.Text);
             else ClearFeedback();
             return (plan, report);
         }
-        catch (OperationCanceledException) { Status.Text = "已停止"; ClearFeedback(); Result.Text = "已停止剩余操作。已完成的组件调整可以说「撤销」。"; }
-        catch (Exception error) { Status.Text = "暂未完成"; ShowFeedback(error.Message); }
+        catch (OperationCanceledException) { Status.Text = "已停止"; ClearFeedback(); Result.Text = "已停止剩余操作。已完成的组件调整可以说「撤销」。"; RecordChat("Aurora", Result.Text); }
+        catch (Exception error) { Status.Text = "暂未完成"; ShowExternalError(error.Message); }
         finally
         {
             IsThinking = false;

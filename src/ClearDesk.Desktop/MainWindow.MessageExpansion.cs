@@ -81,13 +81,13 @@ public partial class MainWindow
         // Measure the complete string against the compact viewport, even while expanded.
         // A manual line break also carries information hidden by the one-line view.
         _messageOverflow = text.Length > 0 && (text.Contains('\n') || text.Contains('\r') || MeasureMessage(text, input).WidthIncludingTrailingWhitespace > available);
-        if (!_messageOverflow) _messageExpanded = false;
-        MarkToggle.IsEnabled = _messageOverflow;
-        AutomationProperties.SetName(MarkToggle, _messageExpanded ? "收起完整文字" : "展开完整文字");
-        AutomationProperties.SetHelpText(MarkToggle, _messageOverflow ? "单行未显示全部文字，点击标志展开或收起。" : "Aurora");
+        _messageExpanded = _historyExpanded && _messageOverflow && input;
+        MarkToggle.IsEnabled = true;
+        AutomationProperties.SetName(MarkToggle, _historyExpanded ? "收起聊天记录" : "展开聊天记录");
+        AutomationProperties.SetHelpText(MarkToggle, "点击查看或收起本次会话；长输入和提示也会显示全文。");
         Request.TextWrapping = _messageExpanded ? TextWrapping.Wrap : TextWrapping.NoWrap;
         Request.VerticalContentAlignment = _messageExpanded ? VerticalAlignment.Top : VerticalAlignment.Center;
-        Request.CaretBrush = !input && _fullFeedback.Length > 0 ? Brushes.Transparent : (Brush)FindResource("InputInk");
+        Request.CaretBrush = !input && _fullFeedback.Length > 0 && !_historyExpanded ? Brushes.Transparent : (Brush)FindResource("InputInk");
         Request.VerticalScrollBarVisibility = _messageExpanded ? ScrollBarVisibility.Hidden : ScrollBarVisibility.Disabled;
         Feedback.Text = _messageExpanded ? _fullFeedback : CompactText(_fullFeedback);
         Feedback.TextWrapping = _messageExpanded ? TextWrapping.Wrap : TextWrapping.NoWrap;
@@ -104,6 +104,15 @@ public partial class MainWindow
             content.Measure(new Size(Math.Max(1, Request.ActualWidth), double.PositiveInfinity));
             height = Math.Clamp(Math.Ceiling(content.DesiredSize.Height) + 22, CompactHeight, Math.Max(CompactHeight, Math.Min(240, _screen.Height - 48)));
         }
+        InputRow.Height = new GridLength(Math.Max(24, height - 20));
+        HistoryPane.Visibility = _historyExpanded ? Visibility.Visible : Visibility.Collapsed;
+        if (_historyExpanded)
+        {
+            var maximum = Math.Max(CompactHeight, Math.Min(440, _screen.Height - 48));
+            // Give the transcript space while keeping the editable input at the bottom.
+            height = Math.Min(maximum, height + 260);
+            InputRow.Height = new GridLength(Math.Min(InputRow.Height.Value, Math.Max(24, height - 140)));
+        }
         if (Math.Abs(Height - height) > 0.1)
         {
             Height = height;
@@ -112,14 +121,15 @@ public partial class MainWindow
             if (_placeInput is { } place) place(x, y);
             else { Left = x; Top = y; }
         }
+        RefreshChatHistory();
         RefreshMessageHint();
     }
 
     private void MarkToggle_OnClick(object sender, RoutedEventArgs e)
     {
         RefreshMessageExpansion();
-        if (!_messageOverflow) return;
-        _messageExpanded = !_messageExpanded;
+        _historyExpanded = !_historyExpanded;
+        _historyScrollToEnd = _historyExpanded;
         RefreshMessageExpansion();
         FeedbackScroll.ScrollToTop();
         Request.Focus();
@@ -146,7 +156,7 @@ public partial class MainWindow
 
     private void RefreshMessageHint()
     {
-        var hint = _messageOverflow && !_messageExpanded && !IsBusy;
+        var hint = _messageOverflow && !_historyExpanded && !IsBusy;
         if (!hint || !SystemParameters.ClientAreaAnimation)
         {
             StopMessageHint();
@@ -188,6 +198,7 @@ public partial class MainWindow
         _messageClosed = true;
         _messageRefresh?.Abort(); _messageRefresh = null;
         _placeInput = null;
+        CloseChatHistory();
         StopMessageMotion();
     }
 }

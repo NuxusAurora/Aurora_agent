@@ -8,8 +8,37 @@
   </Window.Resources>
   <Border Background="{StaticResource InputSurface}" BorderBrush="{StaticResource InputStroke}" BorderThickness="1" CornerRadius="16" Margin="6" Padding="12,3">
     <Grid>
+      <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition x:Name="InputRow" Height="24"/></Grid.RowDefinitions>
+      <Border x:Name="HistoryPane" Visibility="Collapsed" BorderBrush="{StaticResource InputStroke}" BorderThickness="0,0,0,1" Margin="0,0,0,8" Padding="0,9,0,10">
+        <Grid>
+          <ScrollViewer x:Name="HistoryScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="聊天记录">
+            <ScrollViewer.Resources>
+              <Style TargetType="ScrollBar">
+                <Setter Property="Width" Value="8"/>
+                <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
+                  <Track x:Name="PART_Track" Orientation="Vertical" IsDirectionReversed="True">
+                    <Track.DecreaseRepeatButton><RepeatButton Command="ScrollBar.PageUpCommand" Focusable="False"><RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.DecreaseRepeatButton>
+                    <Track.Thumb><Thumb MinHeight="24" Margin="2,0"><Thumb.Template><ControlTemplate TargetType="Thumb"><Border x:Name="Grip" Background="{StaticResource InputStroke}" CornerRadius="2"/><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Grip" Property="Background" Value="{StaticResource InputMuted}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+                    <Track.IncreaseRepeatButton><RepeatButton Command="ScrollBar.PageDownCommand" Focusable="False"><RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></RepeatButton.Template></RepeatButton></Track.IncreaseRepeatButton>
+                  </Track>
+                </ControlTemplate></Setter.Value></Setter>
+              </Style>
+            </ScrollViewer.Resources>
+            <ItemsControl x:Name="HistoryItems">
+              <ItemsControl.ItemTemplate><DataTemplate>
+                <StackPanel Margin="0,0,8,16">
+                  <TextBlock Text="{Binding Speaker}" FontSize="11" Foreground="{StaticResource InputMuted}" Margin="0,0,0,4"/>
+                  <TextBlock Text="{Binding Text}" FontSize="14" LineHeight="21" TextWrapping="Wrap" Foreground="{StaticResource InputInk}"/>
+                </StackPanel>
+              </DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+          <TextBlock x:Name="HistoryEmpty" Text="还没有聊天记录。" FontSize="13" Foreground="{StaticResource InputMuted}" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False"/>
+        </Grid>
+      </Border>
+    <Grid Grid.Row="1">
       <Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-      <Button x:Name="MarkToggle" Width="32" Height="28" HorizontalAlignment="Left" VerticalAlignment="Top" Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand" IsEnabled="False" Click="MarkToggle_OnClick" AutomationProperties.Name="展开完整文字">
+      <Button x:Name="MarkToggle" Width="32" Height="28" HorizontalAlignment="Left" VerticalAlignment="Top" Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand" Click="MarkToggle_OnClick" AutomationProperties.Name="展开聊天记录">
         <Button.Template><ControlTemplate TargetType="Button"><Border Background="Transparent"><ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/></Border></ControlTemplate></Button.Template>
       <Viewbox x:Name="AgentMark" Width="28" Height="28" IsHitTestVisible="False" AutomationProperties.Name="Aurora">
         <Grid Width="32" Height="32">
@@ -33,11 +62,12 @@
       </Button>
       <TextBox x:Name="Request" Grid.Column="1" BorderThickness="0" Background="Transparent" Foreground="{StaticResource InputInk}" CaretBrush="{StaticResource InputInk}" SelectionBrush="#586273" Padding="0" FontSize="14" TextWrapping="NoWrap" AcceptsReturn="False" MaxLength="4000" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Hidden" VerticalContentAlignment="Center" AutomationProperties.Name="告诉Aurora你的需求" PreviewKeyDown="Request_OnPreviewKeyDown"/>
       <ScrollViewer x:Name="FeedbackScroll" Grid.Column="1" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" VerticalAlignment="Stretch">
-        <ScrollViewer.Style><Style TargetType="ScrollViewer"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=Request}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></ScrollViewer.Style>
+        <ScrollViewer.Style><Style TargetType="ScrollViewer"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=Request}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger><DataTrigger Binding="{Binding Visibility, ElementName=HistoryPane}" Value="Visible"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></ScrollViewer.Style>
         <TextBlock x:Name="Feedback" FontSize="13" LineHeight="18" MaxHeight="22" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Foreground="{StaticResource InputMuted}" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.LiveSetting="Polite"/>
       </ScrollViewer>
       <TextBlock x:Name="Status" Visibility="Collapsed"/>
       <TextBlock x:Name="Result" Visibility="Collapsed"/>
+    </Grid>
     </Grid>
   </Border>
 </Window>
