@@ -136,7 +136,7 @@ public partial class MainWindow
         RefreshMessageExpansion();
         FeedbackScroll.ScrollToTop();
         Request.Focus();
-        if (IsBusy || !SystemParameters.ClientAreaAnimation) return;
+        if (IsBusy || IsVariantTransitioning || !SystemParameters.ClientAreaAnimation) return;
         // Opposite to the clockwise thinking motion, ending at the mark's symmetry.
         var generation = ++_messageMotionGeneration;
         var target = Math.Floor(from / MarkRestingInterval) * MarkRestingInterval - MarkRestingInterval;
@@ -157,7 +157,7 @@ public partial class MainWindow
 
     private void RefreshMessageHint()
     {
-        var hint = _messageOverflow && !_historyExpanded && !IsBusy;
+        var hint = _messageOverflow && !_historyExpanded && !IsBusy && !IsVariantTransitioning;
         if (!hint || !SystemParameters.ClientAreaAnimation)
         {
             StopMessageHint();

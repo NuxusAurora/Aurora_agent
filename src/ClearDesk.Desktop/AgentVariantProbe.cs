@@ -36,7 +36,37 @@ internal static class AgentVariantProbe
                 Require(main.InputRow.ActualHeight >= main.AgentMark.ActualHeight && (clip is null || clip.Bounds.Contains(new Rect(main.MarkToggle.RenderSize))), "底部图标仍被输入行裁切。");
             }
             ScaleTransform[] scales = [main.CenterScale, main.TopFootScale, main.RightFootScale, main.LeftFootScale, main.UpperRightRayScale, main.BottomRayScale, main.UpperLeftRayScale];
-            bool Clean() => main.MessageMotionClean && !main.ThinkingRotation.HasAnimatedProperties && main.ThinkingRotation.Angle == 0 && scales.All(scale => !scale.HasAnimatedProperties && scale.ScaleX == 1 && scale.ScaleY == 1);
+            bool Clean() => main.VariantMotionClean && main.MessageMotionClean && !main.ThinkingRotation.HasAnimatedProperties && main.ThinkingRotation.Angle == 0 && scales.All(scale => !scale.HasAnimatedProperties && scale.ScaleX == 1 && scale.ScaleY == 1);
+            async Task SettleVariant()
+            {
+                for (var attempt = 0; main.IsVariantTransitioning && attempt < 70; attempt++) await Task.Delay(20);
+                await Render();
+                Require(main.VariantMotionClean, "切换动画结束后有残留时钟。");
+            }
+            var transitions = new List<object>();
+            async Task CaptureTransition(string name, bool pro)
+            {
+                var samples = new List<(double Angle, double Growth)>();
+                var elapsed = System.Diagnostics.Stopwatch.StartNew();
+                for (var frame = 0; frame < 36; frame++)
+                {
+                    await Render(name + "-" + frame.ToString("D2"));
+                    var growth = main.UpperRightRay.Opacity;
+                    samples.Add((main.VariantRotation.Angle, growth));
+                    var matrix = main.CenterHexagon.RenderTransform.Value;
+                    Require(matrix.M12 == 0 && matrix.M21 == 0, "切换时中心六边形被旋转。");
+                    Require(Math.Abs(main.UpperRightVariantScale.ScaleX - growth) < 0.00001 && Math.Abs(main.UpperRightVariantScale.ScaleY - growth) < 0.00001, "角块淡入与生长不同步。");
+                    transitions.Add(new { name, frame, elapsed_ms = elapsed.Elapsed.TotalMilliseconds, angle = main.VariantRotation.Angle, growth, bottom = main.BottomRay.Opacity, left = main.UpperLeftRay.Opacity, active = main.IsVariantTransitioning });
+                    await Task.Delay(25);
+                }
+                if (SystemParameters.ClientAreaAnimation)
+                {
+                    Require(samples.Any(sample => Math.Abs(sample.Angle) > 1 && (pro ? sample.Growth < 0.001 : sample.Growth > 0.999)), "没有先旋转再改变角块。");
+                    Require(samples.Any(sample => sample.Growth is > 0.05 and < 0.95), "新增角块没有渐变生长。");
+                    Require(samples.Any(sample => pro ? sample.Angle > 180 : sample.Angle < -180), "切换旋转方向或完整过渡不正确。");
+                }
+                await SettleVariant();
+            }
             var data = Path.Combine(output, "data");
             await Render("light-compact");
             UnclippedMark();
@@ -44,7 +74,8 @@ internal static class AgentVariantProbe
             Toggle(); await Task.Delay(400); await Render("light-chat");
             Require(main.VariantPicker.IsVisible && main.LightVariant.IsChecked == true && main.ProVariant.IsChecked == false && main.HistoryEmpty.IsVisible, "空聊天里没有模式选择。");
             main.Request.Text = "保留我的草稿";
-            main.ProVariant.IsChecked = true; await Render("pro-chat");
+            main.ProVariant.IsChecked = true;
+            await CaptureTransition("light-to-pro", true); await Render("pro-chat");
             UnclippedMark();
             Require(main.SelectedVariant == AgentVariant.Pro && Rays() == 6 && main.HistoryExpanded && main.Request.Text == "保留我的草稿" && main.ChatHistory.Count == 0 && AutomationProperties.GetName(main.AgentMark) == "Aurora-pro", "切换六角图标影响了草稿、记录或无障碍名称。");
             Require(new AgentVariantPreferences(data).Current == AgentVariant.Pro && File.ReadAllText(Path.Combine(data, "agent-variant.txt")) == "pro", "选择没有持久化或保存了供应商信息。");
@@ -55,12 +86,34 @@ internal static class AgentVariantProbe
             Toggle(); await Task.Delay(400); await Render();
             main.Request.Clear();
             main.ShowExternalError("保留这条历史。"); await Render();
-            main.LightVariant.IsChecked = true; await Render();
+            main.LightVariant.IsChecked = true; await CaptureTransition("pro-to-light", false);
             Require(main.SelectedVariant == AgentVariant.Light && Rays() == 3 && main.ChatHistory.Single().Text == "保留这条历史。" && new AgentVariantPreferences(data).Current == AgentVariant.Light, "切回light丢失聊天或未保存。");
-            main.ProVariant.IsChecked = true; await Render();
+            // Rapid reversal preserves the current angle/growth, then the newest target wins.
+            main.ProVariant.IsChecked = true; await Task.Delay(340); await Render();
+            var interruptedAngle = main.VariantRotation.Angle;
+            var interruptedGrowth = main.UpperRightRay.Opacity;
+            main.LightVariant.IsChecked = true; await Render();
+            if (SystemParameters.ClientAreaAnimation)
+                Require(Math.Abs(main.VariantRotation.Angle - interruptedAngle) < 25 && Math.Abs(main.UpperRightRay.Opacity - interruptedGrowth) < 0.1, "快速反向切换跳回了初始形态。");
+            await Task.Delay(100); main.ProVariant.IsChecked = true;
+            await SettleVariant();
+            Require(main.SelectedVariant == AgentVariant.Pro && Rays() == 6, "旧切换回调覆盖了最后的模式。");
+            // Exercise the same production boundary with motion disabled, without changing Windows settings.
+            main.SelectAgentVariant(AgentVariant.Light, false); await Render();
+            Require(Rays() == 3 && main.VariantMotionClean, "减少动画没有立即采用最终形态。");
+            main.Request.Text = string.Concat(Enumerable.Repeat("很长的草稿。", 14));
+            main.ProVariant.IsChecked = true; await Task.Delay(250);
+            Toggle(); await Task.Delay(100); await Render();
+            Require(main.Height == 44 && !main.MessageRotation.HasAnimatedProperties, "收起时中心提示抢占了模式切换。");
+            if (SystemParameters.ClientAreaAnimation) Require(main.IsVariantTransitioning, "开合聊天提前中断了模式切换。");
+            UnclippedMark();
+            Toggle(); await SettleVariant(); main.Request.Clear();
+            main.SelectAgentVariant(AgentVariant.Light, false);
+            main.ProVariant.IsChecked = true; await Task.Delay(250); await Render();
+            if (SystemParameters.ClientAreaAnimation) Require(main.IsVariantTransitioning, "请求中断测试没有活动切换动画。");
             var pending = main.RunRequestAsync("等待");
             await Task.Delay(300); await Render("pro-thinking");
-            Require(main.IsThinking && !main.LightVariant.IsEnabled && !main.ProVariant.IsEnabled, "请求期间仍可改变模式。");
+            Require(main.IsThinking && main.VariantMotionClean && !main.LightVariant.IsEnabled && !main.ProVariant.IsEnabled, "思考没有优先清理切换，或请求期间仍可改变模式。");
             // A programmatic check cannot bypass the busy guard either.
             main.LightVariant.IsChecked = true; await Render();
             Require(main.SelectedVariant == AgentVariant.Pro && main.ProVariant.IsChecked == true && Rays() == 6, "忙碌状态被绕过。");
@@ -85,22 +138,27 @@ internal static class AgentVariantProbe
             try { failure.Select(AgentVariant.Pro); throw new InvalidOperationException("保存失败被接受。"); }
             catch (IOException) { Require(failure.Current == AgentVariant.Light, "保存失败改变了选择。"); }
             main.ProVariant.Focus(); await Render("pro-keyboard-focus");
-            main.Closed += (_, _) => File.WriteAllText(Path.Combine(output, "variant-close.json"), JsonSerializer.Serialize(new { passed = Clean() && !main.IsBusy && main.ChatHistory.Count == 0, all_seven_scale_clocks_removed = Clean(), waited_for_request_cleanup = !main.IsBusy, history_cleared = main.ChatHistory.Count == 0 }, JsonData.Options));
+            var switchActiveBeforeClose = false;
+            main.Closed += (_, _) => File.WriteAllText(Path.Combine(output, "variant-close.json"), JsonSerializer.Serialize(new { passed = Clean() && !main.IsBusy && main.ChatHistory.Count == 0, switch_active_before_close = switchActiveBeforeClose, variant_clocks_removed = main.VariantMotionClean, all_seven_scale_clocks_removed = Clean(), history_cleared = main.ChatHistory.Count == 0 }, JsonData.Options));
             File.WriteAllText(Path.Combine(output, "variant.json"), JsonSerializer.Serialize(new
             {
                 passed = true, three_and_six_rays = true, selection_survives_reload = true,
                 selection_keeps_draft_and_history = true, compact_size_retained = true,
                 selection_disabled_while_busy = true, all_seven_shapes_share_animation = true,
                 cancellation_restores_controls = true, invalid_preferences_use_light = true,
-                failed_save_preserves_choice = true, native, frames,
+                failed_save_preserves_choice = true, native, frames, transitions,
+                spin_before_ray_growth = true, reverse_shrinks_rays = true,
+                rapid_reversal_keeps_displayed_values = true, reduced_motion_finishes_immediately = true,
+                request_interrupts_switch = true,
+                chat_toggle_preserves_switch_and_fixed_center = true,
                 bottom_mark_unclipped_in_compact_and_chat = true,
                 backend = "existing Codex; DeepSeek connection deferred by user"
             }, JsonData.Options));
-            var closingRequest = main.RunRequestAsync("等待");
-            await Task.Delay(300);
+            main.LightVariant.IsChecked = true; await Task.Delay(100);
+            switchActiveBeforeClose = main.IsVariantTransitioning;
+            if (SystemParameters.ClientAreaAnimation) Require(main.IsVariantTransitioning, "关闭测试没有活动切换时钟。");
             main.Close();
-            Require(main.IsVisible, "请求途中关闭没有等待取消清理。");
-            await closingRequest;
+            Require(!main.IsVisible && Clean(), "切换途中关闭没有清理动画。");
         }
         catch (Exception error) { File.WriteAllText(Path.Combine(output, "error.txt"), error.ToString()); Application.Current.Shutdown(1); }
     }
