@@ -47,4 +47,4 @@
 ## Other
 - 当前按主屏幕可用区域限制布局。DesktopLayer 只改变自己的子窗口；图标整理由独立 Shell 适配器通过受支持的定位接口执行，不替换 shell 或重启 Explorer。容器结构依赖当前 Windows shell 实现，Explorer 重启后需重新打开；其他 Windows 版本、多屏和热切换待验收。
 - 没有修改桌面壁纸、替换系统 shell 或修改 Codex 全局配置。当前实现范围及后续能力以 RUNBOOK 为准；此前会话 HTML 样机不属于本程序源码或能力证明。
-- 当前工作分支 codex/desktop-agent-v01，仓库没有配置远端；不会擅自添加远端或发布。
+- 2026-10-12 按用户要求将 origin 配置为 https://github.com/NuxusAurora/Aurora_agent.git，fetch/push 地址读回一致，远端访问成功；当前工作分支为 codex/desktop-agent-v01。推送命令见 [运行说明](RUNBOOK.md#git-远端)。已有重绘任务未提交改动保留，本次仅提交远端交接文档。

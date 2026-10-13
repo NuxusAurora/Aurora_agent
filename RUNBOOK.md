@@ -127,6 +127,17 @@ rtk proxy dotnet run --project tests/ClearDesk.AgentChecks/ClearDesk.AgentChecks
 
 待实现：网易云歌单和自动歌词获取、四象限真实软件布局与跨应用内容拖拽、通用新组件、伙伴自定义形象、任意 Rainmeter 皮肤导入、壁纸创作与搜索、语音输入、多显示器布局。当前组件按主屏幕可用区域保存和限制位置。桌面模式不支持全局置顶；旧配置的 Pinned 标志读入时归零。Explorer 桌面容器是 Windows shell 的实现细节，目前只在本机 Windows 11 验收；资源管理器重启后需重新打开程序，自动恢复与其他 Windows 版本待验收。
 
+## Git 远端
+
+远端 `origin` 的 fetch/push 地址均为 `https://github.com/NuxusAurora/Aurora_agent.git`；当前开发分支为 `codex/desktop-agent-v01`。
+
+```powershell
+rtk git remote -v
+rtk git push -u origin codex/desktop-agent-v01
+```
+
+首次推送成功后，当前分支跟踪 `origin/codex/desktop-agent-v01`，后续使用 `rtk git push`。按项目约定只正常推送一次，失败即停止，用户明确要求重试后才再次推送；不自动拉取、变基或强推。已有未提交工作不随推送上传。
+
 ## 源码入口
 
 | 路径 | 职责 |
