@@ -10,5 +10,6 @@
     <Compile Include="../../src/ClearDesk.Desktop/AgentVariantPreferences.cs" Link="AgentVariantPreferences.cs" />
     <Compile Include="../../src/ClearDesk.Desktop/PlannerConversation.cs" Link="PlannerConversation.cs" />
     <Compile Include="../../src/ClearDesk.Desktop/ConversationFile.cs" Link="ConversationFile.cs" />
+    <Compile Include="../../src/ClearDesk.Desktop/TaskJournal.cs" Link="TaskJournal.cs" />
   </ItemGroup>
 </Project>

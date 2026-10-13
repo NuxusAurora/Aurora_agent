@@ -9,6 +9,8 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
     private readonly ToolPaths _paths;
     private readonly Func<ToolApproval, CancellationToken, Task<bool>>? _approve;
     private readonly IDesktopToolAdapter? _desktop;
+    private readonly IBrowserToolAdapter? _browser;
+    private readonly InteractionVerification _verification = new();
     private readonly IWallpaperAdapter? _wallpaper;
     private readonly RecoveryJournal? _recovery;
     private readonly HttpClient _http;
@@ -18,7 +20,13 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
     private readonly SemaphoreSlim _requests = new(1);
     private bool _disposed;
     public string Workspace => _paths.Workspace;
+    public string WorkspaceRoot => Workspace;
     public bool DesktopCreationAvailable => _wallpaper is not null;
+    public bool BrowserToolsAvailable => _browser is not null;
+    public bool VisualToolsAvailable => _desktop?.VisualToolsAvailable == true && _wallpaper is not null;
+    public string PendingVerification => _verification.Pending;
+    public void ModelTurnCompleted() => _verification.ModelTurnCompleted();
+    public void RestoreVerification(string value) => _verification.Restore(value);
     public static void ValidateArtifactPath(string workspace, string path)
     {
         if (!ToolPaths.Inside(Path.GetFullPath(path), Path.GetFullPath(workspace))) throw new UnauthorizedAccessException("工具产物必须保存在Aurora工作区。");
@@ -28,7 +36,7 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
     {
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellation, _closing.Token);
         await _requests.WaitAsync(lifetime.Token);
-        try { _desktop?.Reset(); return new RequestScope(this); }
+        try { _desktop?.Reset(); _browser?.Reset(); _verification.Reset(); return new RequestScope(this); }
         catch { _requests.Release(); throw; }
     }
     private sealed class RequestScope(NativeToolRuntime owner) : IAsyncDisposable
@@ -36,14 +44,14 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
         private bool _closed;
         public ValueTask DisposeAsync()
         {
-            if (!_closed) { _closed = true; try { owner._desktop?.Reset(); } finally { owner._requests.Release(); } }
+            if (!_closed) { _closed = true; try { owner._desktop?.Reset(); owner._browser?.Reset(); owner._verification.Reset(); } finally { owner._requests.Release(); } }
             return ValueTask.CompletedTask;
         }
     }
     public NativeToolRuntime(string dataRoot, Func<ToolApproval, CancellationToken, Task<bool>>? approve = null,
-        IDesktopToolAdapter? desktop = null, IEnumerable<string>? protectedRoots = null, HttpMessageHandler? webHandler = null, IWallpaperAdapter? wallpaper = null, RecoveryJournal? recovery = null)
+        IDesktopToolAdapter? desktop = null, IEnumerable<string>? protectedRoots = null, HttpMessageHandler? webHandler = null, IWallpaperAdapter? wallpaper = null, RecoveryJournal? recovery = null, IBrowserToolAdapter? browser = null)
     {
-        _paths = new(dataRoot, protectedRoots); _approve = approve; _desktop = desktop; _wallpaper = wallpaper; _recovery = recovery;
+        _paths = new(dataRoot, protectedRoots); _approve = approve; _desktop = desktop; _wallpaper = wallpaper; _recovery = recovery; _browser = browser;
         _http = new(webHandler ?? WebTool.CreateHandler())
             { Timeout = TimeSpan.FromSeconds(20) };
         // Only the fixed trusted wallpaper service uses the user's system proxy.
@@ -59,13 +67,13 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
         await _execution.WaitAsync(token);
         try
         {
-            LocalTools.ValidateCalls([call]); NativeToolCatalog.ValidateMode([call], true, DesktopCreationAvailable);
+            LocalTools.ValidateCalls([call]); NativeToolCatalog.ValidateMode([call], true, DesktopCreationAvailable, BrowserToolsAvailable, VisualToolsAvailable);
             if (string.IsNullOrWhiteSpace(userRequest)) throw new ArgumentException("工具缺少原始用户请求。");
             var arguments = NativeToolCatalog.Arguments(call);
             var path = arguments.TryGetProperty("path", out var value) ? _paths.Resolve(value.GetString()!) : null;
             if (call.Name == "run_shell") path = _paths.Resolve(arguments.GetProperty("working_directory").GetString()!);
             // Confirm the exact operation; the model cannot approve its own call.
-            var needsApproval = path is null || !_paths.IsWorkspace(path) || call.Name is "run_shell" or "set_wallpaper" or "view_image";
+            var needsApproval = path is null || !_paths.IsWorkspace(path) || NativeToolCatalog.IsBrowser(call.Name) || call.Name is "run_shell" or "set_wallpaper" or "view_image";
             if (needsApproval)
             {
                 var details = call.Name == "run_shell" ? "PowerShell：\n" + arguments.GetProperty("script").GetString() +
@@ -74,13 +82,20 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
                     : JsonSerializer.Serialize(arguments, new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
                 if (path is not null) details = "实际路径：" + path + "\n\n" + details;
                 if (call.Name == "view_image") details += "\n\n将图片缩略图上传到Aurora网关及DeepSeek，用于看图分析。";
+                else if (call.Name == "browser_upload") details = await _browser!.DescribeAsync(call.Name, arguments, token) + details + "\n\n将此文件交给网页；提交表单仍需另一项操作确认。";
+                else if (NativeToolCatalog.IsBrowser(call.Name)) details = await _browser!.DescribeAsync(call.Name, arguments, token) + details;
                 else if (_desktop is not null && !NativeToolCatalog.DesktopCreationTools.Contains(call.Name)) details = await _desktop.DescribeAsync(call.Name, arguments, token) + details;
                 if (_approve is null || !await _approve(new(userRequest, call.Name, details), token))
-                    return new(call.Id, false, "用户未批准本次Aurora工具操作，未执行。后续工具和组件修改已停止。");
+                    return new(call.Id, false, "用户未批准本次Aurora工具操作，未执行。后续工具和组件修改已停止。", FailureKind: "denied");
             }
             token.ThrowIfCancellationRequested();
             // Revalidate after UI approval; never retain a path decision across an await.
             if (path is not null) _paths.Resolve(path);
+            if (call.Name == "browser_upload")
+            {
+                if (!File.Exists(path) || new FileInfo(path!).Length > 20 * 1024 * 1024) throw new IOException("上传文件不存在或超过20MiB限制。");
+                arguments = JsonSerializer.SerializeToElement(new { tab = arguments.GetProperty("tab").GetString(), element = arguments.GetProperty("element").GetString(), path });
+            }
             if (call.Name == "view_image")
             {
                 _recovery?.RecordIrreversible("看图请求：图片可能已上传网关和模型，无法撤回远程副作用");
@@ -88,12 +103,21 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
                 token.ThrowIfCancellationRequested();
                 var result = new LocalToolResult(call.Id, true, JsonSerializer.Serialize(new { path, image.Width, image.Height, model_can_see_image = true }), image);
                 LocalTools.ValidateHistory([new([call], [result])]);
+                _verification.Uploaded(path!);
                 return result;
             }
+            if (NativeToolCatalog.IsVisual(call.Name) && arguments.TryGetProperty("frame", out var frame))
+            {
+                var source = await _desktop!.VisualSourceAsync(frame.GetString()!, token) ?? throw new InvalidOperationException("窗口画面已失效，请重新观测。");
+                _verification.RequireSeen(source);
+                if (call.Name == "verify_visual") _verification.RequirePostAction(source);
+            }
+            if (NativeToolCatalog.ChangesInteraction(call.Name) || call.Name is "browser_open" or "browser_navigate" or "browser_history")
+                _recovery?.RecordIrreversible("交互工具 " + call.Name + "：其他应用或网站的副作用无法可靠逆转");
             if (call.Name is "run_shell" or "open_url" or "invoke_control" or "set_control_value" or "fetch_url" or "search_wallpapers" or "download_image")
                 _recovery?.RecordIrreversible("工具 " + call.Name + "：无法可靠逆转终端、网络或其他应用的副作用");
             if (call.Name == "capture_window") _recovery?.RecordIrreversible("本地截图产物：独立工具进程产生的截图文件未纳入文件回放，恢复时保留");
-            var output = call.Name switch
+            var output = NativeToolCatalog.IsBrowser(call.Name) ? await _browser!.ExecuteAsync(call.Name, arguments, token) : call.Name switch
             {
                 "list_files" or "read_file" or "write_file" or "edit_file" or "search_files" => await FileTools.ExecuteAsync(call.Name, path!, arguments, _paths, token, _recovery),
                 "run_shell" => await ShellTool.RunAsync(path!, arguments, token),
@@ -109,17 +133,19 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
             };
             token.ThrowIfCancellationRequested();
             if (string.IsNullOrWhiteSpace(output) || output.Length > 16384) throw new InvalidDataException("工具结果长度无效，未报告成功。");
+            if (NativeToolCatalog.IsBrowser(call.Name) || NativeToolCatalog.IsVisual(call.Name) || call.Name == "invoke_control") _verification.Record(call.Name, output);
             return new(call.Id, true, output);
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
-        { return new(call.Id, false, "Aurora网络工具超时，未报告成功，后续操作停止。"); }
+        { return new(call.Id, false, "Aurora网络工具超时，未报告成功，后续操作停止。", FailureKind: "timeout"); }
         catch (OperationCanceledException) { throw; }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or
             JsonException or HttpRequestException or System.ComponentModel.Win32Exception or TimeoutException or KeyNotFoundException or System.Runtime.InteropServices.COMException)
         {
             // Expected errors only. File/command content is returned deliberately by tools,
             // but exception stacks, environment and arbitrary provider bodies are not.
-            return new(call.Id, false, "Aurora工具未完成：" + error.Message[..Math.Min(500, error.Message.Length)]);
+            return new(call.Id, false, "Aurora工具未完成：" + error.Message[..Math.Min(500, error.Message.Length)], FailureKind:
+                error is UnauthorizedAccessException ? "policy" : error is FileNotFoundException or DirectoryNotFoundException ? "unavailable" : error is TimeoutException ? "timeout" : "execution");
         }
         finally { try { if (_disposed) _desktop?.Reset(); } finally { _execution.Release(); } }
     }

@@ -28,6 +28,7 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
         try
         {
             var system = GatewayPrompt.System(request.DockItemIds, request.LocalToolsAvailable, request.NativeToolsAvailable, request.DesktopCreationAvailable);
+            if (request.TaskExecutionAvailable) system += NativeToolCatalog.InteractionInstructions + "\nFinal JSON has exactly reply, actions, task_complete (boolean). Tool-call responses have no final plan.";
             var user = GatewayPrompt.User(request with { ToolHistory = null });
             var messages = new List<object> { new { role = "system", content = system }, new { role = "user", content = user } };
             foreach (var turn in request.ToolHistory ?? [])
@@ -46,7 +47,7 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
             }
             var toolsEnabled = request.LocalToolsAvailable && (request.ToolHistory?.Length ?? 0) < LocalTools.MaximumTurns &&
                 !(request.ToolHistory?.Any(turn => turn.Results.Any(result => !result.Success)) ?? false);
-            var definitions = request.NativeToolsAvailable ? NativeToolCatalog.DefinitionsFor(request.DesktopCreationAvailable) : new[] { LocalTools.Definition };
+            var definitions = request.NativeToolsAvailable ? NativeToolCatalog.DefinitionsFor(request.DesktopCreationAvailable, request.BrowserToolsAvailable, request.VisualToolsAvailable, request.TaskExecutionAvailable) : new[] { LocalTools.Definition };
             // Byte count is a conservative input bound, including JSON/schema/context;
             // leave extra headroom for provider message framing. No client-supplied usage.
             // Base64 transport bytes are not text tokens. DeepSeek documents <=1024 tokens/image.
@@ -96,7 +97,7 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
             if (finish.GetString() == "tool_calls" && toolsEnabled && answer.TryGetProperty("tool_calls", out var calls))
             {
                 var parsed = LocalTools.Parse(calls);
-                NativeToolCatalog.ValidateMode(parsed, request.NativeToolsAvailable, request.DesktopCreationAvailable);
+                NativeToolCatalog.ValidateMode(parsed, request.NativeToolsAvailable, request.DesktopCreationAvailable, request.BrowserToolsAvailable, request.VisualToolsAvailable, request.TaskExecutionAvailable);
                 var previousIds = request.ToolHistory?.SelectMany(turn => turn.Calls).Select(call => call.Id).ToHashSet(StringComparer.Ordinal);
                 if (parsed.Any(call => previousIds?.Contains(call.Id) == true)) throw new InvalidDataException("AI重复请求已经执行的工具。");
                 timeout.Token.ThrowIfCancellationRequested();
@@ -107,11 +108,12 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
             if (finish.GetString() != "stop" || answer.TryGetProperty("tool_calls", out var unexpected) && unexpected.ValueKind == JsonValueKind.Array && unexpected.GetArrayLength() > 0 ||
                 !answer.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.String)
                 throw new GatewayFailure(502, "incomplete_plan", "AI回复不完整，未返回可执行计划。");
-            var plan = GatewayValidation.Plan(content.GetString()!);
+            var parsedPlan = request.TaskExecutionAvailable ? GatewayValidation.TaskPlan(content.GetString()!) : (GatewayValidation.Plan(content.GetString()!), true);
+            var plan = parsedPlan.Item1;
             if (!request.DesktopCreationAvailable && plan.Actions.Any(action => ClearDesk.Core.Actions.CreationKinds.Contains(action.Kind)))
                 throw new InvalidDataException("客户端没有声明自制桌面能力。");
             timeout.Token.ThrowIfCancellationRequested();
-            outcome = "success"; return new(plan, totalTokens);
+            outcome = "success"; return new(plan, totalTokens, TaskComplete: request.TaskExecutionAvailable ? parsedPlan.Item2 : null);
         }
         catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
         { outcome = "timeout"; throw new GatewayFailure(504, "upstream_timeout", "AI服务超时，未返回可执行计划。"); }

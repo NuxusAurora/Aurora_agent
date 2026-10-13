@@ -13,6 +13,7 @@ public partial class App : Application
     private DesktopLookService? _looks;
     private System.Net.Http.HttpClient? _gatewayHttp;
     private Aurora.Tools.NativeToolRuntime? _nativeTools;
+    private BrowserTools? _browserTools;
     private ToolApprovalWindow? _toolApproval;
     private Aurora.Recovery.RecoveryJournal? _recovery;
     internal static string[] ToolProtectedRoots()
@@ -45,6 +46,8 @@ public partial class App : Application
         if (e.Args is ["--native-tools-worker", var toolWorkspace, var owner] && int.TryParse(owner, out var ownerId))
         { ShutdownMode = ShutdownMode.OnExplicitShutdown; IsolatedDesktopTools.Serve(Path.GetFullPath(toolWorkspace), ownerId); Shutdown(); return; }
         if (e.Args is ["--native-tools-fixture", var fixture]) { NativeToolsProbe.ShowFixture(Path.GetFullPath(fixture)); return; }
+        if (e.Args is ["--agent-visual-fixture", var visualFixture]) { AgentInteractionProbe.ShowFixture(Path.GetFullPath(visualFixture)); return; }
+        if (e.Args is ["--agent-interaction-smoke", var interactionOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = AgentInteractionProbe.RunAsync(Path.GetFullPath(interactionOutput)); return; }
         if (e.Args is ["--taskbar-smoke", var taskbarOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = TaskbarAvoidanceProbe.RunAsync(Path.GetFullPath(taskbarOutput)); return; }
         if (e.Args is ["--recovery-smoke", var recoveryOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = RecoveryProbe.RunAsync(Path.GetFullPath(recoveryOutput)); return; }
         if (e.Args is ["--native-tools-smoke", var toolOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = NativeToolsProbe.RunAsync(Path.GetFullPath(toolOutput)); return; }
@@ -109,7 +112,8 @@ public partial class App : Application
                 if (gateway is null) return new UnavailableGatewayPlanner("请通过聊天顶部或标志右键的「账号」使用用户名和密码登录Aurora。");
                 _gatewayHttp ??= new(new System.Net.Http.SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
                     { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
-                _nativeTools ??= new(dataRoot, ApproveToolAsync, new IsolatedDesktopTools(Path.Combine(dataRoot, "agent-workspace")), ToolProtectedRoots(), wallpaper: wallpaper, recovery: _recovery);
+                _browserTools ??= new(dataRoot, Path.Combine(dataRoot, "agent-workspace"), Dispatcher);
+                _nativeTools ??= new(dataRoot, ApproveToolAsync, new IsolatedDesktopTools(Path.Combine(dataRoot, "agent-workspace")), ToolProtectedRoots(), wallpaper: wallpaper, recovery: _recovery, browser: _browserTools);
                 return new GatewayPlanner(new(_gatewayHttp, gateway.Endpoint, gateway.Token), dataRoot,
                     () => variants.Current, icons.DescribeConfiguration, _looks.DescribeConfiguration, entries.Ids, tools: _nativeTools);
             }
@@ -175,6 +179,6 @@ public partial class App : Application
     }
     protected override void OnExit(ExitEventArgs e)
     {
-        _toolApproval?.Close(); _nativeTools?.Dispose(); _gatewayHttp?.Dispose(); _looks?.Dispose(); _host?.Dispose(); _music?.Dispose(); _recovery?.Dispose(); _instance?.Dispose(); base.OnExit(e);
+        _toolApproval?.Close(); _nativeTools?.Dispose(); _browserTools?.Dispose(); _gatewayHttp?.Dispose(); _looks?.Dispose(); _host?.Dispose(); _music?.Dispose(); _recovery?.Dispose(); _instance?.Dispose(); base.OnExit(e);
     }
 }

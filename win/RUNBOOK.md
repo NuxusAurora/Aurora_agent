@@ -266,3 +266,11 @@ Get-Content -LiteralPath (Join-Path $taskSmoke 'smoke.json') -Encoding UTF8
 后续标志按参考图改为固定中心、独立角块，原先匀速版本及用户回执见 [角块动画验证](docs/mark-motion-verification.md)。当前加入周期缩放与变速，动画入口仍为 MainWindow。`--input-smoke` 采样 160 个实际渲染帧和实际经过时间，检查中心位置/方向固定、四个图形同步局部缩放、轨道不缩小、至少两轮缩放、空隙扩大、收缩时快于展开时、结束不跳角/大小、恢复与再发送，并输出 quit-motion.json 验证退出清理。`--close-smoke` 检查真实 AI 取消和所有旋转/缩放时钟清理。当前证据和动态预览见 [周期动画验证](docs/mark-breath-verification.md)；历史用户回执不代表此轮桌面像素验收。
 
 AI 接入采用 [Codex 官方非交互模式](https://learn.chatgpt.com/docs/non-interactive-mode) 的结构化输出；WPF 逐像素透明已关闭，圆角使用原生区域，现代桌面容器采用 [SetLayeredWindowAttributes](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setlayeredwindowattributes)。仅底栏容器使用颜色键移除背景，主输入框与其他组件保留不透明合成；[透明区域的命中行为](https://learn.microsoft.com/en-us/windows/win32/winmsg/window-features#layered-windows) 由 Windows 管理。桌面子窗口挂载遵守 [SetParent 的样式与 DPI 约束](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setparent)。
+
+<!-- aurora-agent-loop:start -->
+## 持续任务、网页与视觉操作
+
+聊天可使用`任务状态`、`暂停任务`、`继续任务`、`取消任务`。任务检查点独立保存在`ClearDesk/tasks/`，重启后不重放未知操作；网页在Aurora独立浏览器中操作，密码手动输入，上传/下载及窗口输入继续按次确认。操作后必须取得实际读回或新的视觉证据。
+
+源码入口：`TaskJournal.cs`、`GatewayPlanner.cs`、`BrowserTools.cs`/`BrowserScripts.cs`、`VisualDesktopTools.cs`/`IsolatedDesktopTools.cs`、Tools的`InteractionVerification.cs`和Protocol的`InteractionToolCatalog.cs`。独立Windows候选在`artifacts/agent-loop/app/`，单文件在`artifacts/agent-loop/exe/`；配套网关在`artifacts/agent-loop/gateway/`。当前生产入口没有由本任务启用新协议。验收、重建命令和限制集中见[持续任务验收](docs/agent-loop-verification.md)。
+<!-- aurora-agent-loop:end -->

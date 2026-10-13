@@ -42,7 +42,7 @@ internal static class NativeToolChecks
         catch (InvalidOperationException error) { check(error.Message.Contains("未批准"), "failed native operation cannot be replaced by a model success reply"); }
         foreach (var name in NativeToolCatalog.Names)
         {
-            var definition = NativeToolCatalog.DefinitionsFor(true).Single(item => JsonSerializer.Serialize(item).Contains("\"name\":\"" + name + "\""));
+            var definition = NativeToolCatalog.DefinitionsFor(true, true, true, true).Single(item => JsonSerializer.Serialize(item).Contains("\"name\":\"" + name + "\""));
             check(JsonSerializer.Serialize(definition).Contains("\"additionalProperties\":false"), "closed argument schema: " + name);
         }
         var request = new GatewayRequest("读取", "light", DesktopState.Initial, screen, "[]", "", "", [], false, NativeToolsAvailable: true);
@@ -59,7 +59,7 @@ internal static class NativeToolChecks
             if (value.TryGetProperty("tools", out var definitions))
             {
                 var names = definitions.EnumerateArray().Select(item => item.GetProperty("function").GetProperty("name").GetString()).ToArray();
-                SawNativeCatalog |= names.Length == NativeToolCatalog.Definitions.Length && names.Contains("read_file") && !names.Contains(LocalTools.Name);
+                SawNativeCatalog |= names.Length == NativeToolCatalog.Definitions.Length + (names.Contains("task_progress") ? 1 : 0) && names.Contains("read_file") && !names.Contains(LocalTools.Name);
             }
             var count = messages.EnumerateArray().Count(item => item.GetProperty("role").GetString() == "tool");
             var priorCalls = messages.EnumerateArray().Where(item => item.GetProperty("role").GetString() == "assistant").ToArray();

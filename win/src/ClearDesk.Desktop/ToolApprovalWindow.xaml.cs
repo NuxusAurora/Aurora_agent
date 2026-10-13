@@ -27,6 +27,13 @@ internal partial class ToolApprovalWindow : Window
         "list_files" or "search_files" => "查找工作区外的文件", "run_shell" => "运行 PowerShell 命令",
         "fetch_url" => "读取网页内容", "open_url" => "在浏览器打开网页", "list_windows" => "读取当前窗口列表",
         "inspect_window" => "读取窗口控件", "invoke_control" => "点击窗口控件", "set_control_value" => "填写窗口控件",
-        "capture_window" => "截取窗口画面", _ => tool
+        "capture_window" or "observe_window" => "查看窗口画面", "click_window" => "点击窗口", "type_window" => "输入文字",
+        "key_window" => "发送按键", "scroll_window" => "滚动窗口", "drag_window" => "拖动窗口内容",
+        "verify_window" or "verify_visual" => "验证窗口结果", "browser_tabs" => "查看 Aurora 浏览器标签",
+        "browser_open" or "browser_navigate" => "打开网页", "browser_restore" => "恢复网页标签", "browser_frame" => "切换网页框架",
+        "browser_inspect" => "读取网页", "browser_click" => "点击网页控件", "browser_type" => "填写网页控件",
+        "browser_select" => "选择网页选项", "browser_upload" => "上传文件", "browser_download" => "下载文件",
+        "browser_scroll" => "滚动网页", "browser_key" => "发送网页按键", "browser_history" => "切换历史页面",
+        "browser_wait" => "等待网页内容", "browser_capture" => "截取网页画面", "browser_verify" => "验证网页结果", "browser_close" => "关闭网页标签", _ => tool
     };
 }

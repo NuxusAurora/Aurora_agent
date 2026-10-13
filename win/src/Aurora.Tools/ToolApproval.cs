@@ -18,7 +18,12 @@ public interface IWallpaperAdapter
 // Caller owns the desktop adapter. No WPF or provider model crosses this boundary.
 public interface IDesktopToolAdapter
 {
+    bool VisualToolsAvailable => false;
+    Task<string?> VisualSourceAsync(string frame, CancellationToken cancellation) => Task.FromResult<string?>(null);
     Task<string> DescribeAsync(string tool, JsonElement arguments, CancellationToken cancellation) => Task.FromResult("");
     void Reset() { }
     Task<string> ExecuteAsync(string tool, JsonElement arguments, CancellationToken cancellation);
 }
+
+// Browser instances and profiles belong to the composition layer, not the runtime.
+public interface IBrowserToolAdapter : IDesktopToolAdapter { }

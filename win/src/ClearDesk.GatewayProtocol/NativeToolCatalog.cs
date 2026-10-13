@@ -7,11 +7,15 @@ public interface INativeLocalToolRuntime : ILocalToolRuntime
 {
     Task<IAsyncDisposable> OpenRequestAsync(CancellationToken cancellation);
     bool DesktopCreationAvailable => false;
+    bool BrowserToolsAvailable => false;
+    bool VisualToolsAvailable => false;
     string PendingVerification => "";
     void ModelTurnCompleted() { }
+    void RestoreVerification(string value) { }
+    string WorkspaceRoot => "";
 }
 
-public static class NativeToolCatalog
+public static partial class NativeToolCatalog
 {
     private sealed record Field(string Name, string Type, bool Required = true, int MaximumLength = 0,
         int Minimum = 0, int Maximum = 0, string[]? Choices = null);
@@ -40,11 +44,13 @@ public static class NativeToolCatalog
         new("analyze_wallpaper", "Analyze local image detail/density after the chosen crop, together with current widget count, real sizes and reserved chat/dock bounds. Returns a proposed non-overlapping layout or a fit failure. This pixel heuristic is not semantic vision: also use view_image to recognize subjects/faces.", [Text("path"), new("position", "string", true, 20, Choices: ["fill", "fit", "stretch", "center"])]),
         new("set_wallpaper", "Set a decoded local image as the Windows desktop wallpaper after explicit per-operation confirmation. Position is fill/fit/stretch/center/span. Read back the OS setting; cancellation/failed verification attempts to restore previous monitor wallpapers and position. Does not belong to component undo.", [Text("path"), new("position", "string", true, 20, Choices: ["fill", "fit", "stretch", "center", "span"])])
     ];
-    public static string[] Names => Catalog.Select(tool => tool.Name).ToArray();
-    public static bool Contains(string name) => Catalog.Any(tool => tool.Name == name);
+    private static IEnumerable<Tool> All => Catalog.Concat(InteractionCatalog);
+    public static string[] Names => All.Select(tool => tool.Name).ToArray();
+    public static bool Contains(string name) => All.Any(tool => tool.Name == name);
     public static readonly string[] DesktopCreationTools = ["search_wallpapers", "download_image", "image_info", "view_image", "analyze_wallpaper", "set_wallpaper"];
     public static object[] Definitions => DefinitionsFor(false);
-    public static object[] DefinitionsFor(bool desktopCreation) => Catalog.Where(tool => desktopCreation || !DesktopCreationTools.Contains(tool.Name)).Select(tool => (object)new
+    public static object[] DefinitionsFor(bool desktopCreation, bool browser = false, bool visual = false, bool task = false) => All.Where(tool =>
+        (desktopCreation || !DesktopCreationTools.Contains(tool.Name)) && (browser || !IsBrowser(tool.Name)) && (visual || !IsVisual(tool.Name)) && (task || !IsTask(tool.Name))).Select(tool => (object)new
     {
         type = "function", function = new
         {
@@ -67,7 +73,7 @@ public static class NativeToolCatalog
     }
     public static JsonElement Arguments(LocalToolCall call)
     {
-        var tool = Catalog.SingleOrDefault(tool => tool.Name == call.Name) ?? throw new InvalidDataException("Aurora没有注册这个工具。");
+        var tool = All.SingleOrDefault(tool => tool.Name == call.Name) ?? throw new InvalidDataException("Aurora没有注册这个工具。");
         if (call.Instruction is not { Length: > 0 and <= 32768 }) throw new InvalidDataException("工具参数长度无效。");
         using var document = JsonDocument.Parse(call.Instruction, new JsonDocumentOptions { MaxDepth = 8 });
         var root = document.RootElement;
@@ -90,9 +96,10 @@ public static class NativeToolCatalog
         if (tool.Fields.Any(field => field.Required && !seen.Contains(field.Name))) throw new InvalidDataException("工具缺少必填参数。");
         return root.Clone();
     }
-    public static void ValidateMode(LocalToolCall[] calls, bool native, bool desktopCreation = false)
+    public static void ValidateMode(LocalToolCall[] calls, bool native, bool desktopCreation = false, bool browser = false, bool visual = false, bool task = false)
     {
-        if (calls.Any(call => native ? !Contains(call.Name) || !desktopCreation && DesktopCreationTools.Contains(call.Name) : call.Name != LocalTools.Name))
+        if (calls.Any(call => native ? !Contains(call.Name) || !desktopCreation && DesktopCreationTools.Contains(call.Name) ||
+            !browser && IsBrowser(call.Name) || !visual && IsVisual(call.Name) || !task && IsTask(call.Name) : call.Name != LocalTools.Name))
             throw new InvalidDataException("工具与本机运行时的能力不匹配。");
     }
 }

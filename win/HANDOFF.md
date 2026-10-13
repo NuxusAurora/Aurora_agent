@@ -70,3 +70,7 @@
 - 当前按主屏幕可用区域限制布局。DesktopLayer 只改变自己的子窗口；图标整理由独立 Shell 适配器通过受支持的定位接口执行，不替换 shell 或重启 Explorer。容器结构依赖当前 Windows shell 实现，Explorer 重启后需重新打开；其他 Windows 版本、多屏和热切换待验收。
 - 没有修改桌面壁纸、替换系统 shell 或修改 Codex 全局配置。当前实现范围及后续能力以 RUNBOOK 为准；此前会话 HTML 样机不属于本程序源码或能力证明。
 - 2026-10-12 按用户要求将 origin 配置为 https://github.com/NuxusAurora/Aurora_agent.git，fetch/push 地址读回一致，远端访问成功；当前工作分支为 codex/desktop-agent-v01。推送命令见 [运行说明](RUNBOOK.md#git-远端)。已有重绘任务未提交改动保留，本次仅提交远端交接文档。
+
+<!-- aurora-agent-loop:start -->
+- 2026-10-13 持续任务、浏览器与视觉闭环：持久检查点/暂停恢复、64轮滚动工具窗口、旧回执和未知操作保护、独立WebView2标签/DOM/iframe/上传下载、窗口输入租约及操作后验证已接入。30项专项、跨进程恢复、35项真实交互、Core137/Tools55/Gateway316和旧原生27项通过；实际浏览器/窗口PNG已检查，解耦复查通过。独立候选及证据在artifacts/agent-loop，不替换运行包、不部署生产；现用网关只读health为ok且已配置供应商，新协议真实模型全链路仍待匹配网关验收。命令、范围、交付和限制见[持续任务验收](docs/agent-loop-verification.md)。
+<!-- aurora-agent-loop:end -->

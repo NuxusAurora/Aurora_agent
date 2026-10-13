@@ -63,7 +63,9 @@ public partial class MainWindow : Window
         RecordChat("你", text);
         if (_request is not null)
         {
-            if (text is "取消" or "停止" or "算了") { Request.Clear(); _request.Cancel(); Status.Text = "正在停止…"; }
+            if (text is "任务状态" or "查看任务") { Request.Clear(); ShowFeedback(_planner.TaskStatus); }
+            else if (text is "暂停" or "暂停任务") { Request.Clear(); try { _planner.PauseTask(); } catch (Exception error) { ShowExternalError(error.Message); } finally { _request.Cancel(); } Status.Text = "正在暂停…"; }
+            else if (text is "取消" or "停止" or "算了" or "取消任务") { Request.Clear(); try { _planner.CancelTask(); } catch (Exception error) { ShowExternalError(error.Message); } finally { _request.Cancel(); } Status.Text = "正在停止…"; }
             else { Request.Clear(); ShowExternalError("正在处理上一句，可以说「取消」。"); }
             return (null, null);
         }
@@ -81,10 +83,11 @@ public partial class MainWindow : Window
             var plan = await _planner.PlanAsync(text, snapshot, _screen, request.Token);
             request.Token.ThrowIfCancellationRequested();
             quitting = plan.Actions is [{ Kind: "quit" }];
-            if (plan.Actions.Length == 0) { ShowFeedback(plan.Reply); RecordChat("Aurora", plan.Reply); _planner.RecordOutcome(text, string.IsNullOrWhiteSpace(plan.Reply) ? "工具轮正常结束，没有本地动作。" : plan.Reply); Status.Text = "等你补充"; return (plan, null); }
+            if (plan.Actions.Length == 0) { ShowFeedback(plan.Reply); RecordChat("Aurora", plan.Reply); _planner.ReportExecution(text, true, string.IsNullOrWhiteSpace(plan.Reply) ? "工具轮正常结束，没有本地动作。" : plan.Reply); Status.Text = "等你补充"; return (plan, null); }
             Status.Text = "正在调整…";
+            _planner.PrepareExecution(text);
             var report = await _controller.ExecuteAsync(plan, snapshot.Revision, request.Token, text);
-            _planner.RecordOutcome(text, report.Message);
+            _planner.ReportExecution(text, report.Success, report.Message);
             Result.Text = report.Success && plan.Actions.Any(action => action.Kind == "apply_template") ?
                 string.Join(" ", report.Results.Where(result => result.Kind is "apply_template" or "configure_dock" or "save_template").Select(result => result.Message)) :
                 report.Success && report.Results.Length > 3 ? "已按你的要求调整桌面。" :

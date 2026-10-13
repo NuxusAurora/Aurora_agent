@@ -66,7 +66,7 @@ internal static class NativeToolsProbe
             Check(!(await Call("set_control_value", new { element = input.GetProperty("element").GetString(), value = "repeat" })).Success, "consumed element identity is not replayed");
             tree = await Inspect();
             input = tree.GetProperty("elements").EnumerateArray().Single(element => element.GetProperty("automation_id").GetString() == "native-input");
-            Check(input.GetProperty("value").GetString() == "原生工具 verified", "fresh UIA inspection verifies external textbox contents");
+            Check(input.GetProperty("value").GetString() == "原生工具 verified", "fresh UIA inspection verifies external textbox contents; actual=" + input.GetProperty("value").GetString());
             var button = tree.GetProperty("elements").EnumerateArray().Single(element => element.GetProperty("automation_id").GetString() == "native-button");
             Check((await Call("invoke_control", new { element = button.GetProperty("element").GetString() })).Success, "native Invoke calls exact observed button");
             await Until(() => File.Exists(Path.Combine(root, "invoked.txt")));

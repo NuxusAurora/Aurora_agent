@@ -6,7 +6,8 @@ namespace ClearDesk.GatewayProtocol;
 public sealed record LocalToolCall(string Id, string Name, string Instruction);
 public sealed record ToolImage(string MediaType, string Base64, int Width, int Height);
 public sealed record LocalToolResult(string Id, bool Success, string Output,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ToolImage? Image = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ToolImage? Image = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FailureKind = null);
 public sealed record LocalToolTurn(LocalToolCall[] Calls, LocalToolResult[] Results,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ProviderContinuation = null);
 
@@ -61,6 +62,8 @@ public static class LocalTools
                 if (!ids.Add(turn.Calls[index].Id) || result is null || result.Id != turn.Calls[index].Id ||
                     result.Output is not { Length: >= 1 and <= 16384 }) throw new ArgumentException("工具结果身份或长度无效。");
                 length += result.Output.Length + turn.Calls[index].Instruction.Length;
+                if (result.FailureKind is not null && (result.Success || result.FailureKind is not ("denied" or "policy" or "unavailable" or "execution" or "timeout")))
+                    throw new ArgumentException("工具失败类型无效。");
                 if (result.Image is { } image)
                 {
                     if (!result.Success || turn.Calls[index].Name != "view_image" || ++images > 4 || image.MediaType != "image/jpeg" ||

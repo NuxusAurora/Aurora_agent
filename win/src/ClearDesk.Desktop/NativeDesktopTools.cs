@@ -10,15 +10,17 @@ using Aurora.Tools;
 namespace ClearDesk.Desktop;
 
 // Called on a worker thread. Owns only observed UIA identities and local screenshots.
-internal sealed class NativeDesktopTools(string workspace, int? ownerProcess = null) : IDesktopToolAdapter
+internal sealed partial class NativeDesktopTools(string workspace, int? ownerProcess = null) : IDesktopToolAdapter
 {
     private readonly int _ownerProcess = ownerProcess ?? Environment.ProcessId;
     private sealed record Observed(AutomationElement Element, IntPtr Window, int Process, DateTimeOffset Expires, string Name, string WindowName);
     private readonly Dictionary<string, Observed> _observed = new(StringComparer.Ordinal);
-    public void Reset() => _observed.Clear();
+    public void Reset() { _observed.Clear(); _frames.Clear(); }
     public Task<string> DescribeAsync(string tool, JsonElement arguments, CancellationToken cancellation)
     {
         cancellation.ThrowIfCancellationRequested();
+        if (arguments.TryGetProperty("frame", out var frame))
+        { var observedFrame = Frame(frame.GetString()!); return Task.FromResult($"目标窗口：{observedFrame.Title}\n窗口句柄：{observedFrame.Window.ToInt64()}；进程：{observedFrame.Process}\n观测截图：{observedFrame.Path}\n坐标按截图归一化为0至1000。\n"); }
         if (tool is not ("invoke_control" or "set_control_value")) return Task.FromResult("");
         var id = arguments.GetProperty("element").GetString()!;
         if (!_observed.TryGetValue(id, out var observed) || observed.Expires < DateTimeOffset.UtcNow) throw new InvalidOperationException("控件身份已失效，请重新读取窗口。");
@@ -35,6 +37,7 @@ internal sealed class NativeDesktopTools(string workspace, int? ownerProcess = n
                 "inspect_window" => Inspect(new IntPtr(arguments.GetProperty("window").GetInt32()), arguments, cancellation),
                 "invoke_control" or "set_control_value" => Control(tool, arguments, cancellation),
                 "capture_window" => Capture(new IntPtr(arguments.GetProperty("window").GetInt32()), cancellation),
+                "observe_window" or "click_window" or "type_window" or "key_window" or "scroll_window" or "drag_window" or "verify_window" or "verify_visual" => Visual(tool, arguments, cancellation),
                 _ => throw new InvalidOperationException("桌面适配器不接受这个工具。")
             };
         }
@@ -109,7 +112,7 @@ internal sealed class NativeDesktopTools(string workspace, int? ownerProcess = n
         {
             if (!observed.Element.TryGetCurrentPattern(InvokePattern.Pattern, out var pattern)) throw new InvalidOperationException("此控件不支持Invoke。");
             ((InvokePattern)pattern).Invoke();
-            return JsonSerializer.Serialize(new { element = id, invoked = true, effect_verified = false });
+            return JsonSerializer.Serialize(new { element = id, invoked = true, effect_verified = false, verification_target = "window:" + observed.Window.ToInt64() });
         }
         if (!observed.Element.TryGetCurrentPattern(ValuePattern.Pattern, out var value) || ((ValuePattern)value).Current.IsReadOnly)
             throw new InvalidOperationException("此控件不支持写入Value。");
