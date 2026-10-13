@@ -6,7 +6,7 @@
 
 ## 给使用者
 
-系统任务栏出现时，Aurora 输入条和软件底栏会一起上移，保留 12 个逻辑像素的安全间距；收起后恢复原位。底栏点击层同步移动，聊天记录照常展开。入口为 `DesktopLayer.Taskbar.cs` / `WindowsTaskbar.cs`，App 和 DockHost 显式启用；复验使用 `--taskbar-smoke <独立目录>`，证据与边界见[任务栏避让验证](docs/taskbar-avoidance-verification.md)。
+系统任务栏出现时，Aurora 输入条和软件底栏共用260ms缓入缓出动画一起上移，保留12个逻辑像素的安全间距；收起后平滑恢复，快速反向从当前位置衔接。底栏点击层逐帧同步，聊天记录照常展开；遵循系统减少动画设置。入口为 `DesktopLayer.Taskbar.cs` / `WindowsTaskbar.cs`，App和DockHost显式启用；复验使用 `--taskbar-smoke <独立目录>`，两版各42项检查、发布及视觉边界见[任务栏避让验证](docs/taskbar-avoidance-verification.md)。
 
 新壁纸：`artifacts/wallpapers/aurora-mist-blue-v1.png`，雾蓝山景、上部留白，实际1586×992。打开PNG右键“设置为桌面背景”，适配建议“填充”；本次仅生成，当前桌面叠放效果尚待观察。用户要求的旧构建输出已清理，现用`artifacts/app`、最新`artifacts/exe`及browser-login活动输出保留；历史证据不代表当前外观。详情及清单见[壁纸与清理记录](docs/wallpaper.md)。
 

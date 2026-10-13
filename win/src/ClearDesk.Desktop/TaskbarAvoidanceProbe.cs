@@ -43,7 +43,8 @@ internal static class TaskbarAvoidanceProbe
             var readEnabled = false;
             var failRead = false;
             var readReal = false;
-            var desktop = new DesktopLayer(() => failRead ? throw new InvalidOperationException("模拟读取失败") : readReal ? WindowsTaskbar.VisibleBottomEdges() : readEnabled ? bars : []);
+            var animate = true;
+            var desktop = new DesktopLayer(() => failRead ? throw new InvalidOperationException("模拟读取失败") : readReal ? WindowsTaskbar.VisibleBottomEdges() : readEnabled ? bars : [], () => animate);
             widgets = new WidgetHost(new TestMusicViewSource(), desktop);
             var controller = new DesktopController(new(1, 0, []), screen, new StateStore(output, screen), widgets, new External());
             main = new MainWindow(controller, widgets, new InputProbe.Planner(), screen, "");
@@ -62,6 +63,9 @@ internal static class TaskbarAvoidanceProbe
             IconRect Native(Window w) => ShellDesktopIcons.Bounds(new WindowInteropHelper(w).Handle) ?? throw new InvalidOperationException("没有原生窗口。");
             var originalMain = Bounds(main); var originalDock = Bounds(dock.Window!);
             var originalNative = Native(main); var stationaryBounds = Bounds(stationary);
+            var mainHandle = new WindowInteropHelper(main).Handle;
+            var mainStyle = DesktopLayer.GetStyle(mainHandle, -16);
+            var hostStyle = DesktopLayer.GetStyle(DesktopLayer.GetParent(mainHandle), -16);
             var originalFrame = dock.Window!.Frame;
             var scale = VisualTreeHelper.GetDpi(main).DpiScaleX;
             var bar = new IconRect((int)Math.Round(screen.X * scale), Math.Max(originalMain.Bottom, originalDock.Bottom) - (int)Math.Round(96 * scale), (int)Math.Round(screen.Width * scale), (int)Math.Round(120 * scale));
@@ -85,8 +89,33 @@ internal static class TaskbarAvoidanceProbe
                 var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(scene));
                 using var file = File.Create(Path.Combine(output, phase + ".png")); encoder.Save(file);
             }
+            async Task<int[]> Motion(string phase)
+            {
+                var positions = new List<int> { Bounds(main).Y };
+                var synchronized = true;
+                var retained = true;
+                for (var i = 0; i < 22; i++)
+                {
+                    await Task.Delay(16);
+                    var m = Bounds(main); var d = Bounds(dock.Window!); var n = Native(main);
+                    positions.Add(m.Y);
+                    synchronized &= Math.Abs((originalMain.Y - m.Y) - (originalDock.Y - d.Y)) <= 1 && Bounds(dock.Window!.InputWindow) == d;
+                    retained &= n.Width == originalNative.Width && n.Height == originalNative.Height && m.Height == originalMain.Height &&
+                        DesktopLayer.GetStyle(mainHandle, -16) == mainStyle && DesktopLayer.GetStyle(DesktopLayer.GetParent(mainHandle), -16) == hostStyle &&
+                        DesktopLayer.IsWindowVisible(mainHandle) && DesktopLayer.IsWindowVisible(DesktopLayer.GetParent(mainHandle));
+                    frames.Add(new { phase, sample = i, input = m, dock = d, dock_input = Bounds(dock.Window.InputWindow), native = n });
+                    if (i is 1 or 4 or 7 or 10) Frame(phase + "-" + i.ToString("D2"));
+                }
+                Check(synchronized, phase + "逐帧输入条与底栏两层同步");
+                Check(retained, phase + "逐帧保留尺寸、裁剪高度、可见样式和显示状态");
+                Check(positions.Distinct().Count() >= 6, phase + "包含多个连续中间位置而非瞬移");
+                return positions.ToArray();
+            }
             Frame("baseline-overlap");
-            readEnabled = true; await Task.Delay(240);
+            readEnabled = true; desktop.RefreshTaskbarAvoidance();
+            Check(Bounds(main) == originalMain && Bounds(dock.Window) == originalDock && !desktop.TaskbarMotionClean, "新目标启动动画且首帧不跳变");
+            var up = await Motion("moving-up");
+            Check(up.Zip(up.Skip(1)).All(pair => pair.First >= pair.Second), "上移平滑单向到达目标");
             Check(!Bounds(main).Intersects(bar) && !Bounds(dock.Window).Intersects(bar), "监听发现任务栏后输入条和底栏均上移并留出间距");
             var lift = originalMain.Y - Bounds(main).Y;
             Check(lift > 0 && originalDock.Y - Bounds(dock.Window).Y == lift, "输入条与底栏按同一距离移动");
@@ -94,6 +123,7 @@ internal static class TaskbarAvoidanceProbe
             Check(Bounds(stationary) == stationaryBounds, "其他组件位置保持");
             Check(Native(main).Width == originalNative.Width && Native(main).Height == originalNative.Height, "避让不缩放聊天原生窗口");
             Check(desktop.LayoutBounds(main) == originalMain, "底栏布局读原始锚点而非临时偏移");
+            Check(desktop.TaskbarMotionClean, "上移动画结束释放帧计时器");
             Frame("raised-compact");
             var raisedBottom = Bounds(main).Bottom;
             main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, main.MarkToggle));
@@ -107,14 +137,33 @@ internal static class TaskbarAvoidanceProbe
             Check(dock.Window!.Frame == originalFrame && Bounds(dock.Window).Y == originalDock.Y - lift, "底栏重绘不累计偏移或改变布局锚点");
             failRead = true; var failedBounds = Bounds(main); await Task.Delay(160);
             Check(desktop.TaskbarWarning is not null && Bounds(main) == failedBounds, "任务栏读取失败保留已知位置和诊断");
-            failRead = false; bars = []; await Task.Delay(240);
+            failRead = false; bars = []; desktop.RefreshTaskbarAvoidance();
+            var down = await Motion("moving-down");
+            Check(down.Zip(down.Skip(1)).All(pair => pair.First <= pair.Second), "恢复平滑单向到达原位");
             Check(Bounds(main) == originalMain && Bounds(dock.Window) == originalDock && desktop.TaskbarWarning is null, "任务栏收起后精确恢复原位");
             Frame("restored");
-            for (var i = 0; i < 6; i++) { bars = [bar]; await Task.Delay(100); bars = []; await Task.Delay(100); }
+            bars = [bar]; desktop.RefreshTaskbarAvoidance(); await Task.Delay(100);
+            var turningMain = Bounds(main); var turningDock = Bounds(dock.Window!);
+            Check(turningMain.Y < originalMain.Y && turningMain.Y > originalMain.Y - lift, "反向测试从上移中间位置开始");
+            dock.Apply(settings);
+            Check(Bounds(dock.Window!) == turningDock && Bounds(dock.Window!.InputWindow) == turningDock && dock.Window.Frame == originalFrame,
+                "移动途中底栏重绘沿用当前显示偏移且原始锚点不变");
+            bars = []; desktop.RefreshTaskbarAvoidance();
+            Check(Bounds(main) == turningMain && Bounds(dock.Window) == turningDock, "快速反向首帧衔接当前位置不跳变");
+            await Task.Delay(80);
+            Check(Bounds(main).Y > turningMain.Y && Bounds(main).Y < originalMain.Y && Bounds(dock.Window.InputWindow) == Bounds(dock.Window), "反向继续平滑同步恢复");
+            for (var i = 0; i < 6; i++) { bars = [bar]; desktop.RefreshTaskbarAvoidance(); await Task.Delay(80); bars = []; desktop.RefreshTaskbarAvoidance(); await Task.Delay(80); }
+            await Task.Delay(350);
             Check(Bounds(main) == originalMain && Bounds(dock.Window) == originalDock, "连续出现收起没有累计位置漂移");
+            bars = [bar]; desktop.RefreshTaskbarAvoidance(); await Task.Delay(60);
+            animate = false; desktop.RefreshTaskbarAvoidance();
+            Check(desktop.TaskbarMotionClean && Bounds(main).Y == originalMain.Y - lift && Bounds(dock.Window).Y == originalDock.Y - lift, "中途减少动画立即同步采用最终位置");
+            bars = []; desktop.RefreshTaskbarAvoidance();
+            Check(desktop.TaskbarMotionClean && Bounds(main) == originalMain && Bounds(dock.Window) == originalDock, "减少动画模式直接恢复且无帧计时器");
+            animate = true;
             bars = [new(bar.X + bar.Width, bar.Y, bar.Width, bar.Height)]; await Task.Delay(160);
             Check(Bounds(main) == originalMain && Bounds(dock.Window) == originalDock, "另一显示器的任务栏不移动当前窗口");
-            readReal = true; await Task.Delay(240);
+            readReal = true; await Task.Delay(500);
             var shellEdges = WindowsTaskbar.VisibleBottomEdges();
             desktop.RefreshTaskbarAvoidance();
             Check(shellEdges.All(edge => !Bounds(main).Intersects(edge) && !Bounds(dock.Window).Intersects(edge)), "真实系统任务栏读取和原生避让通过");
@@ -122,10 +171,14 @@ internal static class TaskbarAvoidanceProbe
             readReal = false; bars = []; desktop.RefreshTaskbarAvoidance();
             dock.Apply(settings with { Enabled = false });
             Check(!desktop.TaskbarWatchClean, "底栏关闭后输入条继续监听");
-            dock.Apply(settings); await dock.Ready; bars = [bar]; await Task.Delay(160);
+            dock.Apply(settings); await dock.Ready; bars = [bar]; desktop.RefreshTaskbarAvoidance(); await Task.Delay(400);
             Check(Bounds(dock.Window!.InputWindow) == Bounds(dock.Window) && !Bounds(dock.Window).Intersects(bar), "底栏重建立即加入避让并保持命中层同步");
+            bars = []; desktop.RefreshTaskbarAvoidance(); await Task.Delay(60);
+            Check(!desktop.TaskbarMotionClean, "关闭测试发生于恢复动画中途");
             main.Close(); dock.Dispose(); stationary.Close(); widgets.Dispose();
-            Check(desktop.TaskbarWatchClean, "最后一个受管窗口关闭后释放计时器");
+            Check(desktop.TaskbarWatchClean && desktop.TaskbarMotionClean, "最后一个受管窗口关闭后释放监听和动画计时器");
+            await Task.Delay(120);
+            Check(desktop.TaskbarWatchClean, "关闭后无迟到动画回调");
             File.WriteAllText(Path.Combine(output, "taskbar-checks.json"), JsonSerializer.Serialize(new { passed = true, checks, frames, dpi_scale = scale, real_shell_edges = shellEdges, visual_note = "真实WPF内容和HWND坐标合成预览；图片任务栏为注入数据，另有真实Shell边界读回，未操作系统任务栏。" }, JsonData.Options));
             Application.Current.Shutdown();
         }
