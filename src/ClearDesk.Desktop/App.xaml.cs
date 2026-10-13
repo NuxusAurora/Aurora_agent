@@ -47,7 +47,7 @@ public partial class App : Application
             var controller = new DesktopController(state, screen, store, _host, external);
             IPlanner planner = messageTest || e.Args.Length == 2 && e.Args[0] == "--input-smoke" ? new InputProbe.Planner() : new CodexPlanner(dataRoot, icons.DescribeConfiguration, _looks.DescribeConfiguration, entries.Ids);
             var inputScreen = messageTest ? screen with { Height = Math.Max(240, screen.Height / 2) } : screen;
-            var window = new MainWindow(controller, _host, planner, inputScreen, warning, new AgentVariantPreferences(dataRoot));
+            var window = new MainWindow(controller, _host, planner, inputScreen, warning, new AgentVariantPreferences(dataRoot), new ChatHistoryStore(dataRoot));
             dock.Bind(new DockInteractions(_looks, entries, launcher, () => window.IsBusy, window.ShowExternalError));
             MainWindow = window;
             window.Show();

@@ -25,18 +25,19 @@ public partial class MainWindow : Window
     internal bool IsBusy => _request is not null;
     internal bool IsThinking { get; private set; }
     internal void ShowExternalError(string text) { ShowFeedback(text); RecordChat("Aurora", text); }
-    public MainWindow(DesktopController controller, WidgetHost host, IPlanner planner, ScreenArea screen, string warning, AgentVariantPreferences? variants = null)
+    public MainWindow(DesktopController controller, WidgetHost host, IPlanner planner, ScreenArea screen, string warning, AgentVariantPreferences? variants = null, ChatHistoryStore? history = null)
     {
         InitializeComponent(); _controller = controller; _host = host; _planner = planner; _screen = screen;
         Left = screen.X + Math.Max(0, screen.Width - Width - 24);
         Top = screen.Y + Math.Max(0, screen.Height - Height - 24);
         if (warning != "") ShowFeedback(warning);
-        InitializeChatHistory();
+        InitializeChatHistory(history);
         InitializeAgentVariant(variants);
         if (warning != "") RecordChat("Aurora", warning);
         InitializeMessageExpansion();
+        ShowConversationWarning();
         Loaded += (_, _) => Request.Focus();
-        Closed += (_, _) => { CloseMessageExpansion(); ResetMark(); _planner.ResetConversation(); };
+        Closed += (_, _) => { CloseMessageExpansion(); ResetMark(); };
         Closing += (_, args) =>
         {
             if (_request is null) return;
@@ -96,7 +97,7 @@ public partial class MainWindow : Window
         {
             IsThinking = false;
             try { if (!_closeAfterRequest && !quitting) await SettleMarkAsync(); }
-            finally { ResetMark(); _request = null; if (_closeAfterRequest) Close(); else QueueMessageRefresh(); }
+            finally { ResetMark(); _request = null; if (_closeAfterRequest) Close(); else { ShowConversationWarning(); QueueMessageRefresh(); } }
         }
         return (null, null);
     }

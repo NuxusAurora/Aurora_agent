@@ -158,7 +158,7 @@ internal static class MessageExpandProbe
             Click(); await Task.Delay(400); await Render();
             var beforeSuccess = main.ChatHistory.Count;
             await main.RunRequestAsync("显示时钟"); await Render();
-            Require(main.ChatHistory.Count == beforeSuccess + 2 && main.ChatHistory[^2] == new MainWindow.ChatMessage("你", "显示时钟") && main.ChatHistory[^1].Speaker == "Aurora" && main.ChatHistory[^1].Text.Length > 0 && main.Height == 44, "成功请求未成对记录或紧凑入口自动展开。");
+            Require(main.ChatHistory.Count == beforeSuccess + 2 && main.ChatHistory[^2] == new ChatMessage("你", "显示时钟") && main.ChatHistory[^1].Speaker == "Aurora" && main.ChatHistory[^1].Text.Length > 0 && main.Height == 44, "成功请求未成对记录或紧凑入口自动展开。");
             await main.RunRequestAsync("需要补充");
             await main.RunRequestAsync("连接失败");
             await main.RunRequestAsync("无效操作");
@@ -169,7 +169,7 @@ internal static class MessageExpandProbe
             main.Request.Text = sentence; await Render(); Click(); await Render();
             Require(main.MessageExpanded && main.IsThinking && main.MessageRotation.Angle == 0 && (!SystemParameters.ClientAreaAnimation || main.ThinkingRotation.Angle > 0), "思考时查看长输入干扰了原来的正向旋转。");
             await main.RunRequestAsync("取消"); await pending; await Render("cancelled");
-            Require(!main.IsThinking && main.HistoryExpanded && main.MessageMotionClean && !main.MessageOverflow && main.ChatHistory[^2] == new MainWindow.ChatMessage("你", "取消") && main.ChatHistory[^1].Text.Contains("已停止"), "取消丢失聊天记录或仍然旋转。");
+            Require(!main.IsThinking && main.HistoryExpanded && main.MessageMotionClean && !main.MessageOverflow && main.ChatHistory[^2] == new ChatMessage("你", "取消") && main.ChatHistory[^1].Text.Contains("已停止"), "取消丢失聊天记录或仍然旋转。");
             main.Request.Text = "保留这段草稿";
             Click(); await Task.Delay(400); await Render("history-collapsed");
             Require(main.Height == 44 && !main.HistoryExpanded && main.Request.Text == "保留这段草稿", $"收起记录影响草稿：height={main.Height}, expanded={main.HistoryExpanded}, draft={main.Request.Text}");

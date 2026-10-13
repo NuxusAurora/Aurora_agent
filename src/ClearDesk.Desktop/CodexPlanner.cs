@@ -9,7 +9,8 @@ namespace ClearDesk.Desktop;
 public sealed class CodexPlanner(string dataRoot, Func<string>? iconConfiguration = null, Func<string>? lookConfiguration = null, Func<string[]>? dockItemIds = null,
     Func<string>? cliPath = null, TimeSpan? requestTimeout = null) : IPlanner
 {
-    private readonly PlannerConversation _conversation = new();
+    private readonly PlannerConversation _conversation = new(dataRoot);
+    public string ConversationWarning => _conversation.Warning;
     public void RecordOutcome(string request, string outcome) => _conversation.RecordOutcome(request, outcome);
     public void ResetConversation() => _conversation.Clear();
     public static string FindCli() => FindCli(Environment.GetEnvironmentVariable("PATH") ?? "",
@@ -33,6 +34,7 @@ public sealed class CodexPlanner(string dataRoot, Func<string>? iconConfiguratio
     public async Task<ActionPlan> PlanAsync(string request, DesktopState state, ScreenArea screen, CancellationToken cancellation)
     {
         if (string.IsNullOrWhiteSpace(request) || request.Length > 4000) throw new ArgumentException("请使用 1–4000 字的一句话描述。");
+        cancellation.ThrowIfCancellationRequested();
         var job = Path.Combine(dataRoot, "ai-jobs", Guid.NewGuid().ToString("N"));
         var workspace = Path.Combine(dataRoot, "agent-workspace");
         Directory.CreateDirectory(job);
@@ -44,6 +46,8 @@ public sealed class CodexPlanner(string dataRoot, Func<string>? iconConfiguratio
         using var process = new Process();
         try
         {
+            var prompt = BuildPrompt(request, state, screen);
+            _conversation.Begin(request);
             // Codex's JSON schema reader rejects a UTF-8 BOM.
             await File.WriteAllTextAsync(schema, PlanSchema.Create(dockItemIds?.Invoke()), new UTF8Encoding(false), cancellation);
             process.StartInfo = CreateStartInfo(cliPath?.Invoke() ?? FindCli(), workspace, schema, output);
@@ -51,7 +55,7 @@ public sealed class CodexPlanner(string dataRoot, Func<string>? iconConfiguratio
             using var kill = timeout.Token.Register(() => { try { if (!process.HasExited) process.Kill(true); } catch (InvalidOperationException) { } });
             var stdoutTask = ReadBoundedAsync(process.StandardOutput, 4_194_304, timeout.Token);
             var stderrTask = ReadBoundedAsync(process.StandardError, 131_072, timeout.Token);
-            try { await process.StandardInput.WriteAsync(BuildPrompt(request, state, screen).AsMemory(), timeout.Token); }
+            try { await process.StandardInput.WriteAsync(prompt.AsMemory(), timeout.Token); }
             catch (IOException)
             {
                 await process.WaitForExitAsync(timeout.Token);

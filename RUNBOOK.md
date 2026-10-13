@@ -8,7 +8,7 @@
 
 CLI 优先选择 PATH 中 `%LOCALAPPDATA%/OpenAI/Codex/bin/` 下的当前桌面运行时，其次普通 PATH，最后兼容旧安装路径；不扫描任意缓存版本。旧 CLI 0.149.0 拒绝本账号的 Luna 请求，现已按用户要求删除其两个 CLI 文件及旧 User PATH 入口，保留登录和配置；User PATH 已登记验证通过的新运行时。Codex 更新后若旧运行时目录被清理，应将 User PATH 更新为新桌面进程使用的有效路径。模型/CLI 验证及当前正式产物见 [Luna 接入验证](docs/model-luna-verification.md)。
 
-界面默认是一个 360×44 的深色输入条（WPF 逻辑尺寸），没有标题、状态文字或示例。点击左侧标志，在输入框上方展开本次运行的聊天记录，再点一次收起；可用滚轮或右侧细滚动条查看旧消息。记录保留你的原话、回复、每项实际执行结果、澄清、失败和取消；成功回执只在记录里显示。展开后仍可输入，提交或取消保持记录展开，收起不会清空草稿。历史仅保存在当前会话内，程序重启后清空。
+界面默认是一个 360×44 的深色输入条（WPF 逻辑尺寸），没有标题、状态文字或示例。点击左侧标志，在输入框上方展开已保存的聊天记录，再点一次收起；可用滚轮或右侧细滚动条查看旧消息。记录保留你的原话、回复、每项实际执行结果、澄清、失败和取消；成功回执只在记录里显示。展开后仍可输入，提交或取消保持记录展开，收起不会清空草稿。聊天全文每条消息自动保存，程序重启后恢复；启动仍保持紧凑输入条。
 
 展开后，顶部可选择 Aurora-light（三个三角角块）或 Aurora-pro（六边都有三角形的太阳）。切换时角块用800ms旋转一圈，180ms后另外三个角块依次长出；切回light时反向旋转并收回，中心固定。快速反向从当前形态衔接，关闭Windows动画时直接切换。选择保存到 `%LOCALAPPDATA%/ClearDesk/agent-variant.txt`，重启恢复；保留草稿、聊天和桌面配置。请求期间两项禁用，取消/结束恢复；切换中发起请求立即让位给思考动画。底部输入行28高、上下留白1，28高图标完整显示，整体仍为360×44。界面只显示Aurora名称。当前选择作用于图标与偏好，真实AI仍使用既有Codex接入；用户计划后续购买自己的DeepSeek令牌并通过服务端按light/pro分别路由Flash/Pro，尚未接入服务端或令牌。偏好及后续接入约定见 [light/pro 验证](docs/agent-variant-verification.md)，最新动效与预览见 [切换动画验证](docs/variant-motion-verification.md)。
 
@@ -38,7 +38,19 @@ Aurora 沿用原有 ClearDesk 本机数据目录、内部命名空间、窗口�
 
 ## 对话上下文与桌面图标显示
 
-Aurora 现在会将本次运行近期对话和实际执行结果带入下一条 AI 请求。因此可以连续说“隐藏桌面图标”“没有隐藏啊，右上角那些”“再显示出来”“隐藏”，后续省略目标时沿用前面明确的对象。规划器最多保留12轮、32768字符，较早长内容会缩短；关闭或重新启动后清空。界面可查看的聊天记录与AI上下文分别管理，失败/取消也会进入语义上下文，未执行计划不会被标记为完成。
+Aurora会将已保存的近期对话和实际执行结果带入下一条AI请求。因此可以连续说“隐藏桌面图标”“没有隐藏啊，右上角那些”“再显示出来”“隐藏”，后续省略目标时沿用前面明确的对象，重启后也能接上文。规划器最多保留12轮、32768字符，较早长内容会缩短；聊天全文另行保存，不按12轮删减。失败/取消也会进入语义上下文，未执行计划不会被标记为完成。
+
+本机文件为 `%LOCALAPPDATA%/ClearDesk/chat-history.json`（聊天全文）和 `planner-context.json`（近期语义上下文与执行状态）。消息、计划及实际结果变更即写入，关闭不会删除；文件使用版本1、同目录临时写入/flush/原子替换和上次 `.bak` 备份。文件损坏时保留 `.unreadable-<随机ID>` 并验证备份，无法恢复或保存会在入口提示。上次运行被中断的待处理请求恢复为“执行结果未确认”，不会自动重做。完整聊天文件上限64MiB、上下文文件256KiB，超过时明确报告保存失败，保留此前文件；不默默丢弃旧聊天。既往已关闭且从未存盘的记录无法凭空恢复，自动保存从此版本的消息开始。
+
+源码：`ConversationFile.cs`、`ChatHistoryStore.cs`、`PlannerConversation.cs`及`MainWindow.ChatHistory.cs`/`App.xaml.cs`注入。独立发布`artifacts/persistent-conversation-app/`；正式入口仍为`启动Aurora.cmd`。重启、故障、真实AI和解耦证据见[持久对话验证](docs/persistent-conversation-verification.md)。
+
+```powershell
+rtk proxy dotnet run --project tests/ClearDesk.RepairChecks/ClearDesk.RepairChecks.csproj --artifacts-path <独立构建目录> -- --persistence <独立测试目录>
+rtk proxy dotnet run --project tests/ClearDesk.RepairChecks/ClearDesk.RepairChecks.csproj --artifacts-path <独立构建目录> -- --restart-real-write <同一独立测试目录>
+rtk proxy dotnet run --project tests/ClearDesk.RepairChecks/ClearDesk.RepairChecks.csproj --artifacts-path <独立构建目录> -- --restart-real-read <同一独立测试目录>
+```
+
+后两项必须依次在不同进程运行：第一项用真实AI隐藏图标并保存聊天；第二项重启恢复，再以“再显示出来”验证上文。两项均在finally恢复各自操作前的可见性，不写正式聊天/组件配置。
 
 “隐藏桌面图标”/“显示桌面图标”使用 `set_icons_visible`，由 Windows 图标适配器改变实际 Shell 视图的 `FWF_NOICONS` 标志并读回验证；重复隐藏不会反向显示。操作不移动或删除桌面文件、不改图标排列备份、不进入组件撤销栈，也不隐藏 Aurora 自身组件/底栏。取消或验证失败尝试恢复原可见性，恢复失败会明确提示。
 

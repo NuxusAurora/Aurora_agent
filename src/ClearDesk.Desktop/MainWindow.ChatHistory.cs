@@ -3,17 +3,30 @@ using System.Windows;
 
 namespace ClearDesk.Desktop;
 
-// Current-session transcript belongs to the view, never the planner or layout store.
+// Display and scrolling belong to the view; full transcript storage is injected.
 public partial class MainWindow
 {
     private readonly ObservableCollection<ChatMessage> _chatHistory = [];
     private bool _historyExpanded;
     private bool _historyScrollToEnd;
-    internal sealed record ChatMessage(string Speaker, string Text);
+    private ChatHistoryStore? _chatStore;
     internal bool HistoryExpanded => _historyExpanded;
     internal IReadOnlyList<ChatMessage> ChatHistory => _chatHistory;
 
-    private void InitializeChatHistory() => HistoryItems.ItemsSource = _chatHistory;
+    private void InitializeChatHistory(ChatHistoryStore? store)
+    {
+        _chatStore = store;
+        if (store is not null) foreach (var message in store.Load()) _chatHistory.Add(message);
+        _historyScrollToEnd = _chatHistory.Count > 0;
+        HistoryItems.ItemsSource = _chatHistory;
+    }
+    private void ShowConversationWarning()
+    {
+        var warnings = new[] { _chatStore?.Warning ?? "", _planner.ConversationWarning }.Where(text => text.Length > 0);
+        var text = string.Join(" ", warnings);
+        if (text.Length > 0 && !_fullFeedback.Contains(text, StringComparison.Ordinal))
+            ShowFeedback(_fullFeedback.Length > 0 ? _fullFeedback + " " + text : text);
+    }
 
     private void RecordChat(string speaker, string text)
     {
@@ -21,6 +34,8 @@ public partial class MainWindow
         // Preserve a reader's position when they are browsing older messages.
         _historyScrollToEnd |= !_historyExpanded || HistoryScroll.ScrollableHeight - HistoryScroll.VerticalOffset < 24;
         _chatHistory.Add(new(speaker, text));
+        _chatStore?.Save(_chatHistory);
+        ShowConversationWarning();
         QueueMessageRefresh();
     }
 

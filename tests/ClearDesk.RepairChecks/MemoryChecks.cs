@@ -28,13 +28,13 @@ internal static class MemoryChecks
             Require(turn.GetProperty("request").GetString() == first && turn.GetProperty("reply").GetString() == "要隐藏哪些图标？", "Request/clarification lost.");
             Require(turn.GetProperty("outcome").GetString()!.Contains("regression-failed-outcome") && !Prompt("outcome").Contains("stale-result-must-not-overwrite"), "Observed result or request ownership lost.");
         });
-        await check("Planner reset and a second instance do not inherit the conversation", async () =>
+        await check("Explicit reset clears saved context and separate data roots are isolated", async () =>
         {
             var first = Planner("isolation");
             await first.PlanAsync("regression-secret-first-conversation", DesktopState.Initial, screen, default);
-            var second = Planner("isolation");
+            var second = Planner("separate-isolation");
             await second.PlanAsync("second instance", DesktopState.Initial, screen, default);
-            Require(!Prompt("isolation").Contains("regression-secret-first-conversation"), "Planner instances shared history.");
+            Require(!Prompt("separate-isolation").Contains("regression-secret-first-conversation"), "Separate data roots shared history.");
             first.ResetConversation();
             await first.PlanAsync("after reset", DesktopState.Initial, screen, default);
             using var history = History(Prompt("isolation"));

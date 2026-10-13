@@ -39,6 +39,18 @@ if (args.FirstOrDefault() == "--real")
     Console.WriteLine($"{passed} integration checks passed.");
     return;
 }
+if (args.FirstOrDefault() == "--persistence")
+{
+    await PersistenceChecks.RunAsync(root, Check);
+    Console.WriteLine($"{passed} persistence checks passed.");
+    return;
+}
+if (args.FirstOrDefault() is "--restart-real-write" or "--restart-real-read")
+{
+    await Check("Real AI restores chat and context across processes", () => RestartIntegrationChecks.RunAsync(root, args[0].EndsWith("read", StringComparison.Ordinal)));
+    Console.WriteLine($"{passed} restart integration checks passed.");
+    return;
+}
 await Check("Follow-up receives previous request and clarification", async () =>
 {
     var data = Path.Combine(root, "follow-up");

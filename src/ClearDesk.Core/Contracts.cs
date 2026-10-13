@@ -28,6 +28,7 @@ public interface IPlanner
     // UI reports observed execution results, independently of its visual transcript.
     void RecordOutcome(string request, string outcome) { }
     void ResetConversation() { }
+    string ConversationWarning => "";
 }
 public interface IStateStore { void Save(DesktopState state); }
 public interface IWidgetHost { void Apply(DesktopState state); }
