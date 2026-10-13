@@ -48,6 +48,8 @@ public sealed class DesktopLayer
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)] private static extern IntPtr SetStyle(IntPtr handle, int index, IntPtr value);
     [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr SetParent(IntPtr child, IntPtr parent);
     [DllImport("user32.dll", SetLastError = true)] private static extern bool SetWindowPos(IntPtr handle, IntPtr after, int x, int y, int width, int height, uint flags);
+    [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr handle, uint message, IntPtr wparam, IntPtr lparam);
+    [DllImport("user32.dll", SetLastError = true)] private static extern bool RedrawWindow(IntPtr handle, IntPtr rect, IntPtr region, uint flags);
     [DllImport("user32.dll")] private static extern bool ScreenToClient(IntPtr handle, ref Point point);
     [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr handle);
     [DllImport("user32.dll", SetLastError = true)] private static extern bool SetLayeredWindowAttributes(IntPtr handle, uint color, byte alpha, uint flags);
@@ -117,6 +119,36 @@ public sealed class DesktopLayer
         window.Closed += (_, _) => { _hosts.Remove(window); if (IsWindow(host)) DestroyWindow(host); };
     }
     public void Place(Window window, double x, double y)
+        => Place(window, x, y, redraw: true);
+
+    public void ResizeAndPlace(Window window, double x, double y, double height)
+    {
+        if (!_hosts.TryGetValue(window, out var host) || !IsWindowVisible(host.Handle))
+            throw new InvalidOperationException("组件没有可见的桌面容器。");
+        // A WPF child synchronously presents on resize. Retain the host's previous
+        // pixels until the child layout, host position and rounded clip all agree.
+        // WM_SETREDRAW keeps those pixels onscreen while suppressing intermediate paints.
+        SendMessage(host.Handle, 0x000B, IntPtr.Zero, IntPtr.Zero);
+        try
+        {
+            window.Height = height;
+            window.UpdateLayout();
+            Place(window, x, y, redraw: false);
+        }
+        finally
+        {
+            if (IsWindow(host.Handle))
+            {
+                SendMessage(host.Handle, 0x000B, new IntPtr(1), IntPtr.Zero);
+                // Our borderless host has no background brush or nonclient frame.
+                // Invalidate child content without an intervening background erase.
+                if (!RedrawWindow(host.Handle, IntPtr.Zero, IntPtr.Zero, 0x0001 | 0x0020 | 0x0080 | 0x0100))
+                    throw new Win32Exception(Marshal.GetLastPInvokeError(), "桌面组件重绘失败。");
+            }
+        }
+    }
+
+    private void Place(Window window, double x, double y, bool redraw)
     {
         var handle = new WindowInteropHelper(window).Handle;
         if (!_hosts.TryGetValue(window, out var host) || GetParent(handle) != host.Handle || GetParent(host.Handle) != _parent)
@@ -128,14 +160,15 @@ public sealed class DesktopLayer
         var height = (int)Math.Round(window.Height * scale);
         // The WPF child stays at its container's origin. Only our container is
         // positioned in Explorer; HWND_TOP never raises it above ordinary apps.
-        if (!SetWindowPos(handle, IntPtr.Zero, 0, 0, width, height, 0x10 | 0x20 | 0x40) ||
-            !SetWindowPos(host.Handle, IntPtr.Zero, point.X, point.Y, width, height, 0x10 | 0x20 | 0x40))
+        var flags = 0x10u | (redraw ? 0x20u | 0x40u : 0x08u);
+        if (!SetWindowPos(handle, IntPtr.Zero, 0, 0, width, height, flags) ||
+            !SetWindowPos(host.Handle, IntPtr.Zero, point.X, point.Y, width, height, flags))
             throw new Win32Exception(Marshal.GetLastPInvokeError(), "桌面组件定位失败。");
         var inset = (int)Math.Round(host.Inset * scale);
         var diameter = (int)Math.Round(host.Radius * 2 * scale);
         var region = CreateRoundRectRgn(inset, inset, width - inset + 1, height - inset + 1, diameter, diameter);
         if (region == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastPInvokeError(), "桌面组件圆角区域创建失败。");
-        if (SetWindowRgn(host.Handle, region, true) == 0)
+        if (SetWindowRgn(host.Handle, region, redraw) == 0)
         { var error = Marshal.GetLastPInvokeError(); DeleteObject(region); throw new Win32Exception(error, "桌面组件圆角区域设置失败。"); }
         // Windows owns the region after success and releases it on replacement.
     }

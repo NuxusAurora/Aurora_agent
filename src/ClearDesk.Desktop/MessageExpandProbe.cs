@@ -1,4 +1,5 @@
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
@@ -13,6 +14,7 @@ namespace ClearDesk.Desktop;
 // Explicit isolated UI probe, with no real AI, desktop icon changes or input injection.
 internal static class MessageExpandProbe
 {
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr GetProp(IntPtr window, string name);
     internal static async Task RunCloseAsync(string output, MainWindow main)
     {
         Directory.CreateDirectory(output);
@@ -34,7 +36,7 @@ internal static class MessageExpandProbe
         catch (Exception error) { File.WriteAllText(Path.Combine(output, "error.txt"), error.ToString()); Application.Current.Shutdown(1); }
     }
 
-    internal static async Task RunAsync(string output, MainWindow main, DesktopController controller)
+    internal static async Task RunAsync(string output, MainWindow main, DesktopController controller, DesktopLayer desktop)
     {
         Directory.CreateDirectory(output);
         try
@@ -48,12 +50,54 @@ internal static class MessageExpandProbe
                 bitmap.Render(main); var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
                 using var file = File.Create(Path.Combine(output, name + ".png")); encoder.Save(file);
             }
-            void Click() => main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, main.MarkToggle));
+            void Click()
+            {
+                main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, main.MarkToggle));
+                var host = DesktopLayer.GetParent(new WindowInteropHelper(main).Handle);
+                Require(GetProp(host, "SysSetRedraw") == IntPtr.Zero && DesktopLayer.IsWindowVisible(host), "点击后未恢复桌面容器重绘。");
+            }
             IconRect Bounds() => ShellDesktopIcons.Bounds(new WindowInteropHelper(main).Handle) ?? throw new InvalidOperationException("没有原生输入窗口。");
             await Render("idle");
             var compactBounds = Bounds();
+            var compactInputTop = main.MarkToggle.PointToScreen(new Point(0, 0)).Y;
+            try
+            {
+                desktop.ResizeAndPlace(main, compactBounds.X, compactBounds.Y, -1);
+                throw new InvalidOperationException("无效高度未被拒绝。");
+            }
+            catch (ArgumentException) { }
+            var compactHost = DesktopLayer.GetParent(new WindowInteropHelper(main).Handle);
+            Require(GetProp(compactHost, "SysSetRedraw") == IntPtr.Zero && DesktopLayer.IsWindowVisible(compactHost), "尺寸变更失败后留下禁用重绘的容器。");
+            var resizeFrames = new List<object>();
+            var exposedResizeFrames = 0;
+            var source = HwndSource.FromHwnd(new WindowInteropHelper(main).Handle)!;
+            IntPtr ObserveResize(IntPtr handle, int message, IntPtr wparam, IntPtr lparam, ref bool handled)
+            {
+                if (message != 0x0005) return IntPtr.Zero; // WM_SIZE, before WPF's synchronous child-window present.
+                var host = DesktopLayer.GetParent(handle);
+                var childBounds = ShellDesktopIcons.Bounds(handle);
+                var hostBounds = ShellDesktopIcons.Bounds(host);
+                var redrawSuspended = GetProp(host, "SysSetRedraw") != IntPtr.Zero;
+                if (childBounds is { } child && hostBounds is { } parent && child.Height != parent.Height && !redrawSuspended)
+                    exposedResizeFrames++;
+                resizeFrames.Add(new { child = childBounds, host = hostBounds, redraw_suspended = redrawSuspended });
+                return IntPtr.Zero;
+            }
+            source.AddHook(ObserveResize);
+            main.Closed += (_, _) => source.RemoveHook(ObserveResize);
             Require(main.MarkToggle.IsEnabled && main.ChatHistory.Count == 0 && !main.HistoryExpanded, "空会话不能点击标志。");
-            Click(); await Render("empty-history");
+            Click();
+            var firstFrame = new
+            {
+                requested_height = main.Height, layout_height = main.ActualHeight,
+                content_height = ((FrameworkElement)main.Content).ActualHeight,
+                native_bounds = Bounds(), input_top = main.MarkToggle.PointToScreen(new Point(0, 0)).Y
+            };
+            File.WriteAllText(Path.Combine(output, "first-frame.json"), JsonSerializer.Serialize(firstFrame, JsonData.Options));
+            File.WriteAllText(Path.Combine(output, "resize-frames.json"), JsonSerializer.Serialize(new { exposed_resize_frames = exposedResizeFrames, frames = resizeFrames }, JsonData.Options));
+            Require(exposedResizeFrames == 0, "WPF 正在同步绘制新尺寸，但原生容器仍显示旧尺寸，暴露了中间帧。");
+            Require(Math.Abs(firstFrame.input_top - compactInputTop) <= 1, "展开首帧移动了底部输入行。");
+            await Render("empty-history");
             Require(main.HistoryExpanded && main.HistoryPane.IsVisible && main.HistoryEmpty.IsVisible && main.Height > 44, "空会话未展开记录视图。");
             Click(); await Render();
             main.ShowExternalError("请稍后再试。");
@@ -87,8 +131,10 @@ internal static class MessageExpandProbe
             // Rapid toggles must reverse from the current angle, retain final state,
             // and finish at a symmetric resting orientation without a stale callback.
             await Task.Delay(70); var beforeRapid = main.ThinkingRotation.Angle;
+            var rapidStarted = System.Diagnostics.Stopwatch.GetTimestamp();
             Click(); await Render(); var afterRapid = main.ThinkingRotation.Angle;
-            Require(!SystemParameters.ClientAreaAnimation || Math.Abs(afterRapid - beforeRapid) < 12, "连续点击出现角度跳变。");
+            Require(!SystemParameters.ClientAreaAnimation || Math.Abs(afterRapid - beforeRapid) < 12,
+                $"连续点击出现角度跳变：before={beforeRapid}, after={afterRapid}, elapsed_ms={System.Diagnostics.Stopwatch.GetElapsedTime(rapidStarted).TotalMilliseconds}。");
             await Task.Delay(70); Click(); await Task.Delay(450); await Render();
             Require(!main.HistoryExpanded && main.ThinkingRotation.Angle == 0 && main.MessageOverflow, "连续点击留下过渡或旧状态。");
             main.Request.Text = sentence;
@@ -128,6 +174,8 @@ internal static class MessageExpandProbe
             Click(); await Task.Delay(400); await Render("history-collapsed");
             Require(main.Height == 44 && !main.HistoryExpanded && main.Request.Text == "保留这段草稿", $"收起记录影响草稿：height={main.Height}, expanded={main.HistoryExpanded}, draft={main.Request.Text}");
             main.Request.Clear();
+            File.WriteAllText(Path.Combine(output, "resize-frames.json"), JsonSerializer.Serialize(new { exposed_resize_frames = exposedResizeFrames, frames = resizeFrames }, JsonData.Options));
+            Require(resizeFrames.Count >= 10 && exposedResizeFrames == 0, "开合、连续点击或长输入暴露了未完成的原生布局。");
             File.WriteAllText(Path.Combine(output, "message-expand.json"), JsonSerializer.Serialize(new
             {
                 passed = true, full_text_preserved = true, short_text_no_hint = true,
@@ -139,6 +187,8 @@ internal static class MessageExpandProbe
                 empty_history_opens = true, history_preserves_success_clarification_and_errors = true,
                 history_scroll_preserves_reader_position = true, cancellation_is_recorded = true,
                 history_keeps_draft = true, current_session_only = true,
+                resize_frames_checked = resizeFrames.Count, exposed_resize_frames = exposedResizeFrames,
+                redraw_restored_after_click_and_failure = true, input_fixed_in_first_frame = true,
                 compact_bounds = compactBounds, expanded_bounds = expandedBounds, expanded_native = expandedNative
             }, JsonData.Options));
             main.Closed += (_, _) => File.WriteAllText(Path.Combine(output, "message-close.json"), JsonSerializer.Serialize(new { passed = main.MessageMotionClean && !main.IsBusy && !main.ThinkingRotation.HasAnimatedProperties && main.ChatHistory.Count == 0, closes_all_message_motion = main.MessageMotionClean, history_cleared = main.ChatHistory.Count == 0 }, JsonData.Options));

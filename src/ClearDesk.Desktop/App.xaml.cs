@@ -52,7 +52,7 @@ public partial class App : Application
             MainWindow = window;
             window.Show();
             desktop.Attach(window, inputScreen.X + Math.Max(0, inputScreen.Width - window.Width - 24), inputScreen.Y + Math.Max(0, inputScreen.Height - window.Height - 24), 6, 16);
-            window.BindInputPlacement((x, y) => desktop.Place(window, x, y));
+            window.BindInputPlacement((x, y, height) => desktop.ResizeAndPlace(window, x, y, height));
             _looks.Start();
             if (visibilityTest is null) _music.Start();
             else _ = MusicVisibilityProbe.RunAsync(Path.GetFullPath(e.Args[1]), _host, visibilityTest, screen);
@@ -75,7 +75,7 @@ public partial class App : Application
             if (variantTest)
                 _ = AgentVariantProbe.RunAsync(Path.GetFullPath(e.Args[1]), window);
             else if (messageTest)
-                _ = e.Args[0] == "--message-close-smoke" ? MessageExpandProbe.RunCloseAsync(Path.GetFullPath(e.Args[1]), window) : MessageExpandProbe.RunAsync(Path.GetFullPath(e.Args[1]), window, controller);
+                _ = e.Args[0] == "--message-close-smoke" ? MessageExpandProbe.RunCloseAsync(Path.GetFullPath(e.Args[1]), window) : MessageExpandProbe.RunAsync(Path.GetFullPath(e.Args[1]), window, controller, desktop);
             if (e.Args.Length == 2 && e.Args[0] == "--dock-interaction-smoke")
                 _ = DockInteractionProbe.RunAsync(Path.GetFullPath(e.Args[1]), dock, _looks, entries, launcher, window, controller);
             if (dockHitTest)

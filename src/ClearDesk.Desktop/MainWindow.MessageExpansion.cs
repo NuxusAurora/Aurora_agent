@@ -20,7 +20,7 @@ public partial class MainWindow
     private AnimationClock? _messageHintClock;
     private AnimationClock? _messageClickClock;
     private DispatcherOperation? _messageRefresh;
-    private Action<double, double>? _placeInput;
+    private Action<double, double, double>? _placeInput;
     internal bool MessageExpanded => _messageExpanded;
     internal bool MessageOverflow => _messageOverflow;
     internal string FullFeedback => _fullFeedback;
@@ -35,7 +35,7 @@ public partial class MainWindow
         FeedbackScroll.PreviewMouseLeftButtonDown += (_, _) => Request.Focus();
     }
 
-    internal void BindInputPlacement(Action<double, double> place)
+    internal void BindInputPlacement(Action<double, double, double> place)
     {
         _placeInput = place;
         QueueMessageRefresh();
@@ -116,11 +116,11 @@ public partial class MainWindow
         }
         if (Math.Abs(Height - height) > 0.1)
         {
-            Height = height;
             var x = _screen.X + Math.Max(0, _screen.Width - Width - 24);
             var y = _screen.Y + Math.Max(0, _screen.Height - height - 24);
-            if (_placeInput is { } place) place(x, y);
-            else { Left = x; Top = y; }
+            // The native host batches size, position and clip before exposing the new frame.
+            if (_placeInput is { } place) place(x, y, height);
+            else { Height = height; Left = x; Top = y; }
         }
         RefreshChatHistory();
         RefreshMessageHint();
@@ -128,6 +128,8 @@ public partial class MainWindow
 
     private void MarkToggle_OnClick(object sender, RoutedEventArgs e)
     {
+        // Preserve the angle in the retained frame before native resize/render synchronization.
+        var from = ThinkingRotation.Angle;
         RefreshMessageExpansion();
         _historyExpanded = !_historyExpanded;
         _historyScrollToEnd = _historyExpanded;
@@ -137,7 +139,6 @@ public partial class MainWindow
         if (IsBusy || !SystemParameters.ClientAreaAnimation) return;
         // Opposite to the clockwise thinking motion, ending at the mark's symmetry.
         var generation = ++_messageMotionGeneration;
-        var from = ThinkingRotation.Angle;
         var target = Math.Floor(from / MarkRestingInterval) * MarkRestingInterval - MarkRestingInterval;
         var motion = new DoubleAnimation(from, target, TimeSpan.FromMilliseconds(360))
         { EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } };

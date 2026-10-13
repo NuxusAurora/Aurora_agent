@@ -29,7 +29,7 @@ internal static class IntegrationChecks
         window.Show();
         // This independent test entrance uses the upper half of the desktop.
         desktop.Attach(window, screen.X + screen.Width - window.Width - 24, screen.Y + 60, 6, 16);
-        window.BindInputPlacement((x, y) => desktop.Place(window, x, y));
+        window.BindInputPlacement((x, y, height) => desktop.ResizeAndPlace(window, x, y, height));
         var results = new List<object>();
         var passed = false;
         try
