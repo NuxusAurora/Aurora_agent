@@ -6,9 +6,9 @@
 
 已签发自用令牌`aurora-self`：90天有效期，light/pro权限，100万输入+输出token额度。额度是Aurora网关账本中的上限，不代表已购买DeepSeek余额。令牌不展示在聊天或命令行，CurrentUser DPAPI加密保存在`%LOCALAPPDATA%/AuroraGatewayControl/issued-09bf12652fba41829eac0c506d7431e3.bin`。管理密钥单独加密在同目录`admin-key.bin`；均不在仓库。
 
-服务端目前**没有DeepSeek API Key**。健康检查`provider_configured=false`，真实模型调用未验证。本机正式Aurora没有启用网关配置，继续Codex；正式`artifacts/app/`已含共享本机工具回路、网关Protocol DLL与更新deps。发布必须保留这些依赖，不能只替换Aurora.dll。当前服务器共享工具版本见[验证记录](shared-tools-verification.md)。
+服务端目前**没有DeepSeek API Key**，真实模型调用未验证。本机没有网关配置时提示令牌入口，**不再回退Codex**。正式发布必须包含 `Aurora.Tools.dll`、Protocol/Core DLL及更新deps，不能只替换Aurora.dll。工具迁移、当前服务器发布与健康证据见 [原生工具验证](native-tools-verification.md)。
 
-API模型通过`use_local_tools`请求本机执行任务，客户端回传真实结果后继续规划；工具层独立于模型供应商，替换其他API适配器仍复用`ILocalToolRuntime`。初版运行时`CodexLocalTools`使用本机Codex的终端、文件、网页、图片、浏览器及已配置插件，仍需要Codex安装/登录；API模型不持有本机权限或供应商之外的凭据。工具拒绝后不绕过或自动重试，取消停止进程树，已完成系统操作可能保留。最多8轮、每轮4调用、结果总长65536字符，HTTP上限1MiB；每次供应商响应独立结算用量。旧客户端无运行时时仍只接收组件计划。
+当前客户端发送 `local_tools_available=true`、`native_tools_available=true`，网关发布Protocol的13个具名JSON工具；工具回路由GatewayPlanner调用Aurora.Tools执行，实际结果返回后继续规划。最多8轮、每轮4调用、上下文总长65536字符，HTTP上限1MiB；每次供应商响应独立结算，无Codex工具模型费用。旧客户端未声明原生能力时保持原协议，新客户端拒绝旧 `use_local_tools`。按次确认、独立进程取消和工具范围以 [RUNBOOK](../RUNBOOK.md#aurora工具与操作确认) 为准；没有运行时的旧客户端仍只接收组件计划。
 
 ## 管理网站
 
@@ -31,7 +31,7 @@ Admin从本机DPAPI读取独立管理凭据，申请30秒一次性票据后打�
 
 点击桌面Aurora标志展开聊天记录，顶部点「令牌」；紧凑入口也支持右键标志→「访问令牌…」。填写管理员提供的服务器基础地址和`aurora_`开头的访问令牌，再点「验证并保存」。外部地址要求HTTPS，本机地址允许HTTP；当前自用SSH隧道地址为`http://127.0.0.1:5284/`。
 
-窗口以Bearer调用现有`GET /v1/token`，15秒超时，不发模型请求、不扣额度；令牌有效后才保存并切换下一次请求的规划器，无需重启。这里验证的是访问令牌，不能证明供应商密钥/余额或推理已接通。令牌不会回填，留空保留已保存值，输入新值替换；关闭取消未完成验证并清除密码框，错误保留旧设置。请求进行中不允许切换；「断开」删除启用配置并恢复原接入，不删除聊天/上下文。旧脚本的加密令牌文件兼容保留，断开后不再读取。
+窗口以Bearer调用现有`GET /v1/token`，15秒超时，不发模型请求、不扣额度；令牌有效后才保存并切换下一次请求的规划器，无需重启。这里验证的是访问令牌，不能证明供应商密钥/余额或推理已接通。令牌不会回填，留空保留已保存值，输入新值替换；关闭取消未完成验证并清除密码框，错误保留旧设置。请求进行中不允许切换；「断开」删除启用配置并停止AI请求，不删除聊天/上下文。旧脚本的加密令牌文件兼容保留，断开后不再读取。
 
 源文件为桌面`GatewayConnectionWindow.xaml/.cs`（窗口及可取消验证）、`MainWindow.GatewayConnection.cs`（入口和空闲切换）、`GatewaySettings.cs`（校验/DPAPI/原子写入）；`App.xaml.cs`组合规划器及HttpClient，Protocol的`GatewayClient.InspectTokenAsync`只查询令牌。独立验收：`Aurora.exe --connection-smoke <独立输出目录>`，使用合成令牌和替换网络，不访问正式配置；证据见[客户端令牌验证](client-token-verification.md)。
 
@@ -49,7 +49,7 @@ powershell -NoProfile -File .\scripts\gateway.ps1 -Action ConfigureClient -Token
 
 `Verify`对light和pro各发一次纯问答请求，报告实际usage，不执行桌面动作、不自动重试。通过后启用配置并正常关闭旧Aurora，启动已纳入网关适配器的正式包；也可先使用`artifacts/gateway-desktop/Aurora.exe`（同一时间只运行一个正式实例）。以后重启电脑或SSH连接中断，再运行`Connect`；`Disconnect`只停止本脚本记录的SSH隧道。此版本没有添加自启动任务。
 
-旧`ConfigureClient`在`%LOCALAPPDATA%/ClearDesk/`写`gateway.json`（地址）和`gateway-token.bin`（DPAPI）；客户端窗口也兼容读取。窗口保存改用同一份gateway.json中的`endpoint`和`protected_token`（CurrentUser DPAPI密文），flush后同目录原子替换，使地址与令牌一起提交。缺少gateway.json时使用Codex，配置存在但无效或网关离线时明确失败，不静默改用其他模型；损坏配置也能进入窗口修复或断开。回到原接入：
+旧`ConfigureClient`在`%LOCALAPPDATA%/ClearDesk/`写`gateway.json`（地址）和`gateway-token.bin`（DPAPI）；客户端窗口也兼容读取。窗口保存改用同一份gateway.json中的`endpoint`和`protected_token`（CurrentUser DPAPI密文），flush后同目录原子替换，使地址与令牌一起提交。缺少gateway.json时提示配置，配置存在但无效或网关离线时明确失败，不静默改用其他模型；损坏配置也能进入窗口修复或断开。停用AI连接：
 
 ```powershell
 powershell -NoProfile -File .\scripts\gateway.ps1 -Action DisableClient
@@ -91,7 +91,7 @@ Issue只加密保存令牌和显示元数据，默认不覆盖客户端配置；
 
 `App`读已保存的`AgentVariantPreferences`，请求开始时快照light/pro；忙碌时仍禁止切换。`GatewayPlanner`只返回既有ActionPlan，MainWindow继续调用Controller完整预检和本地执行，反馈真实结果。有界语义上下文单独保存在`ClearDesk/gateway-context/planner-context.json`，不读显示层聊天，不共享Codex上下文，不传令牌/图标路径给模型。
 
-支持问答、既有组件设置与共享本机工具任务。API本身不获得Codex权限；本机运行时独立执行和审批，模型等待真实结果后继续规划。旧客户端没有运行时仍只处理组件计划。未知函数/截断/无效回复不交给执行器，工具失败后不绕过拒绝；真实系统事实通过工具读回确认。
+支持问答、既有组件设置及Aurora原生文件/终端/网页/Windows工具。本机工具以当前Windows用户运行，由Aurora按次确认；没有Codex权限继承或自动审核。未知函数/截断/无效参数不交给执行器，失败或拒绝后不接受后续组件写入或伪造成功回复；真实系统事实通过工具读回确认。
 
 ## 构建与验收
 

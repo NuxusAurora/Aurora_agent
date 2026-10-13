@@ -6,15 +6,15 @@
 
 网关管理员网站：双击根目录`打开Aurora管理.cmd`，通过SSH隧道连接并自动登录`http://127.0.0.1:5284/admin/`，可配置DeepSeek密钥/模型、管理访问令牌和查看实际用量。入口/源文件/数据位置/验证命令集中见[网关手册](docs/gateway-runbook.md)，68项检查及浏览器证据见[管理网站验证](docs/gateway-admin-verification.md)。供应商密钥仅存服务端，网站配置不自动改变本机Aurora接入。
 
-客户端输入令牌：点击Aurora标志展开聊天面板，顶部点「令牌」；也可右键标志选择「访问令牌…」。填写管理员提供的服务器地址和Aurora令牌，点「验证并保存」；验证只查询令牌，不调用模型或扣额，保存后下一次请求生效。旧令牌不显示，留空保留，填入新值替换；「断开」恢复原有连接方式，忙碌时禁止切换。地址、加密存储、源文件及验证入口见[网关手册](docs/gateway-runbook.md#客户端令牌入口)，实际窗口与检查见[客户端令牌验证](docs/client-token-verification.md)。
+客户端输入令牌：点击Aurora标志展开聊天面板，顶部点「令牌」；也可右键标志选择「访问令牌…」。填写管理员提供的服务器地址和Aurora令牌，点「验证并保存」；验证只查询令牌，不调用模型或扣额，保存后下一次请求生效。旧令牌不显示，留空保留，填入新值替换；「断开」停止AI连接，重新配置后继续，忙碌时禁止切换。地址、加密存储、源文件及验证入口见[网关手册](docs/gateway-runbook.md#客户端令牌入口)。
 
-双击项目根目录的 `启动Aurora.cmd`；缺少可执行程序时，脚本自动按当前源码发布为 `artifacts/app/Aurora.exe`。发布后也可以直接双击该程序。当前电脑已安装 .NET 10 桌面运行时，并已登录 Codex CLI 0.162.0-alpha.17.2；无需在本程序填写密钥。Aurora 显式使用 GPT-6 Luna（`gpt-6-luna`），推理强度为 `low`，不随 CLI 默认模型变化；模型不可用时报告失败，不静默换用其他模型。
+双击项目根目录的 `启动Aurora.cmd`；缺少可执行程序时，脚本自动按当前源码发布为 `artifacts/app/Aurora.exe`。发布后也可以直接双击该程序。需要 .NET 10 桌面运行时及已配置的Aurora网关；供应商密钥仅在服务器。客户端和本机工具不依赖Codex安装、登录、CLI、插件或用量。没有网关配置时明确提示令牌入口，不再回退启动Codex。
 
-CLI 优先选择 PATH 中 `%LOCALAPPDATA%/OpenAI/Codex/bin/` 下的当前桌面运行时，其次普通 PATH，最后兼容旧安装路径；不扫描任意缓存版本。旧 CLI 0.149.0 拒绝本账号的 Luna 请求，现已按用户要求删除其两个 CLI 文件及旧 User PATH 入口，保留登录和配置；User PATH 已登记验证通过的新运行时。Codex 更新后若旧运行时目录被清理，应将 User PATH 更新为新桌面进程使用的有效路径。模型/CLI 验证及当前正式产物见 [Luna 接入验证](docs/model-luna-verification.md)。
+历史CLI接入及迁移前证据保留在 [Luna 接入验证](docs/model-luna-verification.md)，不作为当前产品前提。原生工具、确认方式、限制与实际证据见 [Aurora原生工具](docs/native-tools-verification.md)。旧上下文/配置不删除，当前网关语义上下文继续独立持久化。
 
 界面默认是一个 360×44 的深色输入条（WPF 逻辑尺寸），没有标题、状态文字或示例。点击左侧标志，在输入框上方展开已保存的聊天记录，再点一次收起；可用滚轮或右侧细滚动条查看旧消息。记录保留你的原话、回复、每项实际执行结果、澄清、失败和取消；成功回执只在记录里显示。展开后仍可输入，提交或取消保持记录展开，收起不会清空草稿。聊天全文每条消息自动保存，程序重启后恢复；启动仍保持紧凑输入条。
 
-展开后，顶部可选择 Aurora-light（三个三角角块）或 Aurora-pro（六边都有三角形的太阳）。切换时角块用800ms旋转一圈，180ms后另外三个角块依次长出；切回light时反向旋转并收回，中心固定。快速反向从当前形态衔接，关闭Windows动画时直接切换。选择保存到 `%LOCALAPPDATA%/ClearDesk/agent-variant.txt`，重启恢复；保留草稿、聊天和桌面配置。请求期间两项禁用，取消/结束恢复；切换中发起请求立即让位给思考动画。底部输入行28高、上下留白1，28高图标完整显示，整体仍为360×44。界面只显示Aurora名称。未配置网关时真实AI继续Codex；配置后档位由App注入GatewayPlanner并在请求开始快照，服务端选择Flash/Pro。自用令牌服务已部署，真实DeepSeek Key尚待用户安全输入，客户端未启用网关。配置、验证、服务端路径及发布依赖集中见[网关运行手册](docs/gateway-runbook.md)，源为src/Aurora.Gateway、src/ClearDesk.GatewayProtocol及桌面GatewayPlanner/GatewaySettings；功能和边界证据见[网关验证](docs/gateway-verification.md)。原有偏好见 [light/pro 验证](docs/agent-variant-verification.md)，动效与预览见 [切换动画验证](docs/variant-motion-verification.md)。
+展开后，顶部可选择 Aurora-light（三个三角角块）或 Aurora-pro（六边都有三角形的太阳）。切换时角块用800ms旋转一圈，180ms后另外三个角块依次长出；切回light时反向旋转并收回，中心固定。快速反向从当前形态衔接，关闭Windows动画时直接切换。选择保存到 `%LOCALAPPDATA%/ClearDesk/agent-variant.txt`，重启恢复；保留草稿、聊天和桌面配置。请求期间两项禁用，取消/结束恢复；切换中发起请求立即让位给思考动画。底部输入行28高、上下留白1，28高图标完整显示，整体仍为360×44。界面只显示Aurora名称。未配置网关时提示令牌入口，不再调用Codex；配置后档位由App注入GatewayPlanner并在请求开始快照，服务端选择Flash/Pro。自用令牌服务已部署，真实DeepSeek Key尚待用户安全输入，客户端未启用网关。配置、验证、服务端路径及发布依赖集中见[网关运行手册](docs/gateway-runbook.md)，源为src/Aurora.Gateway、src/ClearDesk.GatewayProtocol及桌面GatewayPlanner/GatewaySettings；功能和边界证据见[网关验证](docs/gateway-verification.md)。原有偏好见 [light/pro 验证](docs/agent-variant-verification.md)，动效与预览见 [切换动画验证](docs/variant-motion-verification.md)。
 
 长输入或必要提示放不下一行时，中心六边形每3秒旋转提示；点击后角块以360毫秒反向旋转，记录显示提示全文，长输入换行且可编辑。聊天栏用260毫秒平滑向上展开、向下收起，连续点击从当前高度反向衔接，宽度与下沿固定；关闭Windows动画时直接开合。记录区通常增加260逻辑高度，长输入额外增加编辑空间，总高最多440并限制于可用屏幕。全文保留，浏览旧记录时新消息不抢滚动位置；开始输入后旧提示让位。高度过渡源码为`MainWindow.ChatMotion.cs`，布局调用在`MainWindow.MessageExpansion.cs`；原生窗口一次分配最大尺寸，实际显示高度读取`PresentedHeight`或`DesktopLayer.VisibleBounds`，每帧只通过`Reveal`改变区域。最新预览、原生检查及复现命令见 [重绘与可见性验证](docs/chat-redraw-visibility-verification.md)，聊天功能见 [聊天记录验证](docs/chat-history-verification.md)。
 
@@ -72,7 +72,7 @@ rtk proxy dotnet run --project tests/ClearDesk.RepairChecks/ClearDesk.RepairChec
 
 “隐藏桌面图标”/“显示桌面图标”使用 `set_icons_visible`，由 Windows 图标适配器改变实际 Shell 视图的 `FWF_NOICONS` 标志并读回验证；重复隐藏不会反向显示。操作不移动或删除桌面文件、不改图标排列备份、不进入组件撤销栈，也不隐藏 Aurora 自身组件/底栏。取消或验证失败尝试恢复原可见性，恢复失败会明确提示。
 
-源码：`PlannerConversation.cs`、`CodexPlanner.cs`、`MainWindow.xaml.cs` 的结果反馈，及 `DesktopIconService.cs` / `ShellDesktopIcons.cs` / `WindowsActions.cs` 的图标动作。详细证据与解耦复查见 [对话与图标修复验证](docs/context-icons-verification.md)。独立发布为 `artifacts/context-icons-app/Aurora.exe`，正式入口仍是 `启动Aurora.cmd`。
+源码：`PlannerConversation.cs`、`GatewayPlanner.cs`、`MainWindow.xaml.cs` 的结果反馈，及 `DesktopIconService.cs` / `ShellDesktopIcons.cs` / `WindowsActions.cs` 的图标动作。历史证据见 [对话与图标修复验证](docs/context-icons-verification.md)，当前正式入口是 `启动Aurora.cmd`。
 
 ```powershell
 rtk proxy dotnet run --project tests/ClearDesk.RepairChecks/ClearDesk.RepairChecks.csproj --artifacts-path <独立构建目录> -- <独立测试目录>
@@ -82,15 +82,15 @@ rtk proxy dotnet run --project tests/ClearDesk.RepairChecks/ClearDesk.RepairChec
 
 默认模式只使用替换CLI/Shell；`--native`实际隐藏/显示并恢复原可见性；`--real`用真实AI、MainWindow、Controller和WindowsActions执行上述四句，成功后按本任务授权保留图标隐藏，失败时恢复原可见性。测试数据/窗口独立，不写正式组件配置，不启动其他软件。
 
-## 替我批准与系统操作
+## Aurora工具与操作确认
 
-Aurora 使用 Codex CLI 的原生「替我批准」模式：工作区内可执行命令与文件编辑，越界请求交给 Codex 自动审批，网络仍受工作区权限限制。可以说“亮一点”“把屏幕亮度调到50%”或“现在亮度是多少”；实际查询设备能力，执行后读回验证。系统操作成功不显示回执，查询答案、澄清或失败使用现有输入框反馈。无法执行时说明真实原因，不以关闭沙箱或改成完全访问重试。
+当前客户端使用 `GatewayPlanner → INativeLocalToolRuntime → Aurora.Tools.NativeToolRuntime`。13个具名工具覆盖文件列表/搜索/读取/创建/唯一替换、PowerShell、公共网页读取/浏览器打开、窗口列表/UI Automation读取/控件调用/控件输入、窗口截图。模型提供JSON参数，本机验证后执行，无第二个模型代执行。工作区固定为 `%LOCALAPPDATA%/ClearDesk/agent-workspace`。
 
-组件、底栏和模板仍使用已有本地动作；固定动作表不是全部电脑能力。其他软件、文件、网页和系统任务通过真实基础工具执行并读回。组件撤销不回滚文件或系统操作；取消/退出清理剩余进程，已完成操作可能保留。现已启用终端/文件补丁、网页、图片、浏览器/电脑工具和当前已配置插件；实际可用范围仍由本机登录、插件连接及设备决定，子代理不启用。浏览器复用运行中的Codex所发布的CUA配置和原有surface策略，不擅自开启原生桌面权限。
+工作区内文件操作直接执行；工作区外读写/搜索、Shell、网页和桌面操作显示原始请求与具体目标/完整内容，点「允许一次」才执行。关闭、Esc或「拒绝」均拒绝；请求取消关闭确认窗口。终端是普通Windows用户权限，**不是操作系统沙箱**，不会自动提权或使用Codex自动审核。终端超时/取消关闭Windows Job，桌面UIA在Aurora独立工具进程执行，20秒超时或取消会终止该进程。每请求结束清理控件身份，已完成的外部操作可能保留。
 
-调用参数为 `exec --model gpt-6-luna --approve-for-me -c default_permissions=":workspace"`，读取本机用户工具配置并保留登录，不改全局配置。仅本次进程覆盖notify=[]、禁用hooks/子代理/自动目标，避免无关通知和后台任务。审批仍为 `on-request` + `auto_review` + `:workspace`；不要同时传--sandbox或绕过审批。会话按Codex默认保留供reviewer分叉；每请求清理不删除会话或用户生成文件。API模式通过`GatewayPlanner→ILocalToolRuntime→CodexLocalTools`共享同一套本机工具；需要本机Codex安装和登录，不声称第三方模型继承其权限。工具工作区固定为`%LOCALAPPDATA%/ClearDesk/agent-workspace`，每次短期工具记录在tool-jobs，结束清理。供应商回路与运行时替换方式、验收和限制见[共享工具验证](docs/shared-tools-verification.md)。
+组件、底栏和模板仍由Controller完整预检；组件撤销不回滚文件或系统操作。工具失败后禁止后续工具/组件修改，不能用模型的成功回复覆盖实际失败。截图只保存在本机，当前文字模型不能读图；网页工具是读取公共页面，并非搜索引擎。浏览器/软件仅能操作开放UI Automation的控件，不声称具有任意鼠标键盘、图像生成或第三方账户插件能力。实际目录与限制见 [原生工具验证](docs/native-tools-verification.md)。
 
-源码入口仍为 `src/ClearDesk.Desktop/CodexPlanner.cs`；跨进程契约、失败与取消检查在 `tests/ClearDesk.AgentChecks/`。验证说明及真实调光证据见 [自动审批验证](docs/auto-review-verification.md)。独立交付构建为 `artifacts/auto-review-app/Aurora.exe`，正式 artifacts/app 的更新按 workbook 的活动任务资源约定串行进行。
+入口为 `src/Aurora.Tools/`、Protocol的 `NativeToolCatalog.cs`、桌面的 `IsolatedDesktopTools.cs` / `NativeDesktopTools.cs` / `ToolApprovalWindow.xaml(.cs)`，由App组合。`--native-tools-smoke <独立目录>`验证真实自有窗口和确认UI，工具检查为 `tests/Aurora.ToolChecks`，网关检查为 `tests/ClearDesk.GatewayChecks`。旧Codex源码只链接到历史测试，正式程序集不编入；下面的AgentChecks命令仅供历史回归，不能作为当前产品工具验收。
 
 ```powershell
 rtk proxy dotnet run --project tests/ClearDesk.AgentChecks/ClearDesk.AgentChecks.csproj --artifacts-path <本任务独立构建目录> -- <本任务独立测试目录>
@@ -172,7 +172,8 @@ rtk git push -u origin codex/desktop-agent-v01
 | src/ClearDesk.Desktop/MainWindow.AgentVariant.cs、AgentVariantPreferences.cs、AgentVariantProbe.cs | light/pro 图标选择、独立偏好、旋转与角块生长/收回时钟、快速反向/请求优先/关闭清理及 --variant-smoke 实际控件验收 |
 | src/ClearDesk.Desktop/WidgetWindow.xaml(.cs)、WidgetHost.cs | 独立歌词/猫/时钟窗口、音乐显示订阅和时钟计时器清理 |
 | src/ClearDesk.Desktop/DesktopLayer.cs、DesktopProbe.cs、NativeProbe.cs | 查找 Explorer；创建自己的原生容器承接现代桌面合成、WPF 挂载及 DPI/圆角；原生位置和生命周期验收 |
-| src/ClearDesk.Desktop/CodexPlanner.cs、CodexLocalTools.cs | 本机Codex基础工具/插件、原生自动审批、API共享工具适配、受约束组件结果及进程清理 |
+| src/Aurora.Tools/、src/ClearDesk.GatewayProtocol/NativeToolCatalog.cs | Aurora原生具名工具、严格参数、文件/终端/网页及审批/桌面适配契约 |
+| src/ClearDesk.Desktop/IsolatedDesktopTools.cs、NativeDesktopTools.cs、ToolApprovalWindow.xaml(.cs)、NativeToolsProbe.cs | 独立Windows工具进程、UIA身份/截图、按次确认与真实自有窗口验收 |
 | src/ClearDesk.Desktop/StateStore.cs、WindowsActions.cs、MusicSource.cs | 原子存储、限定网站/软件启动、网易云媒体适配 |
 | src/ClearDesk.Desktop/MusicVisibilityProbe.cs | 明确启用的模拟音乐源；真实原生窗口的无曲收起、有曲恢复及清理验收 |
 | src/ClearDesk.Desktop/ShellDesktopIcons.cs、DesktopIconService.cs | Shell 视图/图标身份、物理坐标、原子备份、恢复及失败回滚；每次操作释放 COM/PIDL |

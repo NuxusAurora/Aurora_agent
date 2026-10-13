@@ -125,7 +125,7 @@ switch ($Action) {
             $pathValue = Join-Path $ClientData $name
             if (Test-Path -LiteralPath $pathValue) { Remove-Item -LiteralPath $pathValue }
         }
-        Write-Output '已移除本机网关配置；重启Aurora后使用原Codex接入。'
+        Write-Output '已移除本机网关配置；Aurora的AI请求停止，重新配置令牌后继续。'
     }
     'SetDeepSeekKey' {
         $secureKey = Read-Host 'DeepSeek API Key（只发送到你的服务器）' -AsSecureString

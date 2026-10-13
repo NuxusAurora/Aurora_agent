@@ -151,7 +151,7 @@ internal static class AgentVariantProbe
                 request_interrupts_switch = true,
                 chat_toggle_preserves_switch_and_fixed_center = true,
                 bottom_mark_unclipped_in_compact_and_chat = true,
-                backend = "existing Codex; DeepSeek connection deferred by user"
+                backend = "synthetic planner; production uses configured Aurora gateway"
             }, JsonData.Options));
             main.LightVariant.IsChecked = true; await Task.Delay(100);
             switchActiveBeforeClose = main.IsVariantTransitioning;

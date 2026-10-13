@@ -33,11 +33,12 @@ public static class LocalTools
     public static void ValidateCalls(LocalToolCall[] calls)
     {
         if (calls is not { Length: >= 1 and <= 4 } || calls.Any(call => call is null ||
-            call.Name != Name || call.Id is not { Length: >= 1 and <= 100 } ||
+            (call.Name != Name && !NativeToolCatalog.Contains(call.Name)) || call.Id is not { Length: >= 1 and <= 100 } ||
             call.Id.Any(character => !char.IsAsciiLetterOrDigit(character) && character is not ('_' or '-')) ||
-            string.IsNullOrWhiteSpace(call.Instruction) || call.Instruction.Length > 4000) ||
+            string.IsNullOrWhiteSpace(call.Instruction) || call.Instruction.Length > (call.Name == Name ? 4000 : 32768)) ||
             calls.Select(call => call.Id).Distinct(StringComparer.Ordinal).Count() != calls.Length)
             throw new InvalidDataException("AI返回无效的本机工具调用。");
+        foreach (var call in calls.Where(call => call.Name != Name)) NativeToolCatalog.Arguments(call);
     }
     public static void ValidateHistory(LocalToolTurn[]? history)
     {
@@ -67,6 +68,9 @@ public static class LocalTools
             if (value.GetProperty("type").GetString() != "function") throw new InvalidDataException("工具类型无效。");
             var function = value.GetProperty("function");
             using var arguments = JsonDocument.Parse(function.GetProperty("arguments").GetString()!);
+            if (function.GetProperty("name").GetString() != Name)
+                return new LocalToolCall(value.GetProperty("id").GetString()!, function.GetProperty("name").GetString()!,
+                    JsonSerializer.Serialize(arguments.RootElement, new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
             var fields = arguments.RootElement.EnumerateObject().ToArray();
             if (fields.Length != 1 || fields[0].Name != "instruction" || fields[0].Value.ValueKind != JsonValueKind.String)
                 throw new InvalidDataException("工具参数无效。");
@@ -77,6 +81,6 @@ public static class LocalTools
     public static object Wire(LocalToolCall call) => new
     {
         id = call.Id, type = "function", function = new
-        { name = call.Name, arguments = JsonSerializer.Serialize(new { instruction = call.Instruction }) }
+        { name = call.Name, arguments = call.Name == Name ? JsonSerializer.Serialize(new { instruction = call.Instruction }) : call.Instruction }
     };
 }

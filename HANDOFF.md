@@ -1,6 +1,7 @@
 # Handoff
 
 ## Completed
+- 2026-10-12 Aurora原生工具：13个具名JSON工具覆盖文件、PowerShell、网页及Windows窗口/UIA/截图，按次确认、原子文件写后读回、Windows Job与独立UIA进程超时/取消及每请求身份清理；正式程序集排除Codex规划器/适配器，无网关时提示配置而不回退。35工具、109网关、27真实自有窗口/确认UI、88Core、15Repair、28令牌及聊天/light-pro回归通过，确认原文及屏幕截图已检查，解耦复查通过。完整正式包已重启为16756，持久数据/配置原字节保持；服务器发布aurora-gateway-upload-native-20261012-91c2、active/health ok、配置账本摘要保持。当前服务仍缺少DeepSeek Key、本机网关未启用，真实模型驱动工具尚未验证；工具范围、命令、部署证据与保留项集中见[原生工具验证](docs/native-tools-verification.md)，替代下方历史Codex工具/回退的产品描述。
 - 2026-10-12 客户端令牌入口：聊天顶部「令牌」及标志右键菜单可填写服务器地址/个人访问令牌，以不收费的GET /v1/token验证后DPAPI原子保存，下一次请求立即生效；支持留空保留、更换、断开、损坏配置修复，忙碌禁止切换，关闭取消验证且不写聊天。28项窗口/存储、84项Gateway、实际服务器令牌认证及聊天/输入/light-pro回归通过，真实WPF内容已查看，解耦复查通过。正常关闭38472，更新完整正式包并重启41944，现有配置/聊天/偏好及连接文件状态保持；未自动启用令牌。入口/源文件见[网关手册](docs/gateway-runbook.md#客户端令牌入口)，证据及公网HTTPS/供应商密钥条件见[客户端令牌验证](docs/client-token-verification.md)。
 - 2026-10-12 共享本机工具：Codex恢复基础工具/已配置插件，第三方API通过供应商函数调用→GatewayPlanner→ILocalToolRuntime复用本机Codex工具与审批；固定动作仅作组件设置协议。200项检查、真实Luna文件创建/补丁/读回及CUA查询、实际网易云原生图标刷新/预览和聊天回归通过。正常关闭30184并更新完整正式包，重启38472；配置/聊天/偏好字节保持。服务器发布aurora-gateway-upload-tools-20261012-a73b，健康ok且provider_configured=false。解耦复查通过；仍需Codex登录，API推理与Codex工具用量分开；CUA部分枚举报连接错误、原生desktop surface未开放，真实DeepSeek调用待密钥。证据、入口和限制集中见[共享工具验证](docs/shared-tools-verification.md)。
 - 2026-10-12 管理网站图标：改为中心正六边形及三个相隔120°的小三角，登录页、导航和标签声明共用SVG，移除字母A。已部署完整Linux候选并核对摘要；68项原有检查、HTTP图片200/管理API未登录401、实际Chrome导航及登录页显示通过，解耦复查通过；恢复登录停留配置页。源码入口见[网关手册](docs/gateway-runbook.md)，部署、截图及并发改动边界见[图标验证](docs/gateway-admin-verification.md#正六边形与三个小三角2026-10-12)。
@@ -39,13 +40,13 @@
 - artifacts/ 是有意保留的本地发布输出与验证证据，Git 忽略。源码与文档纳入本单元提交，输出可按 RUNBOOK 重建。
 
 ## Next
-- 在本机用scripts/gateway.ps1的SetDeepSeekKey安全输入购买的密钥，Verify完成真实light/pro请求后ConfigureClient启用；正式包纳入本任务适配器/协议DLL/deps.json。详见[网关手册](docs/gateway-runbook.md)。
+- 在管理网站或本机scripts/gateway.ps1的SetDeepSeekKey安全输入密钥，Verify完成真实light/pro请求后通过客户端令牌入口或ConfigureClient启用。当前正式包已包含原生工具与协议；没有Codex回退。随后做真实模型→原生工具的端到端验收，详见[网关手册](docs/gateway-runbook.md)与[原生工具验证](docs/native-tools-verification.md)。
 - 先接入网易云真实播放和自动歌词：确认用户客户端是否提供系统媒体会话，在 MusicSource.cs 的适配边界接入歌词来源，不改组件/规划器内部状态。
 - 随后实现 Codex/Bilibili/Word/VS Code 原生窗口的四象限布局；先确认安装位置与窗口身份，再实现启动/定位适配，按目标软件接受的格式逐步验收拖拽。
 - 再扩展通用自定义组件、虚拟伙伴形象和壁纸创作/搜索；当前 AI schema 明确说明这些能力尚未支持。
 
 ## Needs investigation
-- AI 联调间歇发生 3 分钟超时，也有独立请求和完整发布版成功回执。根因未锁定；如复现，先记录 CLI 事件时序，区分网络、服务与退出等待，不直接增大超时掩盖问题。
+- 历史Codex联调的3分钟超时根因未锁定，但该适配器已排除正式产品。当前网关按模型/本机工具分别处理超时，真实供应商尚未启用，不沿用历史CLI回执声称当前模型可用。
 - 本机验收时没有网易云媒体会话，因此真实音乐控制及时间同步兼容性尚未验证。
 - 底栏能读取本机 Codex Store 包和 VS Code 图标；当前接入位置未找到 Word/网易云，显示淡化替代图标并在单击时反馈，不等于确认用户未安装。Codex Store 按身份激活的代码已接入，自动测试使用替换启动器，本次未单独验收它的实际激活。当前创新限于已有组件的新组合；任意第三方皮肤、新素材/壁纸及全新组件不在本单元能力内。
 - 图标整理首次覆盖主屏；多屏、显示器热切换与 Windows 内置自动排列开启时的整体重排仍待验收。

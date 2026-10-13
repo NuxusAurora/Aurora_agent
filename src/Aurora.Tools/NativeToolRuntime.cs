@@ -1,0 +1,103 @@
+using System.Text.Json;
+using ClearDesk.GatewayProtocol;
+
+namespace Aurora.Tools;
+
+public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
+{
+    private readonly ToolPaths _paths;
+    private readonly Func<ToolApproval, CancellationToken, Task<bool>>? _approve;
+    private readonly IDesktopToolAdapter? _desktop;
+    private readonly HttpClient _http;
+    private readonly CancellationTokenSource _closing = new();
+    private readonly SemaphoreSlim _execution = new(1);
+    private readonly SemaphoreSlim _requests = new(1);
+    private bool _disposed;
+    public string Workspace => _paths.Workspace;
+    public static void ValidateArtifactPath(string workspace, string path)
+    {
+        if (!ToolPaths.Inside(Path.GetFullPath(path), Path.GetFullPath(workspace))) throw new UnauthorizedAccessException("工具产物必须保存在Aurora工作区。");
+        ToolPaths.CheckLinks(path);
+    }
+    public async Task<IAsyncDisposable> OpenRequestAsync(CancellationToken cancellation)
+    {
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellation, _closing.Token);
+        await _requests.WaitAsync(lifetime.Token);
+        try { _desktop?.Reset(); return new RequestScope(this); }
+        catch { _requests.Release(); throw; }
+    }
+    private sealed class RequestScope(NativeToolRuntime owner) : IAsyncDisposable
+    {
+        private bool _closed;
+        public ValueTask DisposeAsync()
+        {
+            if (!_closed) { _closed = true; try { owner._desktop?.Reset(); } finally { owner._requests.Release(); } }
+            return ValueTask.CompletedTask;
+        }
+    }
+    public NativeToolRuntime(string dataRoot, Func<ToolApproval, CancellationToken, Task<bool>>? approve = null,
+        IDesktopToolAdapter? desktop = null, IEnumerable<string>? protectedRoots = null, HttpMessageHandler? webHandler = null)
+    {
+        _paths = new(dataRoot, protectedRoots); _approve = approve; _desktop = desktop;
+        _http = new(webHandler ?? WebTool.CreateHandler())
+            { Timeout = TimeSpan.FromSeconds(20) };
+    }
+    public async Task<LocalToolResult> ExecuteAsync(string userRequest, LocalToolCall call, CancellationToken cancellation)
+    {
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellation, _closing.Token);
+        var token = lifetime.Token;
+        await _execution.WaitAsync(token);
+        try
+        {
+            LocalTools.ValidateCalls([call]); NativeToolCatalog.ValidateMode([call], true);
+            if (string.IsNullOrWhiteSpace(userRequest)) throw new ArgumentException("工具缺少原始用户请求。");
+            var arguments = NativeToolCatalog.Arguments(call);
+            var path = arguments.TryGetProperty("path", out var value) ? _paths.Resolve(value.GetString()!) : null;
+            if (call.Name == "run_shell") path = _paths.Resolve(arguments.GetProperty("working_directory").GetString()!);
+            // Confirm the exact operation; the model cannot approve its own call.
+            var needsApproval = path is null || !_paths.IsWorkspace(path) || call.Name == "run_shell";
+            if (needsApproval)
+            {
+                var details = call.Name == "run_shell" ? "PowerShell：\n" + arguments.GetProperty("script").GetString() +
+                    "\n\n超时上限：" + (arguments.TryGetProperty("timeout_seconds", out var seconds) ? seconds.GetInt32() : 60) + "秒"
+                    : call.Name is "write_file" or "edit_file" ? FileDetails(call.Name, arguments)
+                    : JsonSerializer.Serialize(arguments, new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+                if (path is not null) details = "实际路径：" + path + "\n\n" + details;
+                else if (_desktop is not null) details = await _desktop.DescribeAsync(call.Name, arguments, token) + details;
+                if (_approve is null || !await _approve(new(userRequest, call.Name, details), token))
+                    return new(call.Id, false, "用户未批准本次Aurora工具操作，未执行。后续工具和组件修改已停止。");
+            }
+            token.ThrowIfCancellationRequested();
+            // Revalidate after UI approval; never retain a path decision across an await.
+            if (path is not null) _paths.Resolve(path);
+            var output = call.Name switch
+            {
+                "list_files" or "read_file" or "write_file" or "edit_file" or "search_files" => await FileTools.ExecuteAsync(call.Name, path!, arguments, _paths, token),
+                "run_shell" => await ShellTool.RunAsync(path!, arguments, token),
+                "fetch_url" => await WebTool.FetchAsync(_http, arguments.GetProperty("url").GetString()!, token),
+                _ => _desktop is null ? throw new InvalidOperationException("当前运行环境没有接入Windows桌面工具。")
+                    : await _desktop.ExecuteAsync(call.Name, arguments, token)
+            };
+            token.ThrowIfCancellationRequested();
+            if (string.IsNullOrWhiteSpace(output) || output.Length > 16384) throw new InvalidDataException("工具结果长度无效，未报告成功。");
+            return new(call.Id, true, output);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or
+            JsonException or HttpRequestException or System.ComponentModel.Win32Exception or TimeoutException)
+        {
+            // Expected errors only. File/command content is returned deliberately by tools,
+            // but exception stacks, environment and arbitrary provider bodies are not.
+            return new(call.Id, false, "Aurora工具未完成：" + error.Message[..Math.Min(500, error.Message.Length)]);
+        }
+        finally { try { if (_disposed) _desktop?.Reset(); } finally { _execution.Release(); } }
+    }
+    private static string FileDetails(string tool, JsonElement arguments) => tool == "write_file"
+        ? "覆盖已有文件：" + (arguments.GetProperty("overwrite").GetBoolean() ? "允许" : "不允许") + "\n\n文件内容：\n" + arguments.GetProperty("content").GetString()
+        : "唯一匹配原文：\n" + arguments.GetProperty("old_text").GetString() + "\n\n替换为：\n" + arguments.GetProperty("new_text").GetString();
+    public void Dispose()
+    {
+        if (_disposed) return; _disposed = true; _closing.Cancel(); _http.Dispose();
+        if (_execution.Wait(0)) { _desktop?.Reset(); _execution.Release(); }
+    }
+}

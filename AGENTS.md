@@ -24,6 +24,8 @@ Windows 自用应用，清爽 Mac 风格。用户要求真实 AI 理解并操作
 
 ## 边界与完成
 
+- 用户最新要求工具属于Aurora、不再依赖Codex：正式App只注册GatewayPlanner + Aurora.Tools.NativeToolRuntime，不配置网关时提示令牌入口，不回退CLI；CodexPlanner/CodexLocalTools只作为历史测试源码，正式程序集排除。Protocol的NativeToolCatalog拥有13个具名JSON工具及能力标记，旧协议兼容但新运行时不接受use_local_tools。Core与Controller既有边界保持。Aurora工具工作区内文件操作直接执行，外部文件/终端/网络/桌面由ToolApprovalWindow展示原话和完整操作按次确认；没有Codex自动审核、OS沙箱或提权。Shell拥有Windows Job进程树，Windows UIA由Aurora独立工具进程执行，20秒超时/取消结束进程，每请求结束清理控件身份。截图仅本机PNG，当前文字模型不读图；无Codex插件、图像生成或搜索引擎。此条优先于下方历史Codex回退/共享工具/自动审批描述，当前实现与验收集中见docs/native-tools-verification.md。
+
 - 聊天栏原生窗口在初始化时一次分配至多440逻辑高度，MainWindow拥有PresentedHeight及下沿固定的ChatSurface布局，通过App注入的DesktopLayer.Reveal只更新圆角可见区域。开合过程中不修改HWND尺寸、位置、可见样式或暂停重绘；VisibleBounds返回实际显示范围供图标/底栏避让，不能使用预分配的完整HWND范围。普通组件和底栏的Place/区域路径保持；关闭清理计时器及回调，区域成功后归Windows、失败及时释放。不修改Core、规划器或持久配置；重绘原因及验证见docs/chat-redraw-visibility-verification.md。
 
 - Core 不依赖 WPF、Win32 或 Codex。UI 通过命令修改状态，歌词源由独立适配器提供。

@@ -24,7 +24,7 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
         var outcome = "failed";
         try
         {
-            var system = GatewayPrompt.System(request.DockItemIds, request.LocalToolsAvailable);
+            var system = GatewayPrompt.System(request.DockItemIds, request.LocalToolsAvailable, request.NativeToolsAvailable);
             var user = GatewayPrompt.User(request with { ToolHistory = null });
             var messages = new List<object> { new { role = "system", content = system }, new { role = "user", content = user } };
             foreach (var turn in request.ToolHistory ?? [])
@@ -35,10 +35,11 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
             }
             var toolsEnabled = request.LocalToolsAvailable && (request.ToolHistory?.Length ?? 0) < LocalTools.MaximumTurns &&
                 !(request.ToolHistory?.Any(turn => turn.Results.Any(result => !result.Success)) ?? false);
+            var definitions = request.NativeToolsAvailable ? NativeToolCatalog.Definitions : new[] { LocalTools.Definition };
             // Byte count is a conservative input bound, including JSON/schema/context;
             // leave extra headroom for provider message framing. No client-supplied usage.
             var maximum = checked(Encoding.UTF8.GetByteCount(JsonSerializer.Serialize(messages)) +
-                (toolsEnabled ? Encoding.UTF8.GetByteCount(JsonSerializer.Serialize(LocalTools.Definition)) : 0) + 1024L + options.MaxOutputTokens);
+                (toolsEnabled ? Encoding.UTF8.GetByteCount(JsonSerializer.Serialize(definitions)) : 0) + 1024L + options.MaxOutputTokens);
             reservation = ledger.Reserve(token, request.Variant, maximum);
             cancellation.ThrowIfCancellationRequested();
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
@@ -51,7 +52,7 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
                 ["response_format"] = new { type = "json_object" }, ["thinking"] = new { type = "disabled" },
                 ["max_tokens"] = options.MaxOutputTokens, ["stream"] = false
             };
-            if (toolsEnabled) body["tools"] = new[] { LocalTools.Definition };
+            if (toolsEnabled) body["tools"] = definitions;
             message.Content = JsonContent.Create(body);
             // Once send begins, failures may still have been billed by the provider.
             usage = null;
@@ -74,6 +75,7 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
             if (finish.GetString() == "tool_calls" && toolsEnabled && answer.TryGetProperty("tool_calls", out var calls))
             {
                 var parsed = LocalTools.Parse(calls);
+                NativeToolCatalog.ValidateMode(parsed, request.NativeToolsAvailable);
                 var previousIds = request.ToolHistory?.SelectMany(turn => turn.Calls).Select(call => call.Id).ToHashSet(StringComparer.Ordinal);
                 if (parsed.Any(call => previousIds?.Contains(call.Id) == true)) throw new InvalidDataException("AI重复请求已经执行的工具。");
                 timeout.Token.ThrowIfCancellationRequested();

@@ -5,4 +5,5 @@
     <ApplicationManifest>../../src/ClearDesk.Desktop/app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="../../src/ClearDesk.Desktop/ClearDesk.Desktop.csproj" /></ItemGroup>
+  <ItemGroup><Compile Include="../../src/ClearDesk.Desktop/CodexPlanner.cs" Link="Legacy/CodexPlanner.cs" /><Compile Include="../../src/ClearDesk.Desktop/CodexLocalTools.cs" Link="Legacy/CodexLocalTools.cs" /></ItemGroup>
 </Project>

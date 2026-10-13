@@ -1,0 +1,32 @@
+using System.Windows;
+using Aurora.Tools;
+
+namespace ClearDesk.Desktop;
+
+internal partial class ToolApprovalWindow : Window
+{
+    private readonly TaskCompletionSource<bool> _result = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private CancellationTokenRegistration _registration;
+    internal Task<bool> Result => _result.Task;
+    internal ToolApprovalWindow(ToolApproval approval, CancellationToken cancellation)
+    {
+        InitializeComponent(); OperationLabel.Text = Label(approval.Tool);
+        Height = Math.Min(580, Math.Max(360, SystemParameters.WorkArea.Height - 32));
+        Width = Math.Min(520, Math.Max(420, SystemParameters.WorkArea.Width - 32));
+        OriginalRequest.Text = approval.UserRequest; Details.Text = approval.Details;
+        if (approval.Tool == "run_shell") ScopeNote.Text = "命令以你的 Windows 账户运行，可影响工作区外的文件和系统；不会自动提权。仅允许这一次。";
+        Loaded += (_, _) => DenyButton.Focus(); // Enter never silently grants permission.
+        Closed += (_, _) => { _registration.Dispose(); _result.TrySetResult(false); Details.Clear(); OriginalRequest.Clear(); };
+        _registration = cancellation.Register(() => Dispatcher.BeginInvoke(() => { _result.TrySetCanceled(cancellation); Close(); }));
+    }
+    private void Deny_OnClick(object sender, RoutedEventArgs e) { _result.TrySetResult(false); Close(); }
+    private void Allow_OnClick(object sender, RoutedEventArgs e) { _result.TrySetResult(true); Close(); }
+    private static string Label(string tool) => tool switch
+    {
+        "read_file" => "读取工作区外的文件", "write_file" or "edit_file" => "修改工作区外的文件",
+        "list_files" or "search_files" => "查找工作区外的文件", "run_shell" => "运行 PowerShell 命令",
+        "fetch_url" => "读取网页内容", "open_url" => "在浏览器打开网页", "list_windows" => "读取当前窗口列表",
+        "inspect_window" => "读取窗口控件", "invoke_control" => "点击窗口控件", "set_control_value" => "填写窗口控件",
+        "capture_window" => "截取窗口画面", _ => tool
+    };
+}

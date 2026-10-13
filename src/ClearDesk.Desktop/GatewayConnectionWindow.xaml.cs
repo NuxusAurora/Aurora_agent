@@ -78,7 +78,7 @@ public partial class GatewayConnectionWindow : Window
     internal void DisconnectNow()
     {
         if (_saving || _closed || !_configured) return;
-        try { _apply(null); _saved = null; _configured = false; TokenInput.Clear(); UpdateSavedState(); SetStatus("已断开令牌连接，后续请求恢复原有连接方式。"); }
+        try { _apply(null); _saved = null; _configured = false; TokenInput.Clear(); UpdateSavedState(); SetStatus("已断开连接。重新配置令牌后可继续使用AI；组件和聊天记录保留。"); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
         { SetStatus("无法断开连接，原设置保留。请稍后重试。", true); }
     }

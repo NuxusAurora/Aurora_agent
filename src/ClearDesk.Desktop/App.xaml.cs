@@ -12,9 +12,34 @@ public partial class App : Application
     private MusicSource? _music;
     private DesktopLookService? _looks;
     private System.Net.Http.HttpClient? _gatewayHttp;
+    private Aurora.Tools.NativeToolRuntime? _nativeTools;
+    private ToolApprovalWindow? _toolApproval;
+    internal static string[] ToolProtectedRoots()
+    {
+        var roots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var start in new[] { AppContext.BaseDirectory, Environment.CurrentDirectory })
+            for (var folder = new DirectoryInfo(start); folder is not null; folder = folder.Parent)
+                if (File.Exists(Path.Combine(folder.FullName, "src", "ClearDesk.Desktop", "ClearDesk.Desktop.csproj")))
+                { roots.Add(folder.FullName); break; }
+        return [.. roots];
+    }
+    private async Task<bool> ApproveToolAsync(Aurora.Tools.ToolApproval approval, CancellationToken cancellation)
+    {
+        var dialog = await Dispatcher.InvokeAsync(() =>
+        {
+            cancellation.ThrowIfCancellationRequested();
+            var window = new ToolApprovalWindow(approval, cancellation); _toolApproval = window; window.Show(); return window;
+        });
+        try { return await dialog.Result; }
+        finally { await Dispatcher.InvokeAsync(() => { if (ReferenceEquals(_toolApproval, dialog)) _toolApproval = null; }); }
+    }
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (e.Args is ["--native-tools-worker", var toolWorkspace, var owner] && int.TryParse(owner, out var ownerId))
+        { ShutdownMode = ShutdownMode.OnExplicitShutdown; IsolatedDesktopTools.Serve(Path.GetFullPath(toolWorkspace), ownerId); Shutdown(); return; }
+        if (e.Args is ["--native-tools-fixture", var fixture]) { NativeToolsProbe.ShowFixture(Path.GetFullPath(fixture)); return; }
+        if (e.Args is ["--native-tools-smoke", var toolOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = NativeToolsProbe.RunAsync(Path.GetFullPath(toolOutput)); return; }
         var dockHitTest = e.Args.Length == 2 && e.Args[0] == "--dock-hit-smoke";
         var variantTest = e.Args.Length == 2 && e.Args[0] == "--variant-smoke";
         var dockIconTest = e.Args.Length == 2 && e.Args[0] == "--dock-icon-smoke";
@@ -52,11 +77,12 @@ public partial class App : Application
             var variants = new AgentVariantPreferences(dataRoot);
             IPlanner CreatePlanner(GatewaySettings? gateway)
             {
-                if (gateway is null) return new CodexPlanner(dataRoot, icons.DescribeConfiguration, _looks.DescribeConfiguration, entries.Ids);
+                if (gateway is null) return new UnavailableGatewayPlanner("请通过聊天顶部或标志右键的「访问令牌」连接Aurora服务。尚未配置AI网关。");
                 _gatewayHttp ??= new(new System.Net.Http.SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
                     { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
+                _nativeTools ??= new(dataRoot, ApproveToolAsync, new IsolatedDesktopTools(Path.Combine(dataRoot, "agent-workspace")), ToolProtectedRoots());
                 return new GatewayPlanner(new(_gatewayHttp, gateway.Endpoint, gateway.Token), dataRoot,
-                    () => variants.Current, icons.DescribeConfiguration, _looks.DescribeConfiguration, entries.Ids, tools: new CodexLocalTools(dataRoot));
+                    () => variants.Current, icons.DescribeConfiguration, _looks.DescribeConfiguration, entries.Ids, tools: _nativeTools);
             }
             IPlanner planner;
             if (messageTest || e.Args.Length == 2 && e.Args[0] == "--input-smoke") planner = new InputProbe.Planner();
@@ -113,6 +139,6 @@ public partial class App : Application
     }
     protected override void OnExit(ExitEventArgs e)
     {
-        _gatewayHttp?.Dispose(); _looks?.Dispose(); _host?.Dispose(); _music?.Dispose(); _instance?.Dispose(); base.OnExit(e);
+        _toolApproval?.Close(); _nativeTools?.Dispose(); _gatewayHttp?.Dispose(); _looks?.Dispose(); _host?.Dispose(); _music?.Dispose(); _instance?.Dispose(); base.OnExit(e);
     }
 }

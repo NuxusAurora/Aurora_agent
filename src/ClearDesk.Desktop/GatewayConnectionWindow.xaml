@@ -40,7 +40,7 @@
   <TextBlock x:Name="ConnectionStatus" Text="令牌加密保存在当前 Windows 用户下。" MinHeight="40" TextWrapping="Wrap" Foreground="#BEC2CB" Margin="0,22,0,16" AutomationProperties.LiveSetting="Polite"/>
   <Grid>
    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-   <Button x:Name="Disconnect" Content="断开" HorizontalAlignment="Left" Click="Disconnect_OnClick" AutomationProperties.HelpText="恢复原有连接方式。"/>
+   <Button x:Name="Disconnect" Content="断开" HorizontalAlignment="Left" Click="Disconnect_OnClick" AutomationProperties.HelpText="断开AI网关连接；重新配置后继续。"/>
    <Button x:Name="CloseButton" Grid.Column="1" Content="关闭" Margin="0,0,8,0" IsCancel="True" Click="Close_OnClick"/>
    <Button x:Name="SaveConnection" Grid.Column="2" Content="验证并保存" Background="#E2E5EB" Foreground="#202227" IsDefault="True" Click="Save_OnClick"/>
   </Grid>

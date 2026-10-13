@@ -34,8 +34,10 @@ public sealed class GatewayPlanner : IPlanner
         // Capture the persisted product choice at request start, never consult WPF controls.
         var input = new GatewayRequest(request, _variant() == AgentVariant.Pro ? "pro" : "light", state.Copy(), screen,
             _conversation.Describe(), _icons?.Invoke() ?? "没有活动设置；默认right/normal。",
-            _looks?.Invoke() ?? "底栏和模板未接入。", _dockIds?.Invoke() ?? DockSettings.AllowedItems, _tools is not null);
+            _looks?.Invoke() ?? "底栏和模板未接入。", _dockIds?.Invoke() ?? DockSettings.AllowedItems, _tools is not null,
+            NativeToolsAvailable: _tools is INativeLocalToolRuntime);
         GatewayValidation.Request(input);
+        await using var toolScope = _tools is INativeLocalToolRuntime native ? await native.OpenRequestAsync(timeout.Token) : null;
         _conversation.Begin(request);
         try
         {
@@ -65,8 +67,9 @@ public sealed class GatewayPlanner : IPlanner
                 history.Add(new(calls, [.. outputs]));
                 LocalTools.ValidateHistory([.. history]);
             }
-            if (history.Any(turn => turn.Results.Any(value => !value.Success)) && result.Plan.Actions.Length != 0)
-                throw new InvalidOperationException("本机工具失败，后续组件计划未执行。已完成的系统操作可能保留。");
+            var failedTool = history.SelectMany(turn => turn.Results).FirstOrDefault(value => !value.Success);
+            if (failedTool is not null)
+                throw new InvalidOperationException(failedTool.Output + "\n剩余计划未执行；已完成的系统操作可能保留。");
             timeout.Token.ThrowIfCancellationRequested();
             _conversation.Remember(request, result.Plan);
             return result.Plan;
