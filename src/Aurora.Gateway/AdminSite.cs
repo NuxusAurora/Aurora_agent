@@ -1,0 +1,27 @@
+using ClearDesk.Core;
+
+namespace Aurora.Gateway;
+
+public static class AdminSite
+{
+    public static void Map(WebApplication app)
+    {
+        foreach (var (path, file, type) in new[] { ("/admin", "index.html", "text/html; charset=utf-8"), ("/admin/app.js", "app.js", "text/javascript; charset=utf-8"),
+            ("/admin/style.css", "style.css", "text/css; charset=utf-8") })
+        {
+            using var stream = typeof(AdminSite).Assembly.GetManifestResourceStream("Aurora.Gateway.Admin." + file)!;
+            var content = new StreamReader(stream).ReadToEnd();
+            app.MapGet(path, () => Results.Content(content, type));
+        }
+        app.MapPost("/admin/login-ticket", (AdminAccess access) => Results.Json(access.Ticket(), JsonData.Options));
+        app.MapPost("/admin/login", (HttpContext context, LoginRequest request, AdminAccess access) => Results.Json(access.Login(context, request), JsonData.Options));
+        app.MapGet("/admin/session", (HttpContext context) => new { csrf = context.Items["admin_csrf"] });
+        app.MapPost("/admin/logout", (HttpContext context, AdminAccess access) => { access.Logout(context); return Results.NoContent(); });
+        app.MapGet("/admin/provider", (ProviderSettings provider) => provider.Status());
+        app.MapPut("/admin/provider", (ProviderUpdate update, ProviderSettings provider) => { provider.Update(update); return provider.Status(); });
+        app.MapGet("/admin/overview", (TokenLedger ledger, ProviderSettings provider) => Results.Json(new
+        {
+            provider = provider.Status(), tokens = ledger.List(), activity = ledger.Activity(), at = DateTimeOffset.UtcNow
+        }, JsonData.Options));
+    }
+}

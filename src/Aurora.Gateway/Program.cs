@@ -1,10 +1,6 @@
-using System.Net;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using ClearDesk.Core;
 using ClearDesk.GatewayProtocol;
-using Microsoft.AspNetCore.Http.Features;
 
 namespace Aurora.Gateway;
 
@@ -28,12 +24,15 @@ public static class Program
             json.SerializerOptions.PropertyNameCaseInsensitive = false;
         });
         builder.Services.AddSingleton(_ => new TokenLedger(options.DataDirectory, clock));
+        builder.Services.AddSingleton(_ => new ProviderSettings(options, clock));
+        builder.Services.AddSingleton(_ => new AdminAccess(options.AdminKey, clock));
         builder.Services.AddSingleton(_ => new HttpClient(upstream ?? new SocketsHttpHandler
             { AllowAutoRedirect = false, UseCookies = false }, true) { Timeout = Timeout.InfiniteTimeSpan });
-        builder.Services.AddSingleton(sp => new GatewayEngine(sp.GetRequiredService<HttpClient>(), options, sp.GetRequiredService<TokenLedger>()));
+        builder.Services.AddSingleton(sp => new GatewayEngine(sp.GetRequiredService<HttpClient>(), options, sp.GetRequiredService<TokenLedger>(), sp.GetRequiredService<ProviderSettings>()));
         var app = builder.Build();
         // Fail closed on a corrupt/locked ledger at startup, rather than first request.
         _ = app.Services.GetRequiredService<TokenLedger>();
+        _ = app.Services.GetRequiredService<ProviderSettings>();
         app.Use(async (context, next) =>
         {
             context.Response.Headers.CacheControl = "no-store";
@@ -48,18 +47,9 @@ public static class Program
                     failure?.Message ?? "请求无法完成，未返回可执行计划。"), JsonData.Options, context.RequestAborted);
             }
         });
-        app.Use(async (context, next) =>
-        {
-            if (context.Request.Path.StartsWithSegments("/admin"))
-            {
-                var remote = context.Connection.RemoteIpAddress;
-                if (remote is null || !IPAddress.IsLoopback(remote) || !SecretEquals(Bearer(context), options.AdminKey))
-                    throw new GatewayFailure(401, "admin_unauthorized", "管理接口仅允许本机使用独立管理密钥。");
-                context.Features.Get<IHttpMaxRequestBodySizeFeature>()!.MaxRequestBodySize = 4096;
-            }
-            await next(context);
-        });
-        app.MapGet("/health", () => new { status = "ok", provider_configured = !string.IsNullOrWhiteSpace(options.DeepSeekKey) });
+        app.Use(app.Services.GetRequiredService<AdminAccess>().Authorize);
+        AdminSite.Map(app);
+        app.MapGet("/health", (ProviderSettings provider) => new { status = "ok", provider_configured = provider.Snapshot().Key is not null });
         app.MapPost("/admin/tokens", (IssueTokenRequest request, TokenLedger ledger) => Results.Json(ledger.Issue(request), JsonData.Options));
         app.MapGet("/admin/tokens", (TokenLedger ledger) => Results.Json(ledger.List(), JsonData.Options));
         app.MapDelete("/admin/tokens/{id}", (string id, TokenLedger ledger) => { ledger.Revoke(id); return Results.NoContent(); });
@@ -73,6 +63,4 @@ public static class Program
         var value = context.Request.Headers.Authorization.ToString();
         return value.StartsWith("Bearer ", StringComparison.Ordinal) && value.Length <= 512 ? value[7..] : "";
     }
-    private static bool SecretEquals(string supplied, string expected) => CryptographicOperations.FixedTimeEquals(
-        SHA256.HashData(Encoding.UTF8.GetBytes(supplied)), SHA256.HashData(Encoding.UTF8.GetBytes(expected)));
 }

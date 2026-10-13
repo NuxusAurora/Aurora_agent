@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Aurora 管理</title><link rel="stylesheet" href="/admin/style.css"><script src="/admin/app.js" defer></script></head>
+<body>
+<div id="login" class="login" hidden>
+  <div class="login-content"><span class="brand-mark" aria-hidden="true">A</span><h1>Aurora 管理</h1><p>通过本机 SSH 入口管理你的网关。</p><p id="login-message" role="status">请运行项目中的管理入口脚本登录。</p><code>powershell -File .\scripts\gateway.ps1 -Action Admin</code><button id="login-retry" type="button">检查登录状态</button><p class="subtle">会话有效期 8 小时；网关重启后需重新登录。</p></div>
+</div>
+<div id="shell" class="shell" hidden>
+  <aside><a class="brand" href="#overview"><span class="brand-mark" aria-hidden="true">A</span><span>Aurora<small>管理</small></span></a>
+    <nav aria-label="管理导航"><button data-page="overview" aria-current="page">使用概览</button><button data-page="provider">模型与密钥</button><button data-page="tokens">访问令牌</button><button data-page="activity">请求记录</button></nav>
+    <div class="sidebar-bottom"><span>仅限本机入口</span><button id="logout">退出登录</button></div>
+  </aside>
+  <main>
+    <header><div><p class="eyebrow">AURORA GATEWAY</p><h1 id="page-title">使用概览</h1></div><div class="refresh"><span id="updated" class="subtle">正在读取…</span><button id="refresh">刷新</button></div></header>
+    <p id="notice" class="notice" role="status" hidden></p>
+    <section id="overview" class="page">
+      <div class="usage-hero"><p class="subtle">累计已扣用量</p><div><strong id="total">—</strong><span>tokens</span></div><p class="subtle">包含输入与输出，以及未确认用量的保守扣额。</p></div>
+      <dl class="summary"><div><dt>有效令牌</dt><dd id="active">—</dd></div><div><dt>有效令牌剩余额度</dt><dd id="remaining">—</dd></div><div><dt>正在预留</dt><dd id="reserved">—</dd></div></dl>
+      <div class="section-heading"><h2>模型服务</h2><button data-go="provider" class="text-button">配置服务</button></div>
+      <div class="service-row"><div><strong>DeepSeek</strong><p id="model-summary" class="subtle">正在读取配置…</p></div><span id="provider-status" class="status">读取中</span></div>
+      <div class="section-heading"><h2>近 7 天用量</h2><span class="subtle">按 UTC 日期 · 最近 500 条记录</span></div>
+      <div id="chart" class="chart" role="img" aria-label="近7天用量"></div><p id="chart-note" class="subtle"></p>
+      <div class="section-heading"><h2>最近请求</h2><button data-go="activity" class="text-button">查看记录</button></div><div id="recent" class="table-wrap"></div>
+    </section>
+    <section id="provider" class="page" hidden>
+      <p class="intro">将 DeepSeek 密钥保存在你的服务器，Aurora 使用独立访问令牌调用。</p>
+      <form id="provider-form" class="settings">
+        <div class="setting-row"><div><label for="provider-key">DeepSeek API Key</label><p id="key-status" class="subtle">正在读取配置…</p></div><div><input id="provider-key" name="key" type="password" autocomplete="new-password" spellcheck="false" maxlength="256" placeholder="输入新密钥"><p class="hint">留空保留现有密钥，保存后不再显示。</p></div></div>
+        <div class="setting-row"><div><label for="light-model">Aurora-light</label><p class="subtle">轻量档位使用的模型</p></div><input id="light-model" required pattern="[A-Za-z0-9_.-]{1,100}" maxlength="100" spellcheck="false"></div>
+        <div class="setting-row"><div><label for="pro-model">Aurora-pro</label><p class="subtle">专业档位使用的模型</p></div><input id="pro-model" required pattern="[A-Za-z0-9_.-]{1,100}" maxlength="100" spellcheck="false"></div>
+        <div class="form-actions"><button id="clear-key" type="button" class="danger text-button">清除密钥</button><button type="submit" class="primary">保存配置</button></div>
+      </form>
+      <p class="footnote">配置保存后立即用于新请求。保存成功表示已写入服务器；实际调用还取决于密钥权限、账户余额和模型可用性。</p>
+    </section>
+    <section id="tokens" class="page" hidden>
+      <div class="section-heading first"><p class="intro">独立设置每个令牌的额度、有效期与档位。</p><button id="new-token" class="primary">创建令牌</button></div>
+      <div id="token-table" class="table-wrap"></div><p class="footnote">令牌额度是网关上限，不是 DeepSeek 账户余额。撤销后无法发起新请求，已开始的请求仍会结算。</p>
+    </section>
+    <section id="activity" class="page" hidden>
+      <div class="section-heading first"><p class="intro">最近 500 次已结算请求，不保存对话内容。</p><label class="filter">档位<select id="variant-filter"><option value="all">全部</option><option value="light">Light</option><option value="pro">Pro</option></select></label></div>
+      <div id="activity-table" class="table-wrap"></div><p class="footnote">「已确认」来自 DeepSeek 返回的 usage；「保守扣额」表示请求可能已计费，但未取得可靠用量。历史记录开始于管理员网站上线，累计额度仍包含更早扣额。</p>
+    </section>
+  </main>
+</div>
+<dialog id="issue-dialog"><form id="issue-form"><div class="dialog-title"><h2>创建访问令牌</h2><button type="button" class="text-button" data-close="issue-dialog" aria-label="关闭">关闭</button></div><label for="token-label">名称</label><input id="token-label" required maxlength="80" placeholder="例如：我的电脑"><div class="form-grid"><div><label for="token-quota">Token 额度</label><input id="token-quota" type="number" value="1000000" min="1" max="1000000000000" step="1" required></div><div><label for="token-days">有效天数</label><input id="token-days" type="number" value="90" min="1" max="365" step="1" required></div></div><fieldset><legend>允许档位</legend><label class="check"><input type="checkbox" id="allow-light" checked> Aurora-light</label><label class="check"><input type="checkbox" id="allow-pro" checked> Aurora-pro</label></fieldset><p id="issue-error" role="alert" class="danger" hidden></p><div class="form-actions"><button type="submit" class="primary">创建</button></div></form></dialog>
+<dialog id="secret-dialog"><div class="dialog-title"><h2>令牌已创建</h2><button type="button" class="text-button" data-close="secret-dialog">关闭</button></div><p>请立即复制保存。关闭后无法再次查看。</p><label for="issued-secret">访问令牌</label><textarea id="issued-secret" readonly rows="3" spellcheck="false"></textarea><div class="form-actions"><button id="copy-token" class="primary">复制令牌</button></div></dialog>
+<dialog id="confirm-dialog"><form id="confirm-form"><h2 id="confirm-title"></h2><p id="confirm-message"></p><p id="confirm-error" class="danger" role="alert" hidden></p><div class="form-actions"><button type="button" class="text-button" data-close="confirm-dialog">取消</button><button type="submit" class="danger-button">确认</button></div></form></dialog>
+</body></html>

@@ -202,6 +202,7 @@ using (var noKeyLedger=new TokenLedger(Path.Combine(root,"no-key")))
     await Status(()=>engine.PlanAsync(unused.Token,inputRequest,default),"missing provider key fails before spending quota");
     Check(noKeyLedger.Inspect(unused.Token).UsedTokens==0 && noKeyLedger.Inspect(unused.Token).ReservedTokens==0,"unconfigured provider leaves token balance intact");
 }
+await AdminChecks.Run(root, Check);
 File.WriteAllText(Path.Combine(root,"results.json"),JsonSerializer.Serialize(new { passed=passed.Count,checks=passed,real_deepseek=false },new JsonSerializerOptions { WriteIndented=true }));
 Console.WriteLine($"{passed.Count} checks passed; mock provider only.");
 

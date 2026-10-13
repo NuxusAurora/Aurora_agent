@@ -1,5 +1,5 @@
 ﻿param(
-    [ValidateSet('Connect','Disconnect','Status','Issue','List','Revoke','Verify','ConfigureClient','SetDeepSeekKey','DisableClient')]
+    [ValidateSet('Connect','Disconnect','Status','Admin','Issue','List','Revoke','Verify','ConfigureClient','SetDeepSeekKey','DisableClient')]
     [string]$Action = 'Status',
     [string]$Server = '111.229.103.70', [string]$UserName = 'ubuntu',
     [string]$KeyPath = "$env:USERPROFILE/.ssh/nuxusaurora.pem",
@@ -77,6 +77,13 @@ switch ($Action) {
         Write-Output '本任务SSH隧道已断开。'
     }
     'Status' { Invoke-RestMethod -Uri ($endpoint+'health') -TimeoutSec 5 }
+    'Admin' {
+        $ticket = Admin-Request 'Post' 'admin/login-ticket'
+        if ($ticket.ticket -notmatch '^[A-Za-z0-9_-]{43}$') { throw '管理登录票据无效。' }
+        # Single-use fragment cleared by the page; never print admin or provider credentials.
+        Start-Process ($endpoint+'admin/#ticket='+$ticket.ticket)
+        Write-Output '已打开Aurora管理网站；登录票据已隐藏且仅能使用一次。'
+    }
     'Issue' {
         $issued = Admin-Request 'Post' 'admin/tokens' @{label=$Label;token_limit=$TokenLimit;valid_days=$ValidDays;variants=$Variants}
         $saved = Join-Path $controlRoot ('issued-'+$issued.info.id+'.bin')
@@ -126,8 +133,9 @@ switch ($Action) {
         try {
             $keyValue = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer)
             if ($keyValue -notmatch '^[A-Za-z0-9_-]{16,256}$') { throw 'DeepSeek密钥格式无效。' }
-            $keyValue | & ssh @sshArguments 'sudo -n python3 /opt/aurora-gateway/set-provider-key.py'
-            if ($LASTEXITCODE -ne 0) { throw '服务端密钥配置失败。' }
+            $provider = Admin-Request 'Get' 'admin/provider'
+            $null = Admin-Request 'Put' 'admin/provider' @{key=$keyValue;light_model=$provider.light_model;pro_model=$provider.pro_model}
+            Write-Output 'DeepSeek密钥已保存到服务器，新请求立即生效。'
         } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer); $keyValue=$null }
     }
 }

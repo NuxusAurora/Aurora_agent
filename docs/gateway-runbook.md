@@ -8,9 +8,26 @@
 
 服务端目前**没有DeepSeek API Key**。健康检查`provider_configured=false`，真实模型调用未验证。本机正式Aurora没有启用网关配置，继续原Codex；含网关适配器的独立桌面包在`artifacts/gateway-desktop/`。正式输出另有界面重绘任务，后续发布需纳入本任务源码和`ClearDesk.GatewayProtocol.dll`/更新的`Aurora.deps.json`，不能只替换Aurora.dll。
 
+## 管理网站
+
+管理员网站已部署在同一网关，浏览器访问本机`http://127.0.0.1:5284/admin/`。双击根目录`打开Aurora管理.cmd`即可建立SSH隧道并登录。首次登录、退出后、隧道中断或服务重启后，也可在项目根目录运行：
+
+```powershell
+powershell -NoProfile -File .\scripts\gateway.ps1 -Action Connect
+powershell -NoProfile -File .\scripts\gateway.ps1 -Action Admin
+```
+
+Admin从本机DPAPI读取独立管理凭据，申请30秒一次性票据后打开默认浏览器。票据位于URL片段且页面立即清除，不输出到控制台；管理凭据和DeepSeek密钥不进入URL。浏览器使用8小时、HttpOnly、SameSite=Strict会话，写操作另校验Origin和CSRF；退出或服务重启使会话失效。直接打开地址可复用已有会话，未登录时显示脚本入口。
+
+「模型与密钥」配置DeepSeek Key及light/pro模型。密钥留空表示保留；保存后清空输入，查询接口不返回原文；清除有确认。配置原子保存到服务账户0600的provider.json，立即用于新请求，进行中的请求使用开始时快照。「访问令牌」签发额度/有效期/档位令牌，原文只显示一次，可复制；撤销有确认。网页签发的令牌不会自动配置桌面，可通过ConfigureClient的隐藏输入启用。
+
+「使用概览」显示真实累计扣额、有效令牌剩余额度、当前预留和服务配置状态。「请求记录」保存最近500次结算的令牌ID、UTC时间、档位/模型、结果、输入/输出及扣额，不保存提示词、回复或密钥。可信usage标为已确认，取消/中断/无可靠usage时标为保守扣额；记录淘汰不减少累计额度。近7天图表只汇总当前保留记录，不能当作无限历史。每20秒刷新，可手动刷新；离线报错，旧数据保留更新时间。零记录显示明确空状态，不填充示例数据。网关额度不等于供应商余额。
+
+界面源为`src/Aurora.Gateway/Admin/`（HTML/CSS/JS内嵌资源，无前端依赖）；`AdminSite.cs`组合端点，`AdminAccess.cs`会话，`ProviderSettings.cs`配置，`TokenLedger.cs`用量。实际浏览器、部署与解耦检查见[管理网站验证](gateway-admin-verification.md)。
+
 ## 安全输入密钥、验证、启用
 
-在项目根目录的Windows PowerShell运行。脚本会隐藏密钥输入，只通过SSH送到自己的服务器，不在参数、日志或客户端保存DeepSeek密钥：
+可在网站输入密钥，也可使用下面的Windows PowerShell隐藏输入，经SSH隧道提交到同一配置存储；不在参数、日志或客户端保存DeepSeek密钥：
 
 ```powershell
 powershell -NoProfile -File .\scripts\gateway.ps1 -Action Connect
@@ -49,13 +66,14 @@ Issue只加密保存令牌和显示元数据，默认不覆盖客户端配置；
 | 路径 | 用途 |
 |---|---|
 | `/opt/aurora-gateway/current` | 当前发布软链接，独立Linux x64自包含.NET10产物 |
-| `/opt/aurora-gateway/releases/aurora-gateway-upload-20261012-f813ab` | 本次不可变发布 |
-| `/opt/aurora-gateway/set-provider-key.py` | root接收SSH标准输入，原子更新密钥并重启此服务 |
-| `/etc/aurora-gateway/credentials.env` | root/0600，独立管理密钥与供应商密钥 |
+| `/opt/aurora-gateway/releases/aurora-gateway-upload-admin-20261012-final-b419` | 管理网站不可变发布；旧版本保留供回退 |
+| `/opt/aurora-gateway/set-provider-key.py` | 兼容旧SSH输入，调用同一管理配置接口，不再重启服务 |
+| `/etc/aurora-gateway/credentials.env` | root/0600，独立管理密钥及初始环境配置 |
+| `/var/lib/aurora-gateway/provider.json` | 服务账户/0600，网页写入的密钥与模型快照；不会返回密钥 |
 | `/var/lib/aurora-gateway/tokens.json`、`ledger.lock` | 服务账户/0700目录，令牌哈希与账本 |
 | `/etc/systemd/system/aurora-gateway.service` | 专用服务账户、只读系统及限定写目录 |
 
-可在credentials.env集中配置`AURORA_LIGHT_MODEL`/`AURORA_PRO_MODEL`、`AURORA_DEEPSEEK_URL`（默认官方HTTPS接口）。当前模型映射light→`deepseek-flash`，pro→`deepseek-v4-pro`；使用非思考模式、JSON输出，不传任意客户端指定模型或系统提示。见[官方模型](https://api-docs.deepseek.com/quick_start/pricing/)和[JSON输出](https://api-docs.deepseek.com/guides/json_mode/)。修改后`sudo systemctl restart aurora-gateway`。不输出Environment或credentials.env，以免泄露密钥。
+环境`AURORA_LIGHT_MODEL`/`AURORA_PRO_MODEL`和`DEEPSEEK_API_KEY`仅在provider.json不存在时提供初始值；网页配置优先，清除后不从环境重新恢复旧密钥。`AURORA_DEEPSEEK_URL`仍由部署配置（默认官方HTTPS接口），不允许网页任意改上游地址。当前模型映射light→`deepseek-flash`，pro→`deepseek-v4-pro`；使用非思考模式、JSON输出，不传任意客户端指定模型或系统提示。见[官方模型](https://api-docs.deepseek.com/quick_start/pricing/)和[JSON输出](https://api-docs.deepseek.com/guides/json_mode/)。环境修改需`sudo systemctl restart aurora-gateway`；网页修改无需重启。不输出Environment、provider.json或credentials.env，以免泄露密钥。
 
 当前通过SSH隧道保护传输，没有公网HTTP入口或绑定域名。以后要直接公网访问，必须配置可信HTTPS并**在反向代理禁止转发/admin路径**；本机代理转发会使来源变成回环，不能只依赖网关的TCP来源检查。此次没有配置或修改现有反向代理。
 
@@ -76,4 +94,4 @@ dotnet run --project tests/ClearDesk.GatewayChecks/ClearDesk.GatewayChecks.cspro
 
 服务实现`src/Aurora.Gateway/`，HTTP契约/客户端`src/ClearDesk.GatewayProtocol/`，桌面适配`GatewayPlanner.cs`和`GatewaySettings.cs`。部署脚本在`scripts/server/`；先上传经过验证的完整Linux发布及三个服务脚本，再以sudo运行install-gateway.sh，只操作其声明的Aurora路径。
 
-当前功能、真实部署及解耦证据见[网关验证](gateway-verification.md)。
+网关基础证据见[网关验证](gateway-verification.md)，管理员网站及新增26项检查见[管理网站验证](gateway-admin-verification.md)。

@@ -12,12 +12,15 @@ public sealed class GatewayFailure(int status, string code, string message) : Ex
     public string Code { get; } = code;
 }
 public sealed record Reservation(string TokenId, string Id, long Amount);
+public sealed record UsageDetails(string Variant, string Model, string Outcome, long? InputTokens, long? OutputTokens);
+public sealed record UsageEvent(string Id, DateTimeOffset At, string TokenId, string Variant, string Model,
+    string Outcome, long? InputTokens, long? OutputTokens, long ChargedTokens, bool Estimated);
 
 // One process owns the ledger. Every mutation is durable before it becomes observable.
 public sealed class TokenLedger : IDisposable
 {
     private sealed record Entry(string Id, string Label, string Hash, DateTimeOffset ExpiresAt,
-        string[] Variants, long TokenLimit, long UsedTokens, Dictionary<string, long> Reservations, bool Revoked);
+        string[] Variants, long TokenLimit, long UsedTokens, Dictionary<string, long> Reservations, bool Revoked, UsageEvent[]? Usage = null);
     private readonly string _path;
     private readonly FileStream _lease;
     private readonly object _gate = new();
@@ -44,7 +47,9 @@ public sealed class TokenLedger : IDisposable
             // A prior process may have died after the upstream accepted a request.
             // Charge its conservative reservation; never replay or silently refund it.
             if (_entries.Any(e => e.Reservations.Count != 0)) Commit(_entries.Select(e => e with
-                { UsedTokens = checked(e.UsedTokens + e.Reservations.Values.Sum()), Reservations = [] }).ToArray());
+                { UsedTokens = checked(e.UsedTokens + e.Reservations.Values.Sum()), Reservations = [],
+                    Usage = [.. e.Usage ?? [], .. e.Reservations.Select(r => new UsageEvent(r.Key, _clock.GetUtcNow(), e.Id,
+                        "unknown", "unknown", "interrupted", null, null, r.Value, true))] }).ToArray());
         }
         catch { _lease.Dispose(); throw; }
     }
@@ -69,6 +74,7 @@ public sealed class TokenLedger : IDisposable
         }
     }
     public TokenInfo[] List() { lock (_gate) return _entries.Select(Info).ToArray(); }
+    public UsageEvent[] Activity() { lock (_gate) return _entries.SelectMany(e => e.Usage ?? []).OrderByDescending(e => e.At).ToArray(); }
     private int Find(string token)
     {
         if (token.Length != 50 || !token.StartsWith("aurora_", StringComparison.Ordinal)) throw Unauthorized();
@@ -106,7 +112,7 @@ public sealed class TokenLedger : IDisposable
             times.Enqueue(now); return new(entry.Id, id, amount);
         }
     }
-    public void Settle(Reservation reservation, long? actualUsage)
+    public void Settle(Reservation reservation, long? actualUsage, UsageDetails? details = null)
     {
         lock (_gate)
         {
@@ -114,11 +120,17 @@ public sealed class TokenLedger : IDisposable
             if (index < 0 || !_entries[index].Reservations.ContainsKey(reservation.Id)) throw new InvalidOperationException("请求预留记录不存在。");
             var entry = _entries[index]; var remaining = new Dictionary<string, long>(entry.Reservations); remaining.Remove(reservation.Id);
             var next = _entries.ToArray(); next[index] = entry with
-                { Reservations = remaining, UsedTokens = checked(entry.UsedTokens + (actualUsage ?? reservation.Amount)) }; Commit(next);
+                { Reservations = remaining, UsedTokens = checked(entry.UsedTokens + (actualUsage ?? reservation.Amount)),
+                    Usage = [.. entry.Usage ?? [], new UsageEvent(reservation.Id, _clock.GetUtcNow(), entry.Id,
+                        details?.Variant ?? "unknown", details?.Model ?? "unknown", details?.Outcome ?? "settled",
+                        details?.InputTokens, details?.OutputTokens, actualUsage ?? reservation.Amount, actualUsage is null)] }; Commit(next);
         }
     }
     private void Commit(Entry[] next)
     {
+        // Bounded history shares the same atomic commit as quota; older aggregate usage remains.
+        var keep = next.SelectMany(e => e.Usage ?? []).OrderByDescending(e => e.At).Take(500).Select(e => e.Id).ToHashSet();
+        next = next.Select(e => e with { Usage = (e.Usage ?? []).Where(u => keep.Contains(u.Id)).ToArray() }).ToArray();
         var temporary = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
