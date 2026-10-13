@@ -1,5 +1,7 @@
 # 运行说明
 
+2026-10-13 旧构建清理后，当前输出和保留范围以[清理记录](docs/cleanup-20261013.md)为准；历史 browser-login/client-entry 候选包及旧 backups 已移除。正式启动仍使用 `启动Aurora.cmd` → `artifacts/app/Aurora.exe`，单文件仍为 `artifacts/exe/Aurora.exe`。
+
 程序：Aurora，嵌入本机 Windows 11 桌面的 Agent，使用紧凑深色对话入口。对话入口、歌词、小猫由本程序原生容器挂载在 Explorer 桌面内；Win+D 后保留，普通软件显示在上方。本机的不可见/黑块问题已经修复，用户确认实际桌面显示和输入正常，详见 [桌面显示修复](docs/desktop-visibility-fix.md)。第一单元范围见 [实施计划](docs/plans/desktop-agent-v01.md)。
 
 ## 给使用者
