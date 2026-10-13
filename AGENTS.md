@@ -24,6 +24,8 @@ Windows 自用应用，清爽 Mac 风格。用户要求真实 AI 理解并操作
 
 ## 边界与完成
 
+- 用户最新要求开放注册及从Aurora账号直接打开客户端网页：BrowserAccountLogin先打开带受限request的/client/，网页已登录显示自己的账号/额度并明确确认连接，未登录保留request进入登录/注册；注册普通账号独立0 Token，由管理员后续调整。ClientAccess只校验个人Cookie/Origin/CSRF并给受信任Id/Revision，BrowserLoginStore重新检查账号与期限后复用单次码/S256，HTTP不能覆盖账号身份、额度或回调。网页不持有桌面Bearer，也不声称本机保存成功；原生账号窗口继续拥有服务器地址、取消/退出及候选/DPAPI原子保存/后发布。Core/Engine/工具和聊天不读网站状态，旧认证接口兼容。此条优先于下方本机密码输入描述，现状及运行证据见docs/client-entry-verification.md和docs/gateway-runbook.md。
+
 - 用户最新确认开放注册、初始0 Token和个人网页：AccountStore协调注册普通账号与独立TokenLedger零额度，不接受客户端指定角色/额度身份；普通写失败补偿删除刚建未用额度，双文件提交间崩溃可能保留孤立零额度，不自动给予权限。注册每来源每小时5次/全服务100次，365天light/pro零额度可登录但不可预留付费请求。管理员只修改总上限且不低于已用/预留，保留绑定/历史/有效期。ClientAccess拥有8小时内存哈希Cookie、HttpOnly/SameSite及CSRF，依账号Id/Revision与真实额度复验，只给个人用户名/额度，不暴露桌面Bearer；重置/停用/角色变更/额度撤销/到期或重启失效。网站退出仅结束当前网站会话。登录页可注册，独立入口/auth/login→/client/；桌面注册沿原单次流程回传后进入个人页，实际保存结果由桌面窗口报告。连接入口展开从Aurora账号发起的步骤，不注册自定义URL协议。服务器仍回环5284/既有SSH隧道，Core/Engine/工具/聊天不读网页会话；验证与保留项集中见docs/browser-login-verification.md。
 
 - 用户最新要求点击账号直接打开网页并返回认证结果：桌面GatewayConnectionWindow不再收用户名/密码，显示后自动调用BrowserAccountLogin打开系统浏览器，拥有每次五分钟取消源；可取消等待后退出已有账号。BrowserAccountLogin只监听随机IPv4回环端口，验证路径/Host/state，关闭或超时Stop；网页仅回传一次性code/state，Protocol凭S256 verifier兑换原AccountLoginReply。BrowserLoginStore独立拥有五分钟内存事务/一分钟单次码、来源限流/容量/CSRF，不存密码或桌面会话；AccountStore认证只给Id/Revision，兑换时重新校验启用/版本/有效额度并签发既有会话。密码重置/停用/角色变更/额度撤销或到期使未兑换结果失效；UI晚结果不发布，保存失败保留原连接并尽力撤销未采用凭据。旧HTTP账号/令牌及管理员网站兼容，Core/Engine/工具/聊天不读授权事务。本条优先于旧桌面密码输入描述，操作、部署及验证见docs/browser-login-verification.md。

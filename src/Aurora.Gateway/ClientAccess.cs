@@ -50,11 +50,17 @@ public sealed class ClientAccess(AccountStore accounts, TimeProvider? clock = nu
         var session = Read(context); var profile = accounts.Profile(session.Identity);
         return new { username = profile.Username, quota = profile.Quota, csrf = session.Csrf, expires_at = session.ExpiresAt };
     }
-    public void Logout(HttpContext context)
+    private Session Command(HttpContext context)
     {
         var session = Read(context); var csrf = context.Request.Headers["X-CSRF-Token"].ToString();
         if (csrf.Length != session.Csrf.Length || !CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(csrf), Encoding.ASCII.GetBytes(session.Csrf)))
             throw new GatewayFailure(403, "client_csrf", "请刷新页面后重试。");
+        return session;
+    }
+    internal DesktopAccountIdentity CommandIdentity(HttpContext context) => Command(context).Identity;
+    public void Logout(HttpContext context)
+    {
+        _ = Command(context);
         lock (_gate) _sessions.Remove(Hash(context.Request.Cookies[CookieName]!));
         context.Response.Cookies.Delete(CookieName, new CookieOptions { Path = "/", Secure = context.Request.IsHttps, HttpOnly = true, SameSite = SameSiteMode.Strict });
     }

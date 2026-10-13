@@ -55,7 +55,7 @@ public partial class GatewayConnectionWindow : Window
         try
         {
             var endpoint = GatewayValidation.Endpoint(EndpointInput.Text.Trim());
-            SetBusy(true); SetStatus("正在打开浏览器，请在网页中登录…");
+            SetBusy(true); SetStatus("正在打开客户端网页，请在网页中登录或确认连接…");
             var result = await _login(endpoint, cancellation);
             AccountProtocol.ValidateReply(result);
             unapplied = GatewaySettings.Create(endpoint.AbsoluteUri, result.AccessToken, result.Username, result.ExpiresAt);

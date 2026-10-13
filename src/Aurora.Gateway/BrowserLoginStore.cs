@@ -54,12 +54,24 @@ public sealed class BrowserLoginStore(AccountStore accounts, TimeProvider? clock
             var pending = Read(input.RequestId);
             if (!BrowserLoginProtocol.ValidSecret(input.Csrf) || !Same(input.Csrf, pending.Csrf)) throw new GatewayFailure(403, "authorization_csrf", "请刷新登录网页后重试。");
             var identity = register ? accounts.Register(new(input.Username, input.Password), source) : accounts.AuthenticateDesktop(new(input.Username, input.Password), source);
-            // Password hashing/storage can take time; recheck lifetime before publishing authorization.
-            if (pending.ExpiresAt <= _clock.GetUtcNow()) throw Gone();
-            var code = BrowserLoginProtocol.Secret();
-            _pending[input.RequestId] = pending with { Identity = identity, CodeHash = Hash(code), CodeExpiresAt = _clock.GetUtcNow().AddMinutes(1) };
-            return new(pending.Input.RedirectUri + "?code=" + code + "&state=" + pending.Input.State, identity);
+            return Publish(input.RequestId, pending, identity);
         }
+    }
+    internal BrowserAuthorization AuthorizeIdentity(string requestId, DesktopAccountIdentity identity)
+    {
+        lock (_gate)
+        {
+            var pending = Read(requestId); _ = accounts.Profile(identity);
+            return Publish(requestId, pending, identity);
+        }
+    }
+    private BrowserAuthorization Publish(string requestId, Pending pending, DesktopAccountIdentity identity)
+    {
+        // Authentication/storage can take time; recheck lifetime before publishing authorization.
+        if (pending.ExpiresAt <= _clock.GetUtcNow()) throw Gone();
+        var code = BrowserLoginProtocol.Secret();
+        _pending[requestId] = pending with { Identity = identity, CodeHash = Hash(code), CodeExpiresAt = _clock.GetUtcNow().AddMinutes(1) };
+        return new(pending.Input.RedirectUri + "?code=" + code + "&state=" + pending.Input.State, identity);
     }
     public AccountLoginReply Exchange(BrowserLoginExchange input)
     {

@@ -32,6 +32,11 @@ public static class BrowserLoginProtocol
         if (!ValidSecret(id)) throw new InvalidDataException("服务器未返回有效的授权请求。");
         return new(GatewayValidation.Endpoint(endpoint.AbsoluteUri), "auth/desktop?request=" + id);
     }
+    public static Uri ClientPageUri(Uri endpoint, string? id = null)
+    {
+        if (id is not null && !ValidSecret(id)) throw new InvalidDataException("服务器未返回有效的授权请求。");
+        return new(GatewayValidation.Endpoint(endpoint.AbsoluteUri), "client/" + (id is null ? "" : "?request=" + id));
+    }
     private static async Task<T> Post<T>(HttpClient http, Uri endpoint, string path, object input, CancellationToken cancellation)
     {
         using var message = new HttpRequestMessage(HttpMethod.Post, new Uri(GatewayValidation.Endpoint(endpoint.AbsoluteUri), path))

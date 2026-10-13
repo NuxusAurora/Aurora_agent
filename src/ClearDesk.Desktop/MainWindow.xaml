@@ -41,7 +41,7 @@
             <RadioButton x:Name="ProVariant" Grid.Column="1" GroupName="AuroraVariant" Style="{StaticResource VariantChoice}" Margin="3,0,0,0" Checked="Variant_OnChecked" AutomationProperties.Name="Aurora-pro" AutomationProperties.HelpText="使用六角太阳标志。">
               <StackPanel Orientation="Horizontal"><Viewbox Width="18" Height="18" Margin="0,0,7,0"><Grid Width="32" Height="32"><Path Data="{StaticResource ProMarkGeometry}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/></Grid></Viewbox><TextBlock Text="Aurora-pro" VerticalAlignment="Center"/></StackPanel>
             </RadioButton>
-            <Button x:Name="TokenSettings" Grid.Column="2" Content="账号" Margin="4,0,0,0" Height="36" FontSize="12" Foreground="{StaticResource InputMuted}" Background="Transparent" BorderThickness="0" Cursor="Hand" IsEnabled="False" Click="TokenSettings_OnClick" AutomationProperties.Name="Aurora账号登录" ToolTip="使用用户名和密码登录Aurora"/>
+            <Button x:Name="TokenSettings" Grid.Column="2" Content="账号" Margin="4,0,0,0" Height="36" FontSize="12" Foreground="{StaticResource InputMuted}" Background="Transparent" BorderThickness="0" Cursor="Hand" IsEnabled="False" Click="TokenSettings_OnClick" AutomationProperties.Name="Aurora账号" ToolTip="打开Aurora客户端网页"/>
           </Grid>
           <ScrollViewer x:Name="HistoryScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="聊天记录">
             <ScrollViewer.Resources>

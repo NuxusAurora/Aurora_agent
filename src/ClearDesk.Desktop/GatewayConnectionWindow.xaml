@@ -31,7 +31,7 @@
  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
  <StackPanel Margin="28,24,28,26">
   <TextBlock Text="登录 Aurora" FontSize="22" FontWeight="SemiBold"/>
-  <TextBlock Text="在浏览器中登录，完成后自动返回 Aurora。" Foreground="#BEC2CB" Margin="0,8,0,24" TextWrapping="Wrap"/>
+  <TextBlock Text="在客户端网页中登录或连接，完成后自动返回 Aurora。" Foreground="#BEC2CB" Margin="0,8,0,24" TextWrapping="Wrap"/>
   <Label Content="服务器地址" Target="{Binding ElementName=EndpointInput}" Padding="0" Margin="0,0,0,8"/>
   <TextBox x:Name="EndpointInput" Style="{StaticResource Field}" MaxLength="2048" AutomationProperties.Name="服务器地址"/>
   <TextBlock Text="填写 HTTPS 地址；本机地址可使用 HTTP。" FontSize="12" Foreground="#BEC2CB" Margin="0,7,0,22" TextWrapping="Wrap"/>

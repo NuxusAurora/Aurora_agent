@@ -25,7 +25,7 @@ internal static class BrowserAccountLogin
             var callback = new Uri($"http://127.0.0.1:{port}" + BrowserLoginProtocol.CallbackPath);
             var started = await BrowserLoginProtocol.StartAsync(http, endpoint, new(callback.AbsoluteUri, state, BrowserLoginProtocol.Challenge(verifier)), token);
             token.ThrowIfCancellationRequested();
-            (openBrowser ?? (uri => { using var process = Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); }))(BrowserLoginProtocol.AuthorizationUri(endpoint, started.RequestId));
+            (openBrowser ?? (uri => { using var process = Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); }))(BrowserLoginProtocol.ClientPageUri(endpoint, started.RequestId));
             while (true)
             {
                 using var client = await listener.AcceptTcpClientAsync(token);

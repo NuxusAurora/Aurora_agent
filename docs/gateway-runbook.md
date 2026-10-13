@@ -31,17 +31,17 @@ Admin从本机DPAPI读取独立维护凭据，只查询是否需要首次设置�
 
 ## 客户端账号登录
 
-点击桌面Aurora标志展开聊天记录，顶部点「账号」，或右键标志→「账号登录…」，将自动打开默认浏览器。在网页输入用户名/密码，点「登录并返回 Aurora」，也可切换「注册账号」并确认密码；客户端接收结果并显示账号与实际剩余额度。桌面账号窗口不再收密码，仍可修改服务器地址后「打开网页」重试。外部地址要求HTTPS，本机地址允许HTTP；当前自用SSH隧道地址为`http://127.0.0.1:5284/`。用户名3至32位英文字母、数字、点、下划线或连字符，密码10至128个字符。
+点击桌面Aurora标志展开聊天记录，顶部点「账号」，或右键标志→「账号登录…」，默认浏览器先打开`/client/?request=…`个人客户端网页。网页已登录时显示账号与额度，点「使用此账号连接 Aurora」确认；未登录自动进入绑定此次请求的认证页，输入用户名/密码并点「登录并返回 Aurora」，也可切换「注册账号」并确认密码。客户端接收结果并显示账号与实际剩余额度，网页随后回到个人页。桌面账号窗口不收密码，仍可修改服务器地址后「打开网页」重试。外部地址要求HTTPS，本机地址允许HTTP；当前自用SSH隧道地址为`http://127.0.0.1:5284/`。用户名3至32位英文字母、数字、点、下划线或连字符，密码10至128个字符。
 
 直接访问`http://127.0.0.1:5284/auth/login`可独立登录/注册，随后进入`/client/`个人网页。新注册账号为非管理员，拥有独立0 Token额度、light/pro档位、365天有效期；可登录/连接桌面，获得可用额度后才能执行AI请求。管理员在「用户账号」对应行→「调整额度」设置总上限即可，历史用量保留；不会借用已有aurora-self额度。注册每真实来源每小时最多5次尝试，全服务100次，账号与账本各上限1000。用户名重复提示直接登录；无自助找回密码邮件，请联系管理员重置。
 
-个人网页显示用户名、可用/总/已用/预留额度、档位及到期日；刷新读取当前账本。「连接桌面客户端」展开从Aurora「账号」发起的连接步骤，不安装系统URL协议或伪造连接状态。桌面发起登录/注册后，认证结果先返回回环端口，再自动进入个人网页；桌面是否保存成功以原生窗口为准。ClientAccess的8小时内存Cookie为HttpOnly/SameSite Strict，个人网页不持有桌面Bearer；密码/角色/停用/额度撤销后会话失效，退出只撤销本网页会话，重启需重新登录。注册/登录要求同站Origin；网页退出还要求CSRF。
+个人网页显示用户名、可用/总/已用/预留额度、档位及到期日；刷新读取当前账本。从Aurora打开的页面显示确认连接按钮；直接访问`/client/`时，「连接桌面客户端」展开从Aurora「账号」发起的步骤，不安装系统URL协议或伪造连接状态。确认或登录/注册后，结果先返回回环端口，再自动进入个人网页；桌面是否保存成功以原生窗口为准。ClientAccess的8小时内存Cookie为HttpOnly/SameSite Strict，个人网页不持有桌面Bearer；密码/角色/停用/额度撤销后会话失效，退出只撤销本网页会话，重启需重新登录。注册/登录要求同站Origin；确认连接及退出还要求个人会话CSRF。
 
-窗口调用`POST /v1/browser-login/start`，网页`GET /auth/desktop`与`POST /auth/desktop/login`验证密码，回环回调只包含一次性code/state，客户端`POST /v1/browser-login/exchange`凭S256 verifier换取会话。授权五分钟、授权码一分钟单次，HTTP操作15秒，整个等待至多五分钟；关闭/取消释放随机本机回调端口，过期网页提示重新打开。密码只交AccountStore，凭据不进浏览器地址、聊天或模型；不发模型请求、不扣额度。认证成功后先创建候选规划器、原子保存DPAPI登录凭据/用户名/有效期，再发布连接；失败/取消保持原配置，已收到但未采用凭据尽力撤销。
+窗口调用`POST /v1/browser-login/start`后打开个人页；`GET /client/session`读取自己的账号。已登录确认走`POST /client/desktop`（只有request_id，身份来自受验证Cookie）；未登录走`GET /auth/desktop`与`POST /auth/desktop/login`或register。两条路径共用单次授权码发布，回环回调只包含code/state，客户端`POST /v1/browser-login/exchange`凭S256 verifier换取会话。授权五分钟、授权码一分钟单次，HTTP操作15秒，整个等待至多五分钟；关闭/取消释放随机本机回调端口，过期网页提示重新打开。密码只交AccountStore，凭据不进浏览器地址、聊天或模型；不发模型请求、不扣额度。认证成功后先创建候选规划器、原子保存DPAPI登录凭据/用户名/有效期，再发布连接；失败/取消保持原配置，已收到但未采用凭据尽力撤销。
 
 登录凭据最多30天且不超过额度有效期，每账号最多5份，重启恢复；到期需重新登录。请求进行中不允许更换连接。等待浏览器时可「取消登录」，然后「退出登录」调用`POST /v1/logout`撤销当前凭据，成功后删除本机配置并停止AI请求，不删除聊天/上下文；服务器不可达时保留配置并报错。旧`POST /v1/login`和加密令牌脚本配置继续兼容。浏览器认证与管理员网站会话分开，桌面登录不授予管理员权限。
 
-源文件为桌面`BrowserAccountLogin.cs`（回环监听/浏览器/取消）、`GatewayConnectionWindow.xaml/.cs`（窗口）、`MainWindow.GatewayConnection.cs`（空闲发布）、`GatewaySettings.cs`（DPAPI/原子写入）；Protocol的`BrowserLoginProtocol.cs`（HTTP/PKCE）和`AccountProtocol.cs`（结果/退出）；Gateway的`BrowserLoginStore.cs`、`BrowserLoginSite.cs`、`Auth/`（授权/登录注册及个人页）、`ClientAccess.cs`（个人网页会话）、`AccountStore.cs`（账号/注册/会话）和`TokenLedger.cs`（独立零额度与调整）。独立验收：`Aurora.exe --connection-smoke <独立输出目录>`与`dotnet run --project tests/ClearDesk.GatewayChecks -c Release --artifacts-path <独立构建目录> -- <独立检查目录>`；浏览器完整合成账号模式`ClearDesk.GatewayChecks.dll --browser-preview <独立目录>`会写auth-url.txt，可用预置账号或注册独立测试账号，认证后写不含凭据的browser-result.json。测试仅用于独立目录，不能指向生产数据。证据及边界见[浏览器登录验证](browser-login-verification.md)。
+源文件为桌面`BrowserAccountLogin.cs`（回环监听/浏览器/取消）、`GatewayConnectionWindow.xaml/.cs`（窗口）、`MainWindow.GatewayConnection.cs`（空闲发布）、`GatewaySettings.cs`（DPAPI/原子写入）；Protocol的`BrowserLoginProtocol.cs`（HTTP/PKCE/个人页URI）和`AccountProtocol.cs`（结果/退出）；Gateway的`BrowserLoginStore.cs`、`BrowserLoginSite.cs`、`Auth/`（授权/登录注册及个人页）、`ClientAccess.cs`（个人网页会话与命令校验）、`AccountStore.cs`（账号/注册/会话）和`TokenLedger.cs`（独立零额度与调整）。独立验收：`Aurora.exe --connection-smoke <独立输出目录>`与`dotnet run --project tests/ClearDesk.GatewayChecks -c Release --artifacts-path <独立构建目录> -- <独立检查目录>`；浏览器完整合成账号模式`ClearDesk.GatewayChecks.dll --browser-preview <独立目录>`会写endpoint.txt及auth-url.txt，可先独立网页登录再打开auth-url验证确认连接，或直接打开验证未登录路径；认证后写不含凭据的browser-result.json。测试只能使用新的独立目录，不能复用上次写入的数据或指向生产数据。最新部署与入口证据见[客户端网页入口验证](client-entry-verification.md)，原注册基线见[浏览器登录验证](browser-login-verification.md)。
 
 ## 安全输入密钥、验证、启用
 

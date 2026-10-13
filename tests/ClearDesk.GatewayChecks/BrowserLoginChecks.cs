@@ -96,6 +96,7 @@ internal static class BrowserLoginChecks
         }
         var opened = new TaskCompletionSource<Uri>(TaskCreationOptions.RunContinuationsAsynchronously);
         var clientLogin = BrowserAccountLogin.LoginAsync(http, realEndpoint, default, uri => opened.SetResult(uri)); var openedUri = await opened.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        check(openedUri.AbsolutePath == "/client/" && BrowserLoginProtocol.ValidSecret(openedUri.Query.Split('=')[1]), "desktop account entry opens personal client webpage with bound authorization request");
         await Complete(openedUri, true); var clientResult = await clientLogin;
         check(clientResult.Username == "callback_user" && clientResult.Quota.Id == realQuota.Info.Id, "real client listener returns authenticated HTTP result");
         var one = new TaskCompletionSource<Uri>(TaskCreationOptions.RunContinuationsAsynchronously); var two = new TaskCompletionSource<Uri>(TaskCreationOptions.RunContinuationsAsynchronously);

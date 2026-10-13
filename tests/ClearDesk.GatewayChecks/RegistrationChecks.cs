@@ -33,6 +33,8 @@ internal static class RegistrationChecks
         { using var response = await Send("client/session"); response.EnsureSuccessStatusCode(); return await response.Content.ReadFromJsonAsync<JsonElement>(); }
         var input = new AccountLoginRequest("new_user", "RegistrationFixture!234");
         using (var r = await Send("client/session")) check(r.StatusCode == HttpStatusCode.Unauthorized, "client profile requires its own browser session");
+        using (var r = await Send("client/desktop", HttpMethod.Post, new ClientDesktopRequest(BrowserLoginProtocol.Secret()), origin))
+            check(r.StatusCode == HttpStatusCode.Unauthorized, "client desktop authorization requires a signed-in personal browser session");
         using (var r = await Send("auth/login")) check(r.IsSuccessStatusCode && (await r.Content.ReadAsStringAsync()).Contains("注册账号"), "standalone login exposes public registration entry");
         using (var r = await Send("auth/register", HttpMethod.Post, input)) check(r.StatusCode == HttpStatusCode.Forbidden && accounts.List().Length == 0, "registration rejects missing Origin before creating data");
         using (var r = await Send("auth/register", HttpMethod.Post, input, "https://evil.invalid")) check(r.StatusCode == HttpStatusCode.Forbidden && accounts.List().Length == 0, "registration rejects cross-site Origin");
@@ -69,13 +71,41 @@ internal static class RegistrationChecks
         check(changed.UsedTokens == 37 && changed.Id == quota.Id && ledger.Activity().Single().ChargedTokens == 37 && accounts.List().Single().TokenId == quota.Id, "quota adjustment preserves binding, cumulative usage and request history");
         profile = await Profile();
         check(profile.GetProperty("quota").GetProperty("token_limit").GetInt64() == 2000 && profile.GetProperty("quota").GetProperty("used_tokens").GetInt64() == 37, "personal page reads current administrator-adjusted quota and usage");
+        var browser = app.Services.GetRequiredService<BrowserLoginStore>(); var connectVerifier = BrowserLoginProtocol.Secret(); var connectState = BrowserLoginProtocol.Secret();
+        var connection = browser.Start(new("http://127.0.0.1:45679/aurora/callback/", connectState, BrowserLoginProtocol.Challenge(connectVerifier)), "client-connect");
+        check(BrowserLoginProtocol.ClientPageUri(endpoint, connection.RequestId).AbsolutePath == "/client/" && BrowserLoginProtocol.ClientPageUri(endpoint).Query == "", "client webpage URI preserves bounded intent and supports plain personal page");
+        try { _ = BrowserLoginProtocol.ClientPageUri(endpoint, "invalid&next=evil"); check(false, "invalid client request"); }
+        catch (InvalidDataException) { check(true, "client webpage URI rejects malformed authorization identity"); }
+        var connectInput = new ClientDesktopRequest(connection.RequestId);
+        using (var r = await Send("client/desktop", HttpMethod.Post, connectInput, csrf: csrf)) check(r.StatusCode == HttpStatusCode.Forbidden, "client desktop connection rejects missing browser Origin");
+        using (var r = await Send("client/desktop", HttpMethod.Post, connectInput, "https://evil.invalid", csrf)) check(r.StatusCode == HttpStatusCode.Forbidden, "client desktop connection rejects cross-site Origin");
+        using (var r = await Send("client/desktop", HttpMethod.Post, connectInput, origin, TokenLedger.Secret())) check(r.StatusCode == HttpStatusCode.Forbidden, "client desktop connection requires personal session CSRF");
+        using (var r = await Send("client/desktop", HttpMethod.Post, new { request_id = connection.RequestId, username = "other_user", token_id = quota.Id }, origin, csrf))
+            check(r.StatusCode == HttpStatusCode.BadRequest, "client desktop connection cannot override verified account identity or quota");
+        string clientRedirect;
+        using (var r = await Send("client/desktop", HttpMethod.Post, connectInput, origin, csrf))
+        { r.EnsureSuccessStatusCode(); clientRedirect = (await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("redirect_uri").GetString()!; }
+        check(clientRedirect.EndsWith("&state=" + connectState) && !clientRedirect.Contains(AccountProtocol.SessionPrefix), "client webpage confirmation emits only bound one-time code and state");
+        var connectCode = Regex.Match(clientRedirect, "code=([^&]+)").Groups[1].Value;
+        try { browser.Exchange(new(connection.RequestId, connectCode, BrowserLoginProtocol.Secret())); check(false, "client bad PKCE"); }
+        catch (GatewayFailure) { check(true, "client webpage confirmation cannot bypass PKCE verification"); }
+        var connectedReply = browser.Exchange(new(connection.RequestId, connectCode, connectVerifier));
+        check(connectedReply.Username == "new_user" && connectedReply.Quota.Id == quota.Id && connectedReply.Quota.UsedTokens == 37, "personal webpage confirmation connects its verified account and preserves actual quota usage");
+        using (var r = await Send("client/desktop", HttpMethod.Post, connectInput, origin, csrf)) check(r.StatusCode == HttpStatusCode.Gone, "client webpage confirmation is single-use");
+        var expiredConnection = browser.Start(new("http://127.0.0.1:45679/aurora/callback/", connectState, BrowserLoginProtocol.Challenge(connectVerifier)), "client-connect");
+        clock.Now += TimeSpan.FromMinutes(6);
+        using (var r = await Send("client/desktop", HttpMethod.Post, new ClientDesktopRequest(expiredConnection.RequestId), origin, csrf)) check(r.StatusCode == HttpStatusCode.Gone, "client webpage confirmation rejects expired desktop intent");
         using (var r = await Send("client/logout", HttpMethod.Post, requestOrigin: origin)) check(r.StatusCode == HttpStatusCode.Forbidden, "personal logout requires CSRF");
         using (var r = await Send("client/logout", HttpMethod.Post, requestOrigin: "https://evil.invalid", csrf: csrf)) check(r.StatusCode == HttpStatusCode.Forbidden, "personal logout rejects cross-origin request despite CSRF");
         using (var r = await Send("client/logout", HttpMethod.Post, requestOrigin: origin, csrf: csrf)) check(r.StatusCode == HttpStatusCode.NoContent, "personal logout revokes current browser session");
         using (var r = await Send("client/session")) check(r.StatusCode == HttpStatusCode.Unauthorized && accounts.Resolve(desktop.AccessToken) is not null, "website logout preserves independently issued desktop session");
         async Task Login()
         { using var response = await Send("auth/login", HttpMethod.Post, input, origin); response.EnsureSuccessStatusCode(); }
-        await Login(); accounts.Update(account.Id, new(Password: "RevisedRegistration!234"));
+        await Login(); var resetCsrf = (await Profile()).GetProperty("csrf").GetString()!;
+        var resetConnection = browser.Start(new("http://127.0.0.1:45679/aurora/callback/", connectState, BrowserLoginProtocol.Challenge(connectVerifier)), "client-connect");
+        accounts.Update(account.Id, new(Password: "RevisedRegistration!234"));
+        using (var r = await Send("client/desktop", HttpMethod.Post, new ClientDesktopRequest(resetConnection.RequestId), origin, resetCsrf))
+            check(r.StatusCode == HttpStatusCode.Unauthorized && browser.PageCsrf(resetConnection.RequestId).Length == 43, "client desktop confirmation rejects revoked account version before consuming authorization");
         using (var r = await Send("client/session")) check(r.StatusCode == HttpStatusCode.Unauthorized, "password reset invalidates existing personal browser cookie");
         input = new("new_user", "RevisedRegistration!234"); await Login(); accounts.Update(account.Id, new(Enabled: false));
         using (var r = await Send("client/session")) check(r.StatusCode == HttpStatusCode.Unauthorized, "account disable invalidates personal browser session");

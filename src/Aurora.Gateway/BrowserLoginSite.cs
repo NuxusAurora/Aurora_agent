@@ -53,7 +53,10 @@ public static class BrowserLoginSite
             });
         }
         app.MapGet("/client/session", (HttpContext context, ClientAccess access) => Results.Json(access.Profile(context), JsonData.Options));
+        app.MapPost("/client/desktop", (HttpContext context, ClientDesktopRequest request, ClientAccess access, BrowserLoginStore store) =>
+            Results.Json(new { redirect_uri = store.AuthorizeIdentity(request.RequestId, access.CommandIdentity(context)).RedirectUri }, JsonData.Options));
         app.MapPost("/client/logout", (HttpContext context, ClientAccess access) => { access.Logout(context); return Results.NoContent(); });
         app.MapPost("/v1/browser-login/exchange", (BrowserLoginExchange request, BrowserLoginStore store) => Results.Json(store.Exchange(request), JsonData.Options));
     }
 }
+public sealed record ClientDesktopRequest(string RequestId);
