@@ -6,15 +6,15 @@
 
 网关管理员网站：双击根目录`打开Aurora管理.cmd`，通过SSH隧道连接并自动登录`http://127.0.0.1:5284/admin/`，可配置DeepSeek密钥/模型、管理访问令牌和查看实际用量。入口/源文件/数据位置/验证命令集中见[网关手册](docs/gateway-runbook.md)，68项检查及浏览器证据见[管理网站验证](docs/gateway-admin-verification.md)。供应商密钥仅存服务端，网站配置不自动改变本机Aurora接入。
 
-客户端输入令牌：点击Aurora标志展开聊天面板，顶部点「令牌」；也可右键标志选择「访问令牌…」。填写管理员提供的服务器地址和Aurora令牌，点「验证并保存」；验证只查询令牌，不调用模型或扣额，保存后下一次请求生效。旧令牌不显示，留空保留，填入新值替换；「断开」停止AI连接，重新配置后继续，忙碌时禁止切换。地址、加密存储、源文件及验证入口见[网关手册](docs/gateway-runbook.md#客户端令牌入口)。
+客户端账号登录：先在管理网站「用户账号」创建用户名和密码并关联已有额度；点击Aurora标志展开聊天，顶部点「账号」，或右键标志→「账号登录…」。填写服务器地址、用户名和密码，登录成功后下一次请求生效，不发模型请求或扣额度。客户端只保存DPAPI加密登录凭据，不保存密码；「退出登录」撤销当前凭据并清除本机连接，组件与聊天保留。地址、有效期、账号管理、源文件和独立验收入口见[网关手册](docs/gateway-runbook.md#客户端账号登录)，151项网关/30项登录窗口、实际预览及部署/解耦证据见[账号登录验证](docs/account-login-verification.md)。
 
-双击项目根目录的 `启动Aurora.cmd`；缺少可执行程序时，脚本自动按当前源码发布为 `artifacts/app/Aurora.exe`。发布后也可以直接双击该程序。需要 .NET 10 桌面运行时及已配置的Aurora网关；供应商密钥仅在服务器。客户端和本机工具不依赖Codex安装、登录、CLI、插件或用量。没有网关配置时明确提示令牌入口，不再回退启动Codex。
+双击项目根目录的 `启动Aurora.cmd`；缺少可执行程序时，脚本自动按当前源码发布为 `artifacts/app/Aurora.exe`。发布后也可以直接双击该程序。需要 .NET 10 桌面运行时及已配置的Aurora网关；供应商密钥仅在服务器。客户端和本机工具不依赖Codex安装、登录、CLI、插件或用量。没有网关配置时明确提示账号入口，不再回退启动Codex。
 
 历史CLI接入及迁移前证据保留在 [Luna 接入验证](docs/model-luna-verification.md)，不作为当前产品前提。原生工具、确认方式、限制与实际证据见 [Aurora原生工具](docs/native-tools-verification.md)。旧上下文/配置不删除，当前网关语义上下文继续独立持久化。
 
 界面默认是一个 360×44 的深色输入条（WPF 逻辑尺寸），没有标题、状态文字或示例。点击左侧标志，在输入框上方展开已保存的聊天记录，再点一次收起；可用滚轮或右侧细滚动条查看旧消息。记录保留你的原话、回复、每项实际执行结果、澄清、失败和取消；成功回执只在记录里显示。展开后仍可输入，提交或取消保持记录展开，收起不会清空草稿。聊天全文每条消息自动保存，程序重启后恢复；启动仍保持紧凑输入条。
 
-展开后，顶部可选择 Aurora-light（三个三角角块）或 Aurora-pro（六边都有三角形的太阳）。切换时角块用800ms旋转一圈，180ms后另外三个角块依次长出；切回light时反向旋转并收回，中心固定。快速反向从当前形态衔接，关闭Windows动画时直接切换。选择保存到 `%LOCALAPPDATA%/ClearDesk/agent-variant.txt`，重启恢复；保留草稿、聊天和桌面配置。请求期间两项禁用，取消/结束恢复；切换中发起请求立即让位给思考动画。底部输入行28高、上下留白1，28高图标完整显示，整体仍为360×44。界面只显示Aurora名称。未配置网关时提示令牌入口，不再调用Codex；配置后档位由App注入GatewayPlanner并在请求开始快照，服务端选择Flash/Pro。自用令牌服务已部署，真实DeepSeek Key尚待用户安全输入，客户端未启用网关。配置、验证、服务端路径及发布依赖集中见[网关运行手册](docs/gateway-runbook.md)，源为src/Aurora.Gateway、src/ClearDesk.GatewayProtocol及桌面GatewayPlanner/GatewaySettings；功能和边界证据见[网关验证](docs/gateway-verification.md)。原有偏好见 [light/pro 验证](docs/agent-variant-verification.md)，动效与预览见 [切换动画验证](docs/variant-motion-verification.md)。
+展开后，顶部可选择 Aurora-light（三个三角角块）或 Aurora-pro（六边都有三角形的太阳）。切换时角块用800ms旋转一圈，180ms后另外三个角块依次长出；切回light时反向旋转并收回，中心固定。快速反向从当前形态衔接，关闭Windows动画时直接切换。选择保存到 `%LOCALAPPDATA%/ClearDesk/agent-variant.txt`，重启恢复；保留草稿、聊天和桌面配置。请求期间两项禁用，取消/结束恢复；切换中发起请求立即让位给思考动画。底部输入行28高、上下留白1，28高图标完整显示，整体仍为360×44。界面只显示Aurora名称。未配置网关时提示账号入口，不再调用Codex；配置后档位由App注入GatewayPlanner并在请求开始快照，服务端选择Flash/Pro。账号/额度服务已部署，真实DeepSeek Key尚待用户安全输入，客户端未启用网关。配置、验证、服务端路径及发布依赖集中见[网关运行手册](docs/gateway-runbook.md)，源为src/Aurora.Gateway、src/ClearDesk.GatewayProtocol及桌面GatewayPlanner/GatewaySettings；功能和边界证据见[网关验证](docs/gateway-verification.md)。原有偏好见 [light/pro 验证](docs/agent-variant-verification.md)，动效与预览见 [切换动画验证](docs/variant-motion-verification.md)。
 
 长输入或必要提示放不下一行时，中心六边形每3秒旋转提示；点击后角块以360毫秒反向旋转，记录显示提示全文，长输入换行且可编辑。聊天栏用260毫秒平滑向上展开、向下收起，连续点击从当前高度反向衔接，宽度与下沿固定；关闭Windows动画时直接开合。记录区通常增加260逻辑高度，长输入额外增加编辑空间，总高最多440并限制于可用屏幕。全文保留，浏览旧记录时新消息不抢滚动位置；开始输入后旧提示让位。高度过渡源码为`MainWindow.ChatMotion.cs`，布局调用在`MainWindow.MessageExpansion.cs`；原生窗口一次分配最大尺寸，实际显示高度读取`PresentedHeight`或`DesktopLayer.VisibleBounds`，每帧只通过`Reveal`改变区域。最新预览、原生检查及复现命令见 [重绘与可见性验证](docs/chat-redraw-visibility-verification.md)，聊天功能见 [聊天记录验证](docs/chat-history-verification.md)。
 
@@ -38,7 +38,7 @@
 
 网页和软件启动无法通过组件撤销关闭。网页回执表示 Windows 接受了默认浏览器打开请求，不代表网页已经加载成功。网易云除常用路径外，还自动查询32/64位安装记录、开始菜单及桌面快捷方式；找不到时报告实际检查范围。其他软件保留原注册路径与常用位置查找。
 
-Aurora 沿用原有 ClearDesk 本机数据目录、内部命名空间、窗口容器身份和单实例互斥量，已有配置与旧实例保持兼容。桌面配置保存在 `%LOCALAPPDATA%/ClearDesk/desktop.json`。每条 AI 请求使用同目录 `ai-jobs/<随机ID>/`，请求结束或取消后清理；新建文件的默认持久工作区为 `agent-workspace/`。程序不读取或复制登录凭据，也不修改 Codex 全局配置。请求需要联网并使用已有 Codex 账户额度；最多 10 分钟后停止剩余工作，已经完成的系统操作可能保留。
+Aurora 沿用原有 ClearDesk 本机数据目录、内部命名空间、窗口容器身份和单实例互斥量，已有配置与旧实例保持兼容。桌面配置保存在 `%LOCALAPPDATA%/ClearDesk/desktop.json`，账号连接独立保存在`gateway.json`。新建文件的默认持久工作区为`agent-workspace/`。请求通过Aurora网关使用关联账号的额度；本机工具在请求结束或取消后清理独立进程和控件身份，已经完成的系统操作可能保留。供应商密钥仅在服务器，登录密码不持久保存，程序不读取Codex凭据。
 
 ## 已安装网易云自动发现
 

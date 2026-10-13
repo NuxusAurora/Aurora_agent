@@ -12,6 +12,12 @@ public sealed class GatewayFailure(int status, string code, string message) : Ex
     public string Code { get; } = code;
 }
 public sealed record Reservation(string TokenId, string Id, long Amount);
+// Only an authenticated legacy token or the account service can create this identity.
+public sealed class LedgerAccess
+{
+    internal string Id { get; }
+    internal LedgerAccess(string id) => Id = id;
+}
 public sealed record UsageDetails(string Variant, string Model, string Outcome, long? InputTokens, long? OutputTokens);
 public sealed record UsageEvent(string Id, DateTimeOffset At, string TokenId, string Variant, string Model,
     string Outcome, long? InputTokens, long? OutputTokens, long ChargedTokens, bool Estimated);
@@ -84,7 +90,16 @@ public sealed class TokenLedger : IDisposable
         return index;
     }
     private static GatewayFailure Unauthorized() => new(401, "unauthorized", "Aurora令牌无效、到期或已撤销。");
-    public TokenInfo Inspect(string token) { lock (_gate) return Info(_entries[Find(token)]); }
+    public LedgerAccess Resolve(string token) { lock (_gate) return new(_entries[Find(token)].Id); }
+    internal LedgerAccess AccessById(string id) { lock (_gate) { _ = FindId(id); return new(id); } }
+    private int FindId(string id)
+    {
+        var index = Array.FindIndex(_entries, entry => entry.Id == id);
+        if (index < 0 || _entries[index].Revoked || _entries[index].ExpiresAt <= _clock.GetUtcNow()) throw Unauthorized();
+        return index;
+    }
+    public TokenInfo Inspect(string token) => Inspect(Resolve(token));
+    public TokenInfo Inspect(LedgerAccess access) { lock (_gate) return Info(_entries[FindId(access.Id)]); }
     public void Revoke(string id)
     {
         lock (_gate)
@@ -95,11 +110,13 @@ public sealed class TokenLedger : IDisposable
         }
     }
     public Reservation Reserve(string token, string variant, long amount)
+        => Reserve(Resolve(token), variant, amount);
+    public Reservation Reserve(LedgerAccess access, string variant, long amount)
     {
         if (amount <= 0) throw new ArgumentOutOfRangeException(nameof(amount));
         lock (_gate)
         {
-            var index = Find(token); var entry = _entries[index];
+            var index = FindId(access.Id); var entry = _entries[index];
             if (!entry.Variants.Contains(variant)) throw new GatewayFailure(403, "variant_forbidden", "令牌没有该档位权限。");
             if (entry.Reservations.Count != 0) throw new GatewayFailure(429, "busy", "该令牌已有请求在执行。");
             if (amount > entry.TokenLimit - entry.UsedTokens) throw new GatewayFailure(402, "quota", "令牌剩余额度不足以覆盖本次请求的最大用量。");

@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Hosting;
 
 if (args is ["--settings", var settingsDirectory])
 {
@@ -20,6 +21,19 @@ if (args is ["--settings", var settingsDirectory])
     var info=await new GatewayClient(settingsHttp, settings.Endpoint, settings.Token).InspectTokenAsync(default);
     Console.WriteLine("PASS Windows DPAPI token authenticates against deployed gateway; ID="+info.Id);
     return;
+}
+if (args is ["--site-preview", var previewDirectory])
+{
+    Directory.CreateDirectory(previewDirectory);
+    var options = new GatewayOptions(previewDirectory, TokenLedger.Secret(), null, new Uri("https://provider.invalid/"));
+    await using var preview = Aurora.Gateway.Program.Build(options);
+    preview.Urls.Clear(); preview.Urls.Add("http://127.0.0.1:0");
+    var quota = preview.Services.GetRequiredService<TokenLedger>().Issue(new("网站验收额度",1000000,90,["light","pro"]));
+    preview.Services.GetRequiredService<AccountStore>().Create(new("preview_user", "PreviewFixture!234", quota.Info.Id));
+    _ = preview.Services.GetRequiredService<TokenLedger>().Issue(new("可分配验收额度",1000000,90,["light","pro"]));
+    preview.MapGet("/test-login", (AdminAccess access) => Results.Redirect("/admin/#ticket=" + JsonSerializer.SerializeToElement(access.Ticket()).GetProperty("ticket").GetString()));
+    await preview.StartAsync(); File.WriteAllText(Path.Combine(previewDirectory,"site-url.txt"),preview.Urls.Single()+"/test-login");
+    await preview.WaitForShutdownAsync(); return;
 }
 var root = Path.GetFullPath(args.Single());
 Directory.CreateDirectory(root);
@@ -33,6 +47,7 @@ async Task Status(Func<Task> action, string label)
 var clock = new MutableClock();
 await SharedToolChecks.RunAsync(root, Check);
 await NativeToolChecks.RunAsync(root, Check);
+await AccountChecks.RunAsync(root, Check);
 var ledgerPath = Path.Combine(root, "ledger-unit");
 IssuedToken durable;
 using (var ledger = new TokenLedger(ledgerPath, clock))

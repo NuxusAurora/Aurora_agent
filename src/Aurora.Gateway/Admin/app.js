@@ -1,12 +1,12 @@
 'use strict';
 const $ = id => document.getElementById(id);
-const titles = {overview:'使用概览',provider:'模型与密钥',tokens:'访问令牌',activity:'请求记录'};
+const titles = {overview:'使用概览',provider:'模型与密钥',accounts:'用户账号',tokens:'访问令牌',activity:'请求记录'};
 const nf = new Intl.NumberFormat('zh-CN');
 const time = value => new Date(value).toLocaleString('zh-CN',{hour12:false});
-let csrf = '', data = null, pendingConfirm = null, refreshing = false;
+let csrf = '', data = null, accounts = [], passwordAccount = null, pendingConfirm = null, refreshing = false;
 function node(tag,text,cls) {const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;}
 function notice(text,error=false){$('notice').textContent=text;$('notice').classList.toggle('error',error);$('notice').hidden=!text;}
-function locked(){csrf='';data=null;$('issued-secret').value='';$('provider-key').value='';document.querySelectorAll('dialog[open]').forEach(d=>d.close());$('shell').hidden=true;$('login').hidden=false;}
+function locked(){csrf='';data=null;accounts=[];passwordAccount=null;$('issued-secret').value='';$('provider-key').value='';$('account-password').value='';$('account-new-password').value='';document.querySelectorAll('dialog[open]').forEach(d=>d.close());$('shell').hidden=true;$('login').hidden=false;}
 async function api(path,method='GET',body){
   const headers={};if(method!=='GET'){headers['Content-Type']='application/json';headers['X-Aurora-CSRF']=csrf;}
   const response=await fetch('/admin/'+path,{method,headers,credentials:'same-origin',cache:'no-store',body:body===undefined?undefined:JSON.stringify(body)});
@@ -36,7 +36,18 @@ function render(){
     const quota=node('div',nf.format(t.used_tokens)+' / '+nf.format(t.token_limit));const meter=node('meter');meter.min=0;meter.max=t.token_limit;meter.value=Math.min(t.used_tokens+t.reserved_tokens,t.token_limit);meter.setAttribute('aria-label','已用与预留额度');quota.append(meter);if(t.reserved_tokens)quota.append(node('small','预留 '+nf.format(t.reserved_tokens)));
     const button=node('button',t.revoked?'已撤销':'撤销','text-button danger');button.disabled=t.revoked;button.addEventListener('click',()=>confirmAction('撤销令牌','撤销「'+t.label+'」后，该令牌无法发起新请求。',async()=>{await api('tokens/'+t.id,'DELETE');await refresh();notice('令牌已撤销。');}));return [label,t.variants.join(' / '),status,time(t.expires_at),quota,button];}));
 }
-async function refresh(){if(refreshing)return;refreshing=true;$('refresh').disabled=true;try{data=await api('overview');render();}finally{refreshing=false;$('refresh').disabled=false;}}
+function renderAccounts(){
+  const quotas=new Map(data.tokens.map(t=>[t.id,t]));
+  table('account-table',['用户名','关联额度','状态','创建时间','操作'],accounts.map(a=>{
+    const quota=quotas.get(a.token_id),detail=node('div',quota?quota.label:'额度不可用');if(quota)detail.append(node('small',nf.format(quota.used_tokens)+' / '+nf.format(quota.token_limit)+' tokens'));
+    const unavailable=!quota||quota.revoked||new Date(quota.expires_at).getTime()<=Date.now();
+    const status=node('span',!a.enabled?'已停用':unavailable?'额度已失效':'可登录','status'+(a.enabled&&!unavailable?' good':''));
+    const actions=node('div',null,'account-actions');const reset=node('button','重置密码','text-button');reset.addEventListener('click',()=>{passwordAccount=a.id;$('password-title').textContent='重置「'+a.username+'」密码';$('account-new-password').value='';$('password-error').hidden=true;$('password-dialog').showModal();});
+    const enable=node('button',a.enabled?'停用':'启用','text-button'+(a.enabled?' danger':''));enable.addEventListener('click',()=>confirmAction(a.enabled?'停用账号':'启用账号',a.enabled?'停用「'+a.username+'」后，现有登录状态全部失效。':'允许「'+a.username+'」重新登录，原用量保持。',async()=>{await api('accounts/'+a.id,'PUT',{enabled:!a.enabled});await refresh();notice('账号状态已更新。');}));actions.append(reset,enable);
+    return [a.username,detail,status,time(a.created_at),actions];
+  }));
+}
+async function refresh(){if(refreshing)return;refreshing=true;$('refresh').disabled=true;try{const overview=await api('overview');const values=await api('accounts');data=overview;accounts=values;render();renderAccounts();}finally{refreshing=false;$('refresh').disabled=false;}}
 async function action(button,operation){button.disabled=true;try{await operation();}catch(e){notice(e.message,true);}finally{button.disabled=false;}}
 function confirmAction(title,message,operation){pendingConfirm=operation;$('confirm-error').hidden=true;$('confirm-title').textContent=title;$('confirm-message').textContent=message;$('confirm-dialog').showModal();}
 async function initialize(){try{const ticket=location.hash.startsWith('#ticket=')?location.hash.slice(8):null;const page=ticket?'overview':location.hash.slice(1);history.replaceState(null,'','/admin/'+(titles[page]?'#'+page:''));const session=ticket?await api('login','POST',{ticket}):await api('session');csrf=session.csrf;if(!csrf)throw new Error('请重新运行管理入口脚本。');$('login').hidden=true;$('shell').hidden=false;showPage(page);await refresh();}catch(e){if(!csrf)locked();$('login-message').textContent=e.message;if(csrf)notice(e.message,true);}}
@@ -44,6 +55,26 @@ document.querySelectorAll('[data-page]').forEach(b=>b.addEventListener('click',(
 document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.go)));
 document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>$(b.dataset.close).close()));
 $('secret-dialog').addEventListener('close',()=>{$('issued-secret').value='';$('copy-token').textContent='复制令牌';});
+$('account-dialog').addEventListener('close',()=>{$('account-password').value='';});
+$('password-dialog').addEventListener('close',()=>{$('account-new-password').value='';passwordAccount=null;});
+$('new-account').addEventListener('click',()=>{
+  $('account-form').reset();$('account-error').hidden=true;$('account-quota').replaceChildren();
+  const assigned=new Set(accounts.map(a=>a.token_id));const available=data.tokens.filter(t=>!t.revoked&&new Date(t.expires_at).getTime()>Date.now()&&!assigned.has(t.id));
+  available.forEach(t=>{const option=node('option',t.label+' · 剩余 '+nf.format(Math.max(0,t.token_limit-t.used_tokens-t.reserved_tokens)));option.value=t.id;$('account-quota').append(option);});
+  $('account-save').disabled=!available.length;$('account-quota-hint').textContent=available.length?'关联额度的档位、有效期与历史用量保持。':'没有可关联的额度，请先在「访问令牌」创建一份。';$('account-dialog').showModal();
+});
+$('account-form').addEventListener('submit',async event=>{
+  event.preventDefault();event.submitter.disabled=true;
+  try{await api('accounts','POST',{username:$('account-username').value,password:$('account-password').value,token_id:$('account-quota').value});$('account-password').value='';$('account-dialog').close();await refresh();notice('账号已创建，可在Aurora桌面客户端登录。');}
+  catch(e){$('account-error').textContent=e.message;$('account-error').hidden=false;}
+  finally{$('account-password').value='';event.submitter.disabled=false;}
+});
+$('password-form').addEventListener('submit',async event=>{
+  event.preventDefault();event.submitter.disabled=true;const id=passwordAccount;
+  try{await api('accounts/'+id,'PUT',{password:$('account-new-password').value});$('account-new-password').value='';$('password-dialog').close();await refresh();notice('密码已重置，该账号需重新登录。');}
+  catch(e){$('password-error').textContent=e.message;$('password-error').hidden=false;}
+  finally{$('account-new-password').value='';event.submitter.disabled=false;}
+});
 $('refresh').addEventListener('click',()=>action($('refresh'),async()=>{await refresh();notice('已更新最新数据。');}));
 $('login-retry').addEventListener('click',initialize);
 $('logout').addEventListener('click',()=>action($('logout'),async()=>{await api('logout','POST');locked();$('login-message').textContent='已退出登录。请重新运行管理入口脚本。';}));

@@ -7,17 +7,17 @@ using ClearDesk.GatewayProtocol;
 
 namespace ClearDesk.Desktop;
 
-public sealed record GatewaySettings(Uri Endpoint, string Token)
+public sealed record GatewaySettings(Uri Endpoint, string Token, string? Username = null, DateTimeOffset? SessionExpiresAt = null)
 {
-    private sealed record Stored(string Endpoint, string? ProtectedToken = null);
+    private sealed record Stored(string Endpoint, string? ProtectedToken = null, string? Username = null, DateTimeOffset? SessionExpiresAt = null);
     public override string ToString() => $"Aurora连接：{Endpoint}（令牌已隐藏）";
-    public static GatewaySettings Create(string endpoint, string token)
+    public static GatewaySettings Create(string endpoint, string token, string? username = null, DateTimeOffset? expiresAt = null)
     {
         token = token.Trim();
-        if (token.Length != 50 || !token.StartsWith("aurora_", StringComparison.Ordinal) ||
-            token[7..].Any(value => !char.IsAsciiLetterOrDigit(value) && value is not ('-' or '_')))
-            throw new ArgumentException("请输入后台签发的Aurora访问令牌。");
-        return new(GatewayValidation.Endpoint(endpoint.Trim()), token);
+        if (!AccountProtocol.IsLegacyToken(token) && !AccountProtocol.IsSession(token)) throw new ArgumentException("Aurora登录凭据无效，请重新登录。");
+        if (username is not null) username = AccountProtocol.Username(username);
+        if (AccountProtocol.IsSession(token) && (username is null || expiresAt is null)) throw new ArgumentException("账号登录信息不完整。");
+        return new(GatewayValidation.Endpoint(endpoint.Trim()), token, username, expiresAt);
     }
 
     // Endpoint and DPAPI ciphertext commit together. Legacy script files still load.
@@ -25,12 +25,12 @@ public sealed record GatewaySettings(Uri Endpoint, string Token)
     {
         var path = Path.Combine(dataRoot, "gateway.json");
         if (settings is null) { File.Delete(path); return; }
-        settings = Create(settings.Endpoint.AbsoluteUri, settings.Token);
+        settings = Create(settings.Endpoint.AbsoluteUri, settings.Token, settings.Username, settings.SessionExpiresAt);
         var bytes = Encoding.UTF8.GetBytes(settings.Token);
         byte[] encrypted;
         try { encrypted = Transform(bytes, false); }
         finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(bytes); }
-        var payload = JsonSerializer.SerializeToUtf8Bytes(new Stored(settings.Endpoint.AbsoluteUri, Convert.ToBase64String(encrypted)), JsonData.Options);
+        var payload = JsonSerializer.SerializeToUtf8Bytes(new Stored(settings.Endpoint.AbsoluteUri, Convert.ToBase64String(encrypted), settings.Username, settings.SessionExpiresAt), JsonData.Options);
         if (payload.Length > 4096) throw new ArgumentException("服务器地址过长，请向管理员确认连接地址。");
         Directory.CreateDirectory(dataRoot);
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -66,12 +66,12 @@ public sealed record GatewaySettings(Uri Endpoint, string Token)
             try
             {
                 var token = Encoding.UTF8.GetString(bytes);
-                return Create(endpoint.AbsoluteUri, token);
+                return Create(endpoint.AbsoluteUri, token, stored.Username, stored.SessionExpiresAt);
             }
             finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(bytes); }
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or ArgumentException or InvalidOperationException or FormatException)
-        { throw new InvalidOperationException("Aurora连接配置无法读取，请打开「令牌」重新设置。"); }
+        { throw new InvalidOperationException("Aurora连接配置无法读取，请打开「账号」重新登录。"); }
     }
     private static byte[] Transform(byte[] data, bool decrypt)
     {

@@ -27,6 +27,7 @@ public static class Program
         builder.Services.AddSingleton(_ => new TokenLedger(options.DataDirectory, clock));
         builder.Services.AddSingleton(_ => new ProviderSettings(options, clock));
         builder.Services.AddSingleton(_ => new AdminAccess(options.AdminKey, clock));
+        builder.Services.AddSingleton(sp => new AccountStore(options.DataDirectory, sp.GetRequiredService<TokenLedger>(), clock));
         builder.Services.AddSingleton(_ => new HttpClient(upstream ?? new SocketsHttpHandler
             { AllowAutoRedirect = false, UseCookies = false }, true) { Timeout = Timeout.InfiniteTimeSpan });
         builder.Services.AddSingleton(sp => new GatewayEngine(sp.GetRequiredService<HttpClient>(), options, sp.GetRequiredService<TokenLedger>(), sp.GetRequiredService<ProviderSettings>()));
@@ -34,6 +35,7 @@ public static class Program
         // Fail closed on a corrupt/locked ledger at startup, rather than first request.
         _ = app.Services.GetRequiredService<TokenLedger>();
         _ = app.Services.GetRequiredService<ProviderSettings>();
+        _ = app.Services.GetRequiredService<AccountStore>();
         app.Use(async (context, next) =>
         {
             context.Response.Headers.CacheControl = "no-store";
@@ -49,14 +51,32 @@ public static class Program
             }
         });
         app.Use(app.Services.GetRequiredService<AdminAccess>().Authorize);
+        app.Use(async (context, next) =>
+        {
+            if (context.Request.Path == "/v1/login")
+            {
+                context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>()!.MaxRequestBodySize = 4096;
+                if (!context.Request.IsHttps && (context.Connection.RemoteIpAddress is not { } address || !System.Net.IPAddress.IsLoopback(address)))
+                    throw new GatewayFailure(403, "login_transport", "账号登录需要HTTPS或本机SSH隧道。");
+                if (!context.Request.IsHttps && !(context.Request.Host.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+                    System.Net.IPAddress.TryParse(context.Request.Host.Host, out var host) && System.Net.IPAddress.IsLoopback(host)))
+                    throw new GatewayFailure(403, "login_host", "本机登录地址无效。");
+                if (context.Request.Headers.ContainsKey("Origin") && context.Request.Headers.Origin != $"{context.Request.Scheme}://{context.Request.Host}")
+                    throw new GatewayFailure(403, "login_origin", "拒绝跨站登录请求。");
+            }
+            await next(context);
+        });
         AdminSite.Map(app);
         app.MapGet("/health", (ProviderSettings provider) => new { status = "ok", provider_configured = provider.Snapshot().Key is not null });
         app.MapPost("/admin/tokens", (IssueTokenRequest request, TokenLedger ledger) => Results.Json(ledger.Issue(request), JsonData.Options));
         app.MapGet("/admin/tokens", (TokenLedger ledger) => Results.Json(ledger.List(), JsonData.Options));
         app.MapDelete("/admin/tokens/{id}", (string id, TokenLedger ledger) => { ledger.Revoke(id); return Results.NoContent(); });
-        app.MapGet("/v1/token", (HttpContext context, TokenLedger ledger) => Results.Json(ledger.Inspect(Bearer(context)), JsonData.Options));
-        app.MapPost("/v1/plan", async (HttpContext context, GatewayRequest request, GatewayEngine engine) =>
-            Results.Json(await engine.PlanAsync(Bearer(context), request, context.RequestAborted), JsonData.Options));
+        app.MapPost("/v1/login", (HttpContext context, AccountLoginRequest request, AccountStore accounts) =>
+            Results.Json(accounts.Login(request, context.Connection.RemoteIpAddress?.ToString() ?? "unknown"), JsonData.Options));
+        app.MapPost("/v1/logout", (HttpContext context, AccountStore accounts) => { accounts.Logout(Bearer(context)); return Results.NoContent(); });
+        app.MapGet("/v1/token", (HttpContext context, TokenLedger ledger, AccountStore accounts) => Results.Json(ledger.Inspect(accounts.Resolve(Bearer(context))), JsonData.Options));
+        app.MapPost("/v1/plan", async (HttpContext context, GatewayRequest request, GatewayEngine engine, AccountStore accounts) =>
+            Results.Json(await engine.PlanAsync(accounts.Resolve(Bearer(context)), request, context.RequestAborted), JsonData.Options));
         return app;
     }
     private static string Bearer(HttpContext context)

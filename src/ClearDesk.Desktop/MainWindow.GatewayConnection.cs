@@ -8,17 +8,19 @@ public partial class MainWindow
 {
     private string? _gatewayDataRoot;
     private Func<GatewaySettings?, IPlanner>? _createConnectionPlanner;
-    private Func<GatewaySettings, CancellationToken, Task<TokenInfo>>? _verifyConnection;
+    private Func<Uri, AccountLoginRequest, CancellationToken, Task<AccountLoginReply>>? _loginConnection;
+    private Func<GatewaySettings, CancellationToken, Task>? _logoutConnection;
     private GatewayConnectionWindow? _connectionWindow;
 
     internal void BindGatewayConnection(string dataRoot, Func<GatewaySettings?, IPlanner> createPlanner,
-        Func<GatewaySettings, CancellationToken, Task<TokenInfo>>? verify = null)
+        Func<Uri, AccountLoginRequest, CancellationToken, Task<AccountLoginReply>>? login = null,
+        Func<GatewaySettings, CancellationToken, Task>? logout = null)
     {
-        _gatewayDataRoot = dataRoot; _createConnectionPlanner = createPlanner; _verifyConnection = verify;
+        _gatewayDataRoot = dataRoot; _createConnectionPlanner = createPlanner; _loginConnection = login; _logoutConnection = logout;
         Closed += (_, _) =>
         {
             _connectionWindow?.Close(); _connectionWindow = null;
-            _createConnectionPlanner = null; _verifyConnection = null;
+            _createConnectionPlanner = null; _loginConnection = null; _logoutConnection = null;
         };
         RefreshGatewayConnection();
     }
@@ -36,7 +38,7 @@ public partial class MainWindow
         var error = "";
         try { settings = GatewaySettings.Load(_gatewayDataRoot); }
         catch (InvalidOperationException failure) { error = failure.Message; }
-        var dialog = new GatewayConnectionWindow(settings, ApplyGatewayConnection, error, _verifyConnection);
+        var dialog = new GatewayConnectionWindow(settings, ApplyGatewayConnection, error, _loginConnection, _logoutConnection);
         _connectionWindow = dialog;
         dialog.Closed += (_, _) => { _connectionWindow = null; if (!_messageClosed) Request.Focus(); };
         dialog.Show();

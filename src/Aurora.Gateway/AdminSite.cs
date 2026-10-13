@@ -1,4 +1,5 @@
 using ClearDesk.Core;
+using ClearDesk.GatewayProtocol;
 
 namespace Aurora.Gateway;
 
@@ -16,6 +17,9 @@ public static class AdminSite
         app.MapPost("/admin/login-ticket", (AdminAccess access) => Results.Json(access.Ticket(), JsonData.Options));
         app.MapPost("/admin/login", (HttpContext context, LoginRequest request, AdminAccess access) => Results.Json(access.Login(context, request), JsonData.Options));
         app.MapGet("/admin/session", (HttpContext context) => new { csrf = context.Items["admin_csrf"] });
+        app.MapGet("/admin/accounts", (AccountStore accounts) => Results.Json(accounts.List(), JsonData.Options));
+        app.MapPost("/admin/accounts", (CreateAccountRequest request, AccountStore accounts) => Results.Json(accounts.Create(request), JsonData.Options));
+        app.MapPut("/admin/accounts/{id}", (string id, AccountUpdate request, AccountStore accounts) => Results.Json(accounts.Update(id, request), JsonData.Options));
         app.MapPost("/admin/logout", (HttpContext context, AdminAccess access) => { access.Logout(context); return Results.NoContent(); });
         app.MapGet("/admin/provider", (ProviderSettings provider) => provider.Status());
         app.MapPut("/admin/provider", (ProviderUpdate update, ProviderSettings provider) => { provider.Update(update); return provider.Status(); });

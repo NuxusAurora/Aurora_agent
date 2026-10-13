@@ -60,6 +60,20 @@ static class AdminChecks
         {r.EnsureSuccessStatusCode();csrf=(await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("csrf").GetString()!;var cookie=r.Headers.GetValues("Set-Cookie").Single();check(cookie.Contains("httponly",StringComparison.OrdinalIgnoreCase)&&cookie.Contains("samesite=strict",StringComparison.OrdinalIgnoreCase)&&cookie.Contains("path=/admin"),"browser session cookie is HttpOnly and SameSite Strict");}
         using(var r=await Send("admin/login",HttpMethod.Post,new LoginRequest(ticket),origin:origin))check(r.StatusCode==HttpStatusCode.Unauthorized,"login ticket cannot be reused");
         using(var r=await Send("admin/session"))check(r.IsSuccessStatusCode&&(await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("csrf").GetString()==csrf,"cookie authenticates session without admin key in browser");
+        var accountQuota = app.Services.GetRequiredService<TokenLedger>().Issue(new("account admin fixture", 1000000, 90, ["light","pro"]));
+        var accountCreate = new CreateAccountRequest("browser_fixture", "BrowserFixture!234", accountQuota.Info.Id);
+        using(var r=await Send("admin/accounts",HttpMethod.Post,accountCreate,origin:origin)) check(r.StatusCode==HttpStatusCode.Forbidden,"account creation requires CSRF even in valid admin session");
+        string accountId;
+        using(var r=await Send("admin/accounts",HttpMethod.Post,accountCreate,csrf:csrf,origin:origin))
+        { r.EnsureSuccessStatusCode(); var body=await r.Content.ReadAsStringAsync(); accountId=JsonSerializer.Deserialize<AccountInfo>(body,JsonData.Options)!.Id; check(!body.Contains(accountCreate.Password),"admin account creation never echoes password"); }
+        using(var r=await Send("admin/accounts")) { var body=await r.Content.ReadAsStringAsync(); check(r.IsSuccessStatusCode&&body.Contains("browser_fixture")&&!body.Contains("password_hash")&&!body.Contains("sessions"),"admin list exposes account metadata without password/session hashes"); }
+        var accountLogin=app.Services.GetRequiredService<AccountStore>().Login(new(accountCreate.Username,accountCreate.Password),"admin-fixture");
+        using(var plain=new HttpClient(new SocketsHttpHandler{UseCookies=false}){BaseAddress=endpoint})
+        using(var accountRequest=new HttpRequestMessage(HttpMethod.Get,"admin/accounts"))
+        { accountRequest.Headers.Authorization=new("Bearer",accountLogin.AccessToken); using var r=await plain.SendAsync(accountRequest); check(r.StatusCode==HttpStatusCode.Unauthorized,"desktop account credential grants no administrative access"); }
+        using(var r=await Send("admin/accounts/"+accountId,HttpMethod.Put,new AccountUpdate(Enabled:false),csrf:csrf,origin:origin)) check(r.IsSuccessStatusCode,"authorized admin can disable account through HTTP");
+        try { app.Services.GetRequiredService<AccountStore>().Resolve(accountLogin.AccessToken); check(false,"disabled browser account"); }
+        catch(GatewayFailure) { check(true,"HTTP account disable invalidates already-issued desktop credential"); }
         var update=new ProviderUpdate(key,"deepseek-flash","deepseek-v4-pro");
         using(var r=await Send("admin/provider",HttpMethod.Put,update,origin:origin))check(r.StatusCode==HttpStatusCode.Forbidden,"cookie write without CSRF rejected");
         using(var r=await Send("admin/provider",HttpMethod.Put,update,csrf:csrf,origin:"https://evil.example"))check(r.StatusCode==HttpStatusCode.Forbidden,"cross-site authenticated configuration rejected");

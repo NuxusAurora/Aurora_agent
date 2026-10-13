@@ -77,7 +77,7 @@ public partial class App : Application
             var variants = new AgentVariantPreferences(dataRoot);
             IPlanner CreatePlanner(GatewaySettings? gateway)
             {
-                if (gateway is null) return new UnavailableGatewayPlanner("请通过聊天顶部或标志右键的「访问令牌」连接Aurora服务。尚未配置AI网关。");
+                if (gateway is null) return new UnavailableGatewayPlanner("请通过聊天顶部或标志右键的「账号」使用用户名和密码登录Aurora。");
                 _gatewayHttp ??= new(new System.Net.Http.SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
                     { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
                 _nativeTools ??= new(dataRoot, ApproveToolAsync, new IsolatedDesktopTools(Path.Combine(dataRoot, "agent-workspace")), ToolProtectedRoots());

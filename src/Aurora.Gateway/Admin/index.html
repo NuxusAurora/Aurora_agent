@@ -7,7 +7,7 @@
 </div>
 <div id="shell" class="shell" hidden>
   <aside><a class="brand" href="#overview"><img class="brand-mark" src="/admin/logo.svg" alt="" aria-hidden="true"><span>Aurora<small>管理</small></span></a>
-    <nav aria-label="管理导航"><button data-page="overview" aria-current="page">使用概览</button><button data-page="provider">模型与密钥</button><button data-page="tokens">访问令牌</button><button data-page="activity">请求记录</button></nav>
+    <nav aria-label="管理导航"><button data-page="overview" aria-current="page">使用概览</button><button data-page="provider">模型与密钥</button><button data-page="accounts">用户账号</button><button data-page="tokens">访问令牌</button><button data-page="activity">请求记录</button></nav>
     <div class="sidebar-bottom"><span>仅限本机入口</span><button id="logout">退出登录</button></div>
   </aside>
   <main>
@@ -36,6 +36,10 @@
       <div class="section-heading first"><p class="intro">独立设置每个令牌的额度、有效期与档位。</p><button id="new-token" class="primary">创建令牌</button></div>
       <div id="token-table" class="table-wrap"></div><p class="footnote">令牌额度是网关上限，不是 DeepSeek 账户余额。撤销后无法发起新请求，已开始的请求仍会结算。</p>
     </section>
+    <section id="accounts" class="page" hidden>
+      <div class="section-heading first"><p class="intro">为桌面客户端创建用户名和密码，关联已有额度。</p><button id="new-account" class="primary">创建账号</button></div>
+      <div id="account-table" class="table-wrap"></div><p class="footnote">密码只保存为哈希。停用或重置密码会使该账号的所有登录状态失效，不重置用量。</p>
+    </section>
     <section id="activity" class="page" hidden>
       <div class="section-heading first"><p class="intro">最近 500 次已结算请求，不保存对话内容。</p><label class="filter">档位<select id="variant-filter"><option value="all">全部</option><option value="light">Light</option><option value="pro">Pro</option></select></label></div>
       <div id="activity-table" class="table-wrap"></div><p class="footnote">「已确认」来自 DeepSeek 返回的 usage；「保守扣额」表示请求可能已计费，但未取得可靠用量。历史记录开始于管理员网站上线，累计额度仍包含更早扣额。</p>
@@ -43,6 +47,16 @@
   </main>
 </div>
 <dialog id="issue-dialog"><form id="issue-form"><div class="dialog-title"><h2>创建访问令牌</h2><button type="button" class="text-button" data-close="issue-dialog" aria-label="关闭">关闭</button></div><label for="token-label">名称</label><input id="token-label" required maxlength="80" placeholder="例如：我的电脑"><div class="form-grid"><div><label for="token-quota">Token 额度</label><input id="token-quota" type="number" value="1000000" min="1" max="1000000000000" step="1" required></div><div><label for="token-days">有效天数</label><input id="token-days" type="number" value="90" min="1" max="365" step="1" required></div></div><fieldset><legend>允许档位</legend><label class="check"><input type="checkbox" id="allow-light" checked> Aurora-light</label><label class="check"><input type="checkbox" id="allow-pro" checked> Aurora-pro</label></fieldset><p id="issue-error" role="alert" class="danger" hidden></p><div class="form-actions"><button type="submit" class="primary">创建</button></div></form></dialog>
+<dialog id="account-dialog"><form id="account-form"><div class="dialog-title"><h2>创建用户账号</h2><button type="button" class="text-button" data-close="account-dialog" aria-label="关闭">关闭</button></div>
+  <label for="account-username">用户名</label><input id="account-username" required pattern="[A-Za-z0-9_.-]{3,32}" minlength="3" maxlength="32" autocomplete="off" spellcheck="false"><p>3至32位英文字母、数字、点、下划线或连字符，不区分大小写。</p>
+  <label for="account-password">密码</label><input id="account-password" type="password" required minlength="10" maxlength="128" autocomplete="new-password"><p>至少10个字符。保存后无法查看原密码。</p>
+  <label for="account-quota">关联额度</label><select id="account-quota" required></select><p id="account-quota-hint">关联已有的有效访问令牌额度，不改变历史用量。</p>
+  <p id="account-error" class="danger" role="alert" hidden></p><div class="form-actions"><button id="account-save" type="submit" class="primary">创建账号</button></div>
+</form></dialog>
+<dialog id="password-dialog"><form id="password-form"><div class="dialog-title"><h2 id="password-title">重置密码</h2><button type="button" class="text-button" data-close="password-dialog" aria-label="关闭">关闭</button></div>
+  <label for="account-new-password">新密码</label><input id="account-new-password" type="password" required minlength="10" maxlength="128" autocomplete="new-password"><p>保存后，该账号现有登录状态全部失效，需要使用新密码登录。</p>
+  <p id="password-error" class="danger" role="alert" hidden></p><div class="form-actions"><button type="submit" class="primary">保存新密码</button></div>
+</form></dialog>
 <dialog id="secret-dialog"><div class="dialog-title"><h2>令牌已创建</h2><button type="button" class="text-button" data-close="secret-dialog">关闭</button></div><p>请立即复制保存。关闭后无法再次查看。</p><label for="issued-secret">访问令牌</label><textarea id="issued-secret" readonly rows="3" spellcheck="false"></textarea><div class="form-actions"><button id="copy-token" class="primary">复制令牌</button></div></dialog>
 <dialog id="confirm-dialog"><form id="confirm-form"><h2 id="confirm-title"></h2><p id="confirm-message"></p><p id="confirm-error" class="danger" role="alert" hidden></p><div class="form-actions"><button type="button" class="text-button" data-close="confirm-dialog">取消</button><button type="submit" class="danger-button">确认</button></div></form></dialog>
 </body></html>

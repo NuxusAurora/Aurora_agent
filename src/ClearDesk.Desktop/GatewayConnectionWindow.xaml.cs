@@ -6,44 +6,42 @@ using ClearDesk.GatewayProtocol;
 
 namespace ClearDesk.Desktop;
 
-// Owns only the editable view and its cancellable, non-billable token check.
+// Only this view holds the transient password. It never enters planner/chat/configuration.
 public partial class GatewayConnectionWindow : Window
 {
     private GatewaySettings? _saved;
     private readonly Action<GatewaySettings?> _apply;
-    private readonly Func<GatewaySettings, CancellationToken, Task<TokenInfo>> _verify;
+    private readonly Func<Uri, AccountLoginRequest, CancellationToken, Task<AccountLoginReply>> _login;
+    private readonly Func<GatewaySettings, CancellationToken, Task> _logout;
     private readonly CancellationTokenSource _closing = new();
-    private readonly HttpClient _http = new(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
-        { Timeout = TimeSpan.FromSeconds(15) };
-    private bool _closed;
-    private bool _saving;
-    private bool _configured;
-
+    private readonly HttpClient _http = new(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = false }) { Timeout = TimeSpan.FromSeconds(15) };
+    private bool _closed, _saving, _configured;
     internal GatewayConnectionWindow(GatewaySettings? saved, Action<GatewaySettings?> apply, string error = "",
-        Func<GatewaySettings, CancellationToken, Task<TokenInfo>>? verify = null)
+        Func<Uri, AccountLoginRequest, CancellationToken, Task<AccountLoginReply>>? login = null,
+        Func<GatewaySettings, CancellationToken, Task>? logout = null)
     {
-        InitializeComponent(); _saved = saved; _apply = apply; _configured = saved is not null || error.Length > 0;
-        _verify = verify ?? ((settings, cancellation) => new GatewayClient(_http, settings.Endpoint, settings.Token).InspectTokenAsync(cancellation));
-        EndpointInput.Text = saved?.Endpoint.AbsoluteUri ?? "http://127.0.0.1:5284/";
+        InitializeComponent(); Height = Math.Min(550, Math.Max(360, SystemParameters.WorkArea.Height - 32));
+        _saved = saved; _apply = apply; _configured = saved is not null || error.Length > 0;
+        _login = login ?? ((endpoint, input, cancellation) => AccountProtocol.LoginAsync(_http, endpoint, input, cancellation));
+        _logout = logout ?? ((settings, cancellation) => AccountProtocol.LogoutAsync(_http, settings.Endpoint, settings.Token, cancellation));
+        EndpointInput.Text = saved?.Endpoint.AbsoluteUri ?? "http://127.0.0.1:5284/"; UsernameInput.Text = saved?.Username ?? "";
         UpdateSavedState();
+        if (saved?.Username is { } name) SetStatus(saved.SessionExpiresAt <= DateTimeOffset.UtcNow ? "登录状态已到期，请重新输入密码。" : "此设备已保存 " + name + " 的登录状态。重新输入密码可更换登录。");
+        else if (saved is not null) SetStatus("已有旧连接。输入用户名和密码登录后，将更新为账号连接。");
         if (error.Length > 0) SetStatus(error, true);
-        Loaded += (_, _) => { if (saved is null) TokenInput.Focus(); else EndpointInput.Focus(); };
+        Loaded += (_, _) => { if (UsernameInput.Text.Length > 0) PasswordInput.Focus(); else UsernameInput.Focus(); };
         PreviewKeyDown += (_, args) => { if (args.Key == System.Windows.Input.Key.Escape) { args.Handled = true; Close(); } };
-        Closed += (_, _) =>
-        {
-            _closed = true; _closing.Cancel(); TokenInput.Clear(); _saved = null;
-            _http.Dispose(); _closing.Dispose();
-        };
+        Closed += (_, _) => { _closed = true; _closing.Cancel(); PasswordInput.Clear(); _saved = null; _http.Dispose(); _closing.Dispose(); };
     }
-    private void UpdateSavedState()
-    {
-        Disconnect.IsEnabled = !_saving && _configured;
-        TokenHint.Text = _saved is null ? "填写 aurora_ 开头的访问令牌。" : "已保存令牌；留空保留，输入新令牌可替换。";
-    }
+    private void UpdateSavedState() => Disconnect.IsEnabled = !_saving && _configured;
     private void SetStatus(string text, bool error = false)
     {
         ConnectionStatus.Text = text;
         ConnectionStatus.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(error ? "#FFB4AF" : "#BEC2CB"));
+    }
+    private void SetBusy(bool busy)
+    {
+        _saving = busy; EndpointInput.IsEnabled = UsernameInput.IsEnabled = PasswordInput.IsEnabled = SaveConnection.IsEnabled = !busy; UpdateSavedState();
     }
     private async void Save_OnClick(object sender, RoutedEventArgs e) => await SaveAsync();
     internal async Task SaveAsync()
@@ -52,35 +50,42 @@ public partial class GatewayConnectionWindow : Window
         var cancellation = _closing.Token;
         try
         {
-            var settings = GatewaySettings.Create(EndpointInput.Text, TokenInput.Password.Length > 0 ? TokenInput.Password : _saved?.Token ?? "");
-            _saving = true; EndpointInput.IsEnabled = TokenInput.IsEnabled = SaveConnection.IsEnabled = false;
-            UpdateSavedState(); SetStatus("正在验证令牌…");
-            var info = await _verify(settings, cancellation);
+            var endpoint = GatewayValidation.Endpoint(EndpointInput.Text.Trim());
+            var input = new AccountLoginRequest(AccountProtocol.Username(UsernameInput.Text), PasswordInput.Password);
+            AccountProtocol.Password(input.Password);
+            SetBusy(true); SetStatus("正在登录…");
+            var result = await _login(endpoint, input, cancellation);
             cancellation.ThrowIfCancellationRequested();
-            _apply(settings);
-            _saved = settings; _configured = true; TokenInput.Clear(); EndpointInput.Text = settings.Endpoint.AbsoluteUri;
-            var remaining = Math.Max(0, info.TokenLimit - info.UsedTokens - info.ReservedTokens);
-            SetStatus($"令牌有效，已保存。剩余额度 {remaining:N0} Token；下次请求生效。");
+            var settings = GatewaySettings.Create(endpoint.AbsoluteUri, result.AccessToken, result.Username, result.ExpiresAt);
+            if (settings.Username != input.Username) throw new InvalidDataException("登录账号与请求不匹配。");
+            _apply(settings); _saved = settings; _configured = true; PasswordInput.Clear(); UsernameInput.Text = result.Username;
+            SetStatus("已登录 " + result.Username + $"。剩余额度 {Math.Max(0, result.Quota.TokenLimit - result.Quota.UsedTokens - result.Quota.ReservedTokens):N0} Token。");
         }
-        catch (OperationCanceledException) { if (!_closed) SetStatus("验证超时，请检查服务器地址和网络后重试。", true); }
-        catch (HttpRequestException) { if (!_closed) SetStatus("无法连接服务器，请检查地址和网络。本机连接需先建立 SSH 隧道。", true); }
+        catch (OperationCanceledException) { if (!_closed) SetStatus("登录超时，请检查连接后重试。", true); }
+        catch (HttpRequestException) { if (!_closed) SetStatus("无法连接服务器，请检查地址和网络；本机连接需先建立SSH隧道。", true); }
         catch (ArgumentException error) { if (!_closed) SetStatus(error.Message, true); }
         catch (InvalidOperationException error) { if (!_closed) SetStatus(error.Message, true); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
-        { if (!_closed) SetStatus("验证或保存未完成，原连接保留。请检查服务器响应或本机写入权限。", true); }
-        finally
-        {
-            _saving = false;
-            if (!_closed) { EndpointInput.IsEnabled = TokenInput.IsEnabled = SaveConnection.IsEnabled = true; UpdateSavedState(); }
-        }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        { if (!_closed) SetStatus("登录或保存未完成，原连接保留。请检查服务器响应或本机写入权限。", true); }
+        finally { if (!_closed) { PasswordInput.Clear(); SetBusy(false); } }
     }
-    private void Disconnect_OnClick(object sender, RoutedEventArgs e) => DisconnectNow();
-    internal void DisconnectNow()
+    private async void Disconnect_OnClick(object sender, RoutedEventArgs e) => await DisconnectAsync();
+    internal async Task DisconnectAsync()
     {
         if (_saving || _closed || !_configured) return;
-        try { _apply(null); _saved = null; _configured = false; TokenInput.Clear(); UpdateSavedState(); SetStatus("已断开连接。重新配置令牌后可继续使用AI；组件和聊天记录保留。"); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
-        { SetStatus("无法断开连接，原设置保留。请稍后重试。", true); }
+        var cancellation = _closing.Token;
+        var serverLoggedOut = false;
+        try
+        {
+            SetBusy(true); SetStatus("正在退出登录…");
+            if (_saved is { } settings) { await _logout(settings, cancellation); serverLoggedOut = AccountProtocol.IsSession(settings.Token); }
+            cancellation.ThrowIfCancellationRequested(); _apply(null); _saved = null; _configured = false; PasswordInput.Clear();
+            SetStatus("已退出登录。组件和聊天记录保留。");
+        }
+        catch (OperationCanceledException) { if (!_closed) SetStatus("退出尚未完成，请检查连接后重试。", true); }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or HttpRequestException)
+        { if (!_closed) SetStatus(serverLoggedOut ? "服务器已退出，但本机配置清理失败，请重试清理或重新登录。" : "无法完成退出，原连接配置保留。请稍后重试。", true); }
+        finally { if (!_closed) { PasswordInput.Clear(); SetBusy(false); } }
     }
     private void Close_OnClick(object sender, RoutedEventArgs e) => Close();
 }

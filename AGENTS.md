@@ -45,3 +45,5 @@ Windows 自用应用，清爽 Mac 风格。用户要求真实 AI 理解并操作
 - 新项目维护 HANDOFF.md、RUNBOOK.md。完成单元验证后本地提交；仅对已配置的当前远端正常推送一次，失败停止，无远端则报告。
 
 - 网关管理网站沿用服务器回环5284/SSH隧道，不修改既有80/443入口。ProviderSettings独立拥有provider.json（服务账户0600），原子写成功后发布每请求不可变快照；查询不返回Key，留空保留、明确清除覆盖旧环境种子。Engine只取快照，不依赖管理员会话或页面。TokenLedger拥有额度和最近500次UsageEvent，在同一原子提交结算，历史淘汰不减少累计用量；未知账单显示保守扣额，不声称供应商余额。AdminAccess拥有30秒一次性票据和8小时内存会话，Host/真实TCP来源必须回环；HttpOnly/SameSite Cookie写操作校验Origin+CSRF，退出/重启失效，不信任代理头。HTML/CSS/JS内嵌且无外部依赖，文本用textContent输出，密钥/令牌不写浏览器持久存储。gateway.ps1 Admin通过DPAPI管理凭据开一次性登录，根目录打开Aurora管理.cmd负责连接与打开；桌面协议和正式输出不随网站部署改变。
+
+- 用户最新要求桌面登录改为用户名密码：新GUI只收账号/密码，管理网站用户账号绑定真实既有TokenLedger额度且不重置用量。AccountStore独立拥有版本1账号文件、ASP.NET Identity密码哈希、至多30天/5份的会话哈希与锁定；密码重置/停用撤销全部会话，退出撤销当前一份。Protocol只负责有界HTTP契约，Engine只接收受信任账本身份，不依赖密码/账号UI。登录窗口拥有瞬时密码、HttpClient与取消源，关闭取消/清空，晚响应不切换；MainWindow仍先候选/原子保存/后发布。GatewaySettings只DPAPI保存登录凭据、用户名和有效期，兼容旧令牌脚本；密码/凭据不进入聊天、上下文、模型或工具。Core、原生工具/确认和组件状态不改。管理网站继续SSH一次性票据，账号管理走现有Cookie/Origin/CSRF；不创建默认生产凭据，服务器仍回环5284/既有隧道。部署/解耦证据及真实账号/供应商验收限制见docs/account-login-verification.md。

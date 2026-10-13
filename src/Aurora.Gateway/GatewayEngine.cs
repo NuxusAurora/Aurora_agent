@@ -11,8 +11,10 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
     private readonly SemaphoreSlim _slots = new(8);
     private readonly ProviderSettings _provider = provider ?? new(options);
     public async Task<GatewayReply> PlanAsync(string token, GatewayRequest request, CancellationToken cancellation)
+        => await PlanAsync(ledger.Resolve(token), request, cancellation);
+    public async Task<GatewayReply> PlanAsync(LedgerAccess access, GatewayRequest request, CancellationToken cancellation)
     {
-        ledger.Inspect(token);
+        ledger.Inspect(access);
         GatewayValidation.Request(request);
         var settings = _provider.Snapshot();
         if (string.IsNullOrWhiteSpace(settings.Key)) throw new GatewayFailure(503, "provider_not_configured", "服务端尚未配置DeepSeek密钥。");
@@ -40,7 +42,7 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
             // leave extra headroom for provider message framing. No client-supplied usage.
             var maximum = checked(Encoding.UTF8.GetByteCount(JsonSerializer.Serialize(messages)) +
                 (toolsEnabled ? Encoding.UTF8.GetByteCount(JsonSerializer.Serialize(definitions)) : 0) + 1024L + options.MaxOutputTokens);
-            reservation = ledger.Reserve(token, request.Variant, maximum);
+            reservation = ledger.Reserve(access, request.Variant, maximum);
             cancellation.ThrowIfCancellationRequested();
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
             timeout.CancelAfter(TimeSpan.FromSeconds(options.TimeoutSeconds));
