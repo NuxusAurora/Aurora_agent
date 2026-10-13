@@ -1,0 +1,2 @@
+# The frozen recovery manifest hashes exact bytes on every checkout.
+win/src/Aurora.Recovery/** -text

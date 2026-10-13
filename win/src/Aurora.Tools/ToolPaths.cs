@@ -22,7 +22,13 @@ internal sealed class ToolPaths
             throw new ArgumentException("不接受设备路径、网络路径或备用数据流。");
         if (!Inside(path, Workspace) && _protected.Any(root => Inside(path, root)))
             throw new UnauthorizedAccessException("Aurora配置、程序及凭据目录不开放给文件工具。");
-        CheckLinks(path); return path;
+        CheckLinks(path);
+        // A copied client may run outside the source checkout. Recognize the
+        // sealed module at the target itself rather than relying only on cwd.
+        for (var folder = Directory.Exists(path) ? path : Path.GetDirectoryName(path); !string.IsNullOrEmpty(folder); folder = Path.GetDirectoryName(folder))
+            if (File.Exists(Path.Combine(folder, "Aurora.Recovery.csproj")) && File.Exists(Path.Combine(folder, "Frozen.targets")))
+                throw new UnauthorizedAccessException("已封存的恢复内核不开放给Aurora文件工具。");
+        return path;
     }
     internal bool IsWorkspace(string path) => Inside(path, Workspace);
     internal static bool Inside(string path, string root)

@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using Aurora.Recovery;
 
 namespace Aurora.Tools;
 
@@ -7,7 +8,7 @@ internal static class FileTools
 {
     private static readonly UTF8Encoding Utf8 = new(false, true);
     private const int MaximumFile = 1_048_576;
-    internal static async Task<string> ExecuteAsync(string tool, string path, JsonElement arguments, ToolPaths paths, CancellationToken cancellation)
+    internal static async Task<string> ExecuteAsync(string tool, string path, JsonElement arguments, ToolPaths paths, CancellationToken cancellation, RecoveryJournal? recovery = null)
     {
         if (tool is "list_files" or "search_files") return await BrowseAsync(tool, path, arguments, paths, cancellation);
         if (tool == "write_file")
@@ -16,7 +17,7 @@ internal static class FileTools
             var existed = File.Exists(path);
             if (existed && !overwrite) throw new IOException("文件已存在；未明确允许覆盖，原文件保留。");
             var before = existed ? await ReadAsync(path, cancellation) : null;
-            await CommitAsync(path, arguments.GetProperty("content").GetString()!, before, cancellation);
+            await CommitTrackedAsync(path, arguments.GetProperty("content").GetString()!, before, cancellation, recovery);
             return JsonSerializer.Serialize(new { path, written = true, characters = arguments.GetProperty("content").GetString()!.Length });
         }
         var text = await ReadAsync(path, cancellation);
@@ -27,7 +28,7 @@ internal static class FileTools
             var first = text.IndexOf(old, StringComparison.Ordinal);
             if (first < 0 || text.IndexOf(old, first + 1, StringComparison.Ordinal) >= 0) throw new IOException("替换原文必须唯一匹配，文件未修改。");
             var updated = text[..first] + arguments.GetProperty("new_text").GetString() + text[(first + old.Length)..];
-            await CommitAsync(path, updated, text, cancellation);
+            await CommitTrackedAsync(path, updated, text, cancellation, recovery);
             return JsonSerializer.Serialize(new { path, replacements = 1, verified = true });
         }
         var start = arguments.TryGetProperty("start_line", out var from) ? from.GetInt32() : 1;
@@ -43,6 +44,11 @@ internal static class FileTools
             selected.Add(item); length += JsonSerializer.Serialize(item).Length;
         }
         return JsonSerializer.Serialize(new { path, total_lines = lines.Length, lines = selected, truncated = start - 1 + selected.Count < lines.Length });
+    }
+    private static async Task CommitTrackedAsync(string path, string text, string? expected, CancellationToken cancellation, RecoveryJournal? recovery)
+    {
+        _ = recovery?.Begin(RecoveryJournal.FileTarget(path), "文件写入：" + Path.GetFileName(path), Utf8.GetBytes(text), true);
+        await CommitAsync(path, text, expected, cancellation);
     }
     private static async Task<string> ReadAsync(string path, CancellationToken cancellation)
     {

@@ -55,7 +55,7 @@ public static class Program
         app.Use(app.Services.GetRequiredService<AdminAccess>().Authorize);
         app.Use(async (context, next) =>
         {
-            if (context.Request.Path == "/v1/login" || context.Request.Path.StartsWithSegments("/auth") || context.Request.Path.StartsWithSegments("/client") || context.Request.Path.StartsWithSegments("/v1/browser-login"))
+            if (context.Request.Path == "/v1/login" || context.Request.Path.StartsWithSegments("/v1/recovery") || context.Request.Path.StartsWithSegments("/auth") || context.Request.Path.StartsWithSegments("/client") || context.Request.Path.StartsWithSegments("/v1/browser-login"))
             {
                 context.Response.Headers["Referrer-Policy"] = "no-referrer";
                 context.Response.Headers["X-Content-Type-Options"] = "nosniff";
@@ -84,6 +84,8 @@ public static class Program
         app.MapPost("/v1/login", (HttpContext context, AccountLoginRequest request, AccountStore accounts) =>
             Results.Json(accounts.Login(request, context.Connection.RemoteIpAddress?.ToString() ?? "unknown"), JsonData.Options));
         app.MapPost("/v1/logout", (HttpContext context, AccountStore accounts) => { accounts.Logout(Bearer(context)); return Results.NoContent(); });
+        app.MapPost("/v1/recovery/verify-password", (HttpContext context, RecoveryPasswordRequest request, AccountStore accounts) =>
+        { accounts.VerifyRecoveryPassword(Bearer(context), request.Password, context.Connection.RemoteIpAddress?.ToString() ?? "unknown"); return Results.NoContent(); });
         app.MapGet("/v1/token", (HttpContext context, TokenLedger ledger, AccountStore accounts) => Results.Json(ledger.Inspect(accounts.Resolve(Bearer(context))), JsonData.Options));
         app.MapPost("/v1/plan", async (HttpContext context, GatewayRequest request, GatewayEngine engine, AccountStore accounts) =>
             Results.Json(await engine.PlanAsync(accounts.Resolve(Bearer(context)), request, context.RequestAborted), JsonData.Options));

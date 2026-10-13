@@ -1,0 +1,13 @@
+<Project>
+  <ItemGroup>
+    <_FrozenRecovery Include="$(MSBuildThisFileDirectory)RecoveryJournal.cs"><ExpectedHash>46D00C482A6F61C3F96DC8E1930E4D5949D0B0A642D6E5758313DFC406B7A76C</ExpectedHash></_FrozenRecovery>
+    <_FrozenRecovery Include="$(MSBuildThisFileDirectory)Aurora.Recovery.csproj"><ExpectedHash>818892F23A3440E74ECF77BD76862E21F6A31F5CD9C43D21C72E0F0114CA2B53</ExpectedHash></_FrozenRecovery>
+    <_FrozenRecovery Include="$(MSBuildThisFileDirectory)AGENTS.md"><ExpectedHash>3587ACCFF928BA6FB1ACF32778B94B480A5DF53F8A632ABE4ABAA52F28B6D0E7</ExpectedHash></_FrozenRecovery>
+  </ItemGroup>
+  <Target Name="ValidateFrozenAuroraRecovery" BeforeTargets="BeforeCompile">
+    <ItemGroup><_UnexpectedRecoverySource Include="$(MSBuildThisFileDirectory)**/*.cs;$(MSBuildThisFileDirectory)**/*.props;$(MSBuildThisFileDirectory)**/*.targets;$(MSBuildThisFileDirectory)**/*.resx" Exclude="$(MSBuildThisFileDirectory)RecoveryJournal.cs;$(MSBuildThisFileDirectory)Frozen.targets;$(MSBuildThisFileDirectory)obj/**;$(MSBuildThisFileDirectory)bin/**" /></ItemGroup>
+    <Error Condition="'@(_UnexpectedRecoverySource)' != ''" Text="Aurora recovery core is frozen. Unexpected source or build injection: @(_UnexpectedRecoverySource)" />
+    <GetFileHash Files="@(_FrozenRecovery)" Algorithm="SHA256"><Output TaskParameter="Items" ItemName="_FrozenRecoveryHashed" /></GetFileHash>
+    <Error Condition="'%(_FrozenRecoveryHashed.FileHash)' != '%(_FrozenRecoveryHashed.ExpectedHash)'" Text="Aurora recovery core is frozen. Preserve the changes and obtain explicit user authorization before modifying the core or its hash manifest: %(_FrozenRecoveryHashed.Identity)" />
+  </Target>
+</Project>

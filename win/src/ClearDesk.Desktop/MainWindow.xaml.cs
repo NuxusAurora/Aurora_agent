@@ -22,7 +22,7 @@ public partial class MainWindow : Window
     private TaskCompletionSource? _markSettled;
     private ClockGroup? _markClock;
     private IEnumerable<ScaleTransform> MarkScales => [TopFootScale, RightFootScale, LeftFootScale, UpperRightRayScale, BottomRayScale, UpperLeftRayScale, CenterScale];
-    internal bool IsBusy => _request is not null;
+    internal bool IsBusy => _request is not null || _recoveryOpen;
     internal bool IsThinking { get; private set; }
     internal void ShowExternalError(string text) { ShowFeedback(text); RecordChat("Aurora", text); }
     public MainWindow(DesktopController controller, WidgetHost host, IPlanner planner, ScreenArea screen, string warning, AgentVariantPreferences? variants = null, ChatHistoryStore? history = null)
@@ -42,6 +42,7 @@ public partial class MainWindow : Window
         Closed += (_, _) => { CloseMessageExpansion(); ResetMark(); };
         Closing += (_, args) =>
         {
+            if (_recoveryWindow is not null) { args.Cancel = true; _closeAfterRecovery = true; _recoveryWindow.Close(); return; }
             if (_request is null) return;
             args.Cancel = true; _closeAfterRequest = true; _request.Cancel();
         };
@@ -57,6 +58,8 @@ public partial class MainWindow : Window
     {
         text = text.Trim();
         if (text.Length == 0) return (null, null);
+        if (_recoveryOpen) { ShowExternalError("请先关闭恢复窗口，再执行新的操作。"); return (null, null); }
+        if (text is "恢复全部" or "恢复所有修改" or "恢复Aurora的修改" or "恢复 Aurora 的修改") { Request.Clear(); OpenRecovery(); return (null, null); }
         RecordChat("你", text);
         if (_request is not null)
         {

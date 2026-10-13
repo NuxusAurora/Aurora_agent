@@ -16,10 +16,14 @@ internal sealed class DockEntries
     private readonly string _path;
     private readonly string[] _roots;
     private DockEntry[] _entries = [];
+    private readonly Aurora.Recovery.RecoveryJournal? _recovery;
+    private readonly DesktopSettingsRecovery? _settingsRecovery;
     internal DockEntry[] Snapshot => [.. _entries];
-    internal DockEntries(string dataRoot, string[]? desktopRoots = null)
+    internal DockEntries(string dataRoot, string[]? desktopRoots = null, Aurora.Recovery.RecoveryJournal? recovery = null, DesktopSettingsRecovery? settingsRecovery = null)
     {
         _path = Path.Combine(dataRoot, "dock-entries.json");
+        _recovery = recovery;
+        _settingsRecovery = settingsRecovery;
         _roots = (desktopRoots ?? [Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory)]).Where(root => !string.IsNullOrEmpty(root)).Select(Path.GetFullPath).ToArray();
         if (!File.Exists(_path)) return;
         if (new FileInfo(_path).Length > 1_048_576) throw new InvalidDataException("底栏入口配置过大。");
@@ -54,7 +58,9 @@ internal sealed class DockEntries
         var next = entries.Select(entry => Validate(entry)).ToArray();
         Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
         var temporary = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try { File.WriteAllBytes(temporary, JsonSerializer.SerializeToUtf8Bytes(new DockEntryFile(1, next), JsonData.Options)); File.Move(temporary, _path, true); }
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(new DockEntryFile(1, next), JsonData.Options);
+        _ = _settingsRecovery?.Begin(_path, "底栏入口及顺序", bytes) ?? _recovery?.Begin(Aurora.Recovery.RecoveryJournal.FileTarget(_path), "底栏入口及顺序", bytes, true);
+        try { File.WriteAllBytes(temporary, bytes); File.Move(temporary, _path, true); }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
         _entries = [.. next];
     }

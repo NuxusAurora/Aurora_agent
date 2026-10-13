@@ -1,5 +1,6 @@
 using System.Text.Json;
 using ClearDesk.GatewayProtocol;
+using Aurora.Recovery;
 
 namespace Aurora.Tools;
 
@@ -9,6 +10,7 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
     private readonly Func<ToolApproval, CancellationToken, Task<bool>>? _approve;
     private readonly IDesktopToolAdapter? _desktop;
     private readonly IWallpaperAdapter? _wallpaper;
+    private readonly RecoveryJournal? _recovery;
     private readonly HttpClient _http;
     private readonly HttpClient _wallhavenHttp;
     private readonly CancellationTokenSource _closing = new();
@@ -39,9 +41,9 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
         }
     }
     public NativeToolRuntime(string dataRoot, Func<ToolApproval, CancellationToken, Task<bool>>? approve = null,
-        IDesktopToolAdapter? desktop = null, IEnumerable<string>? protectedRoots = null, HttpMessageHandler? webHandler = null, IWallpaperAdapter? wallpaper = null)
+        IDesktopToolAdapter? desktop = null, IEnumerable<string>? protectedRoots = null, HttpMessageHandler? webHandler = null, IWallpaperAdapter? wallpaper = null, RecoveryJournal? recovery = null)
     {
-        _paths = new(dataRoot, protectedRoots); _approve = approve; _desktop = desktop; _wallpaper = wallpaper;
+        _paths = new(dataRoot, protectedRoots); _approve = approve; _desktop = desktop; _wallpaper = wallpaper; _recovery = recovery;
         _http = new(webHandler ?? WebTool.CreateHandler())
             { Timeout = TimeSpan.FromSeconds(20) };
         // Only the fixed trusted wallpaper service uses the user's system proxy.
@@ -81,20 +83,24 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
             if (path is not null) _paths.Resolve(path);
             if (call.Name == "view_image")
             {
+                _recovery?.RecordIrreversible("看图请求：图片可能已上传网关和模型，无法撤回远程副作用");
                 var image = _wallpaper!.Preview(path!);
                 token.ThrowIfCancellationRequested();
                 var result = new LocalToolResult(call.Id, true, JsonSerializer.Serialize(new { path, image.Width, image.Height, model_can_see_image = true }), image);
                 LocalTools.ValidateHistory([new([call], [result])]);
                 return result;
             }
+            if (call.Name is "run_shell" or "open_url" or "invoke_control" or "set_control_value" or "fetch_url" or "search_wallpapers" or "download_image")
+                _recovery?.RecordIrreversible("工具 " + call.Name + "：无法可靠逆转终端、网络或其他应用的副作用");
+            if (call.Name == "capture_window") _recovery?.RecordIrreversible("本地截图产物：独立工具进程产生的截图文件未纳入文件回放，恢复时保留");
             var output = call.Name switch
             {
-                "list_files" or "read_file" or "write_file" or "edit_file" or "search_files" => await FileTools.ExecuteAsync(call.Name, path!, arguments, _paths, token),
+                "list_files" or "read_file" or "write_file" or "edit_file" or "search_files" => await FileTools.ExecuteAsync(call.Name, path!, arguments, _paths, token, _recovery),
                 "run_shell" => await ShellTool.RunAsync(path!, arguments, token),
                 "fetch_url" => await WebTool.FetchAsync(_http, arguments.GetProperty("url").GetString()!, token),
                 "search_wallpapers" => await WallpaperTools.SearchAsync(_wallhavenHttp, arguments, token),
                 "download_image" => await WallpaperTools.DownloadAsync(WebTool.Url(arguments.GetProperty("url").GetString()!).Host == "w.wallhaven.cc" ? _wallhavenHttp : _http,
-                    _paths, _wallpaper!, arguments.GetProperty("url").GetString()!, token),
+                    _paths, _wallpaper!, arguments.GetProperty("url").GetString()!, token, _recovery),
                 "image_info" => JsonSerializer.Serialize(_wallpaper!.Inspect(path!)),
                 "analyze_wallpaper" => _wallpaper!.Analyze(path!, arguments.GetProperty("position").GetString()!),
                 "set_wallpaper" => await _wallpaper!.SetAsync(path!, arguments.GetProperty("position").GetString()!, token),
