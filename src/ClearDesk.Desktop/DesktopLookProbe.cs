@@ -182,6 +182,8 @@ internal static class DesktopLookProbe
         private readonly Fixture _fixture;
         public View(Fixture fixture) { _fixture = fixture; fixture.Opened++; }
         public IconScene Read() => _fixture.Scene with { Icons = [.. _fixture.Scene.Icons] };
+        public bool ReadVisible() => (_fixture.Scene.FolderFlags & 0x1000) == 0;
+        public void SetVisible(bool visible) => _fixture.Scene = _fixture.Scene with { FolderFlags = visible ? _fixture.Scene.FolderFlags & ~0x1000u : _fixture.Scene.FolderFlags | 0x1000u };
         public void SetOptions(uint flags, uint options) => _fixture.Scene = _fixture.Scene with { FolderFlags = flags, ViewOptions = options };
         public void Position(IconPlacement[] items)
         {

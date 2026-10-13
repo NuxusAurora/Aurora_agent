@@ -25,6 +25,9 @@ public sealed record ExecutionReport(ActionResult[] Results)
 public interface IPlanner
 {
     Task<ActionPlan> PlanAsync(string request, DesktopState state, ScreenArea screen, CancellationToken cancellation);
+    // UI reports observed execution results, independently of its visual transcript.
+    void RecordOutcome(string request, string outcome) { }
+    void ResetConversation() { }
 }
 public interface IStateStore { void Save(DesktopState state); }
 public interface IWidgetHost { void Apply(DesktopState state); }

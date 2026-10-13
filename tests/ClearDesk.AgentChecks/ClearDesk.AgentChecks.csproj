@@ -6,5 +6,6 @@
   <ItemGroup>
     <ProjectReference Include="../../src/ClearDesk.Core/ClearDesk.Core.csproj" />
     <Compile Include="../../src/ClearDesk.Desktop/CodexPlanner.cs" Link="CodexPlanner.cs" />
+    <Compile Include="../../src/ClearDesk.Desktop/PlannerConversation.cs" Link="PlannerConversation.cs" />
   </ItemGroup>
 </Project>

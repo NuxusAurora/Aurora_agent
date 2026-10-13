@@ -11,6 +11,8 @@ internal interface IDesktopIconView : IDisposable
     IconScene Read();
     void SetOptions(uint folderFlags, uint viewOptions);
     void Position(IconPlacement[] placements);
+    bool ReadVisible();
+    void SetVisible(bool visible);
 }
 
 // Uses the supported Shell folder view, never cross-process ListView messages.
@@ -48,6 +50,12 @@ internal sealed class ShellDesktopIcons : IDesktopIconView
     }
     private object Keep(object value) { if (!_objects.Contains(value, ReferenceEqualityComparer.Instance)) _objects.Add(value); return value; }
     private static void Check(int result) => Marshal.ThrowExceptionForHR(result);
+    public bool ReadVisible()
+    {
+        Check(_view.GetCurrentFolderFlags(out var flags));
+        return (flags & 0x1000) == 0; // FWF_NOICONS is the actual desktop view flag.
+    }
+    public void SetVisible(bool visible) => Check(_view.SetCurrentFolderFlags(0x1000, visible ? 0u : 0x1000u));
     public IconScene Read()
     {
         FreeItems();

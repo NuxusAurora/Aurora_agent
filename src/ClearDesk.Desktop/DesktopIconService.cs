@@ -10,6 +10,40 @@ internal sealed class DesktopIconService(string dataRoot, Func<IconRect[]> occup
 {
     private readonly string _backupPath = Path.Combine(dataRoot, "icon-layout-backup.json");
     private IDesktopIconView Open() => viewFactory?.Invoke() ?? ShellDesktopIcons.Open();
+    public async Task<string> SetVisibleAsync(bool visible, CancellationToken cancellation)
+    {
+        cancellation.ThrowIfCancellationRequested();
+        using var view = Open();
+        var before = view.ReadVisible();
+        try
+        {
+            cancellation.ThrowIfCancellationRequested();
+            if (before != visible) view.SetVisible(visible);
+            await VerifyVisibilityAsync(view, visible, cancellation);
+        }
+        catch (Exception error)
+        {
+            try
+            {
+                if (view.ReadVisible() != before) view.SetVisible(before);
+                await VerifyVisibilityAsync(view, before, CancellationToken.None);
+            }
+            catch (Exception rollback)
+            { throw new InvalidOperationException("桌面图标显示设置未完成，原可见性也未能恢复；请明确说显示或隐藏图标重试。", new AggregateException(error, rollback)); }
+            throw;
+        }
+        return visible ? "已显示 Windows 桌面图标，并读回桌面视图确认。" : "已隐藏 Windows 桌面图标，并读回桌面视图确认。";
+    }
+    private static async Task VerifyVisibilityAsync(IDesktopIconView view, bool visible, CancellationToken cancellation)
+    {
+        for (var attempt = 0; attempt < 8; attempt++)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            if (view.ReadVisible() == visible) return;
+            await Task.Delay(50, cancellation);
+        }
+        throw new InvalidOperationException("Windows 桌面图标的实际可见性未达到要求，已尝试恢复原状态。");
+    }
     public async Task<string> ArrangeAsync(string side, string? density, CancellationToken cancellation)
     {
         if (side is not ("left" or "right") || density is not (null or "normal" or "compact" or "spacious")) throw new ArgumentException("图标排列参数无效。");
@@ -88,9 +122,12 @@ internal sealed class DesktopIconService(string dataRoot, Func<IconRect[]> occup
         {
             var bytes = ReadBackupBytes();
             var backup = bytes is null ? null : JsonSerializer.Deserialize<IconBackup>(bytes, JsonData.Options);
-            return backup is { Version: 1, LayoutSide: "left" or "right", LayoutDensity: "normal" or "compact" or "spacious" }
+            string visibility;
+            try { using var view = Open(); visibility = view.ReadVisible() ? "当前 Windows 桌面图标可见。" : "当前 Windows 桌面图标已隐藏。"; }
+            catch (Exception) { visibility = "当前 Windows 桌面图标可见性暂不可用，不能推断已隐藏。"; }
+            return visibility + (backup is { Version: 1, LayoutSide: "left" or "right", LayoutDensity: "normal" or "compact" or "spacious" }
                 ? $"上次成功整理：target={backup.LayoutSide}，anchor={backup.LayoutDensity}。只改间距时保留该方向，只改方向时保留该间距。"
-                : "没有活动的图标排列设置；默认 right、normal。";
+                : "没有活动的图标排列设置；默认 right、normal。");
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
         { return "暂时无法读取上次图标排列设置；默认 right、normal。"; }

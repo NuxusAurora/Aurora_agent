@@ -17,6 +17,7 @@ internal sealed class WindowsActions(MusicSource music, DesktopIconService icons
         if (action.Kind == "open_dock_item") return launcher.Open(action.Target!);
         if (action.Kind == "arrange_icons") return await icons.ArrangeAsync(action.Target!, action.Anchor, cancellation);
         if (action.Kind == "restore_icons") return await icons.RestoreAsync(cancellation);
+        if (action.Kind == "set_icons_visible") return await icons.SetVisibleAsync(action.Enabled!.Value, cancellation);
         if (action.Kind == "import_lrc") { music.Import(action.LrcPath!); return "已导入歌词。"; }
         if (action.Kind == "quit")
         {

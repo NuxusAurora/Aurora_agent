@@ -139,6 +139,8 @@ internal static class DesktopIconProbe
         private readonly bool _opened = Open(fixture);
         private static bool Open(Fixture fixture) { fixture.Opened++; return true; }
         public IconScene Read() => fixture.Current;
+        public bool ReadVisible() => (fixture.Current.FolderFlags & 0x1000) == 0;
+        public void SetVisible(bool visible) => fixture.Current = fixture.Current with { FolderFlags = visible ? fixture.Current.FolderFlags & ~0x1000u : fixture.Current.FolderFlags | 0x1000u };
         public void SetOptions(uint folderFlags, uint viewOptions) => fixture.Current = fixture.Current with { FolderFlags = (fixture.Current.FolderFlags & ~5u) | (folderFlags & 5), ViewOptions = (fixture.Current.ViewOptions & ~2u) | (viewOptions & 2) };
         public void Position(IconPlacement[] placements)
         {

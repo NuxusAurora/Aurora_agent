@@ -36,7 +36,7 @@ public partial class MainWindow : Window
         if (warning != "") RecordChat("Aurora", warning);
         InitializeMessageExpansion();
         Loaded += (_, _) => Request.Focus();
-        Closed += (_, _) => { CloseMessageExpansion(); ResetMark(); };
+        Closed += (_, _) => { CloseMessageExpansion(); ResetMark(); _planner.ResetConversation(); };
         Closing += (_, args) =>
         {
             if (_request is null) return;
@@ -75,9 +75,10 @@ public partial class MainWindow : Window
             var plan = await _planner.PlanAsync(text, snapshot, _screen, request.Token);
             request.Token.ThrowIfCancellationRequested();
             quitting = plan.Actions is [{ Kind: "quit" }];
-            if (plan.Actions.Length == 0) { ShowFeedback(plan.Reply); RecordChat("Aurora", plan.Reply); Status.Text = "等你补充"; return (plan, null); }
+            if (plan.Actions.Length == 0) { ShowFeedback(plan.Reply); RecordChat("Aurora", plan.Reply); _planner.RecordOutcome(text, string.IsNullOrWhiteSpace(plan.Reply) ? "工具轮正常结束，没有本地动作。" : plan.Reply); Status.Text = "等你补充"; return (plan, null); }
             Status.Text = "正在调整…";
             var report = await _controller.ExecuteAsync(plan, snapshot.Revision, request.Token, text);
+            _planner.RecordOutcome(text, report.Message);
             Result.Text = report.Success && plan.Actions.Any(action => action.Kind == "apply_template") ?
                 string.Join(" ", report.Results.Where(result => result.Kind is "apply_template" or "configure_dock" or "save_template").Select(result => result.Message)) :
                 report.Success && report.Results.Length > 3 ? "已按你的要求调整桌面。" :
@@ -89,8 +90,8 @@ public partial class MainWindow : Window
             else ClearFeedback();
             return (plan, report);
         }
-        catch (OperationCanceledException) { Status.Text = "已停止"; ClearFeedback(); Result.Text = "已停止剩余操作。已完成的组件调整可以说「撤销」。"; RecordChat("Aurora", Result.Text); }
-        catch (Exception error) { Status.Text = "暂未完成"; ShowExternalError(error.Message); }
+        catch (OperationCanceledException) { Status.Text = "已停止"; ClearFeedback(); Result.Text = "已停止剩余操作。已完成的组件调整可以说「撤销」。"; _planner.RecordOutcome(text, "请求已取消，不能假定已完成的系统操作回滚。"); RecordChat("Aurora", Result.Text); }
+        catch (Exception error) { Status.Text = "暂未完成"; _planner.RecordOutcome(text, "执行未完成：" + error.Message); ShowExternalError(error.Message); }
         finally
         {
             IsThinking = false;

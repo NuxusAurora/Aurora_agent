@@ -36,6 +36,22 @@ CLI 优先选择 PATH 中 `%LOCALAPPDATA%/OpenAI/Codex/bin/` 下的当前桌面�
 
 Aurora 沿用原有 ClearDesk 本机数据目录、内部命名空间、窗口容器身份和单实例互斥量，已有配置与旧实例保持兼容。桌面配置保存在 `%LOCALAPPDATA%/ClearDesk/desktop.json`。每条 AI 请求使用同目录 `ai-jobs/<随机ID>/`，请求结束或取消后清理；新建文件的默认持久工作区为 `agent-workspace/`。程序不读取或复制登录凭据，也不修改 Codex 全局配置。请求需要联网并使用已有 Codex 账户额度；最多 10 分钟后停止剩余工作，已经完成的系统操作可能保留。
 
+## 对话上下文与桌面图标显示
+
+Aurora 现在会将本次运行近期对话和实际执行结果带入下一条 AI 请求。因此可以连续说“隐藏桌面图标”“没有隐藏啊，右上角那些”“再显示出来”“隐藏”，后续省略目标时沿用前面明确的对象。规划器最多保留12轮、32768字符，较早长内容会缩短；关闭或重新启动后清空。界面可查看的聊天记录与AI上下文分别管理，失败/取消也会进入语义上下文，未执行计划不会被标记为完成。
+
+“隐藏桌面图标”/“显示桌面图标”使用 `set_icons_visible`，由 Windows 图标适配器改变实际 Shell 视图的 `FWF_NOICONS` 标志并读回验证；重复隐藏不会反向显示。操作不移动或删除桌面文件、不改图标排列备份、不进入组件撤销栈，也不隐藏 Aurora 自身组件/底栏。取消或验证失败尝试恢复原可见性，恢复失败会明确提示。
+
+源码：`PlannerConversation.cs`、`CodexPlanner.cs`、`MainWindow.xaml.cs` 的结果反馈，及 `DesktopIconService.cs` / `ShellDesktopIcons.cs` / `WindowsActions.cs` 的图标动作。详细证据与解耦复查见 [对话与图标修复验证](docs/context-icons-verification.md)。独立发布为 `artifacts/context-icons-app/Aurora.exe`，正式入口仍是 `启动Aurora.cmd`。
+
+```powershell
+rtk proxy dotnet run --project tests/ClearDesk.RepairChecks/ClearDesk.RepairChecks.csproj --artifacts-path <独立构建目录> -- <独立测试目录>
+rtk proxy dotnet run --project tests/ClearDesk.RepairChecks/ClearDesk.RepairChecks.csproj --artifacts-path <独立构建目录> -- --native <独立测试目录>
+rtk proxy dotnet run --project tests/ClearDesk.RepairChecks/ClearDesk.RepairChecks.csproj --artifacts-path <独立构建目录> -- --real <独立测试目录>
+```
+
+默认模式只使用替换CLI/Shell；`--native`实际隐藏/显示并恢复原可见性；`--real`用真实AI、MainWindow、Controller和WindowsActions执行上述四句，成功后按本任务授权保留图标隐藏，失败时恢复原可见性。测试数据/窗口独立，不写正式组件配置，不启动其他软件。
+
 ## 替我批准与系统操作
 
 Aurora 使用 Codex CLI 的原生「替我批准」模式：工作区内可执行命令与文件编辑，越界请求交给 Codex 自动审批，网络仍受工作区权限限制。可以说“亮一点”“把屏幕亮度调到50%”或“现在亮度是多少”；实际查询设备能力，执行后读回验证。系统操作成功不显示回执，查询答案、澄清或失败使用现有输入框反馈。无法执行时说明真实原因，不以关闭沙箱或改成完全访问重试。
