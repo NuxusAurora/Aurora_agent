@@ -5,13 +5,44 @@
     <SolidColorBrush x:Key="InputInk" Color="#F0F2F5"/>
     <SolidColorBrush x:Key="InputMuted" Color="#AFB7C3"/>
     <SolidColorBrush x:Key="InputStroke" Color="#373C45"/>
+    <SolidColorBrush x:Key="VariantHover" Color="#292E37"/>
+    <Geometry x:Key="LightMarkGeometry">M 16,1 L 20.3301,8.5 L 11.6699,8.5 Z M 28.9904,23.5 L 20.3301,23.5 L 24.6603,16 Z M 3.0096,23.5 L 7.3397,16 L 11.6699,23.5 Z M 12.5,9.9378 L 19.5,9.9378 L 23,16 L 19.5,22.0622 L 12.5,22.0622 L 9,16 Z</Geometry>
+    <Geometry x:Key="ProMarkGeometry">M 16,1 L 20.3301,8.5 L 11.6699,8.5 Z M 28.9904,8.5 L 24.6603,16 L 20.3301,8.5 Z M 28.9904,23.5 L 20.3301,23.5 L 24.6603,16 Z M 16,31 L 11.6699,23.5 L 20.3301,23.5 Z M 3.0096,23.5 L 7.3397,16 L 11.6699,23.5 Z M 3.0096,8.5 L 11.6699,8.5 L 7.3397,16 Z M 12.5,9.9378 L 19.5,9.9378 L 23,16 L 19.5,22.0622 L 12.5,22.0622 L 9,16 Z</Geometry>
+    <Style x:Key="VariantChoice" TargetType="RadioButton">
+      <Setter Property="Foreground" Value="{StaticResource InputMuted}"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Height" Value="36"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+        <Border x:Name="ChoiceSurface" Background="Transparent" CornerRadius="7" BorderBrush="Transparent" BorderThickness="1" Padding="7,0">
+          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ChoiceSurface" Property="Background" Value="{StaticResource VariantHover}"/></Trigger>
+          <Trigger Property="IsChecked" Value="True"><Setter TargetName="ChoiceSurface" Property="Background" Value="{StaticResource InputStroke}"/><Setter Property="Foreground" Value="{StaticResource InputInk}"/><Setter Property="FontWeight" Value="SemiBold"/></Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="ChoiceSurface" Property="BorderBrush" Value="{StaticResource InputMuted}"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="ChoiceSurface" Property="Opacity" Value="0.5"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
   </Window.Resources>
-  <Border Background="{StaticResource InputSurface}" BorderBrush="{StaticResource InputStroke}" BorderThickness="1" CornerRadius="16" Margin="6" Padding="12,3">
+  <Border Background="{StaticResource InputSurface}" BorderBrush="{StaticResource InputStroke}" BorderThickness="1" CornerRadius="16" Margin="6" Padding="12,1">
     <Grid>
-      <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition x:Name="InputRow" Height="24"/></Grid.RowDefinitions>
+      <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition x:Name="InputRow" Height="28"/></Grid.RowDefinitions>
       <Border x:Name="HistoryPane" Visibility="Collapsed" BorderBrush="{StaticResource InputStroke}" BorderThickness="0,0,0,1" Margin="0,0,0,8" Padding="0,9,0,10">
         <Grid>
-          <ScrollViewer x:Name="HistoryScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="聊天记录">
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+          <Grid x:Name="VariantPicker" Margin="0,0,0,14" AutomationProperties.Name="Aurora 模式">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <RadioButton x:Name="LightVariant" GroupName="AuroraVariant" Style="{StaticResource VariantChoice}" Margin="0,0,3,0" Checked="Variant_OnChecked" AutomationProperties.Name="Aurora-light" AutomationProperties.HelpText="使用三角标志。">
+              <StackPanel Orientation="Horizontal"><Viewbox Width="18" Height="18" Margin="0,0,7,0"><Grid Width="32" Height="32"><Path Data="{StaticResource LightMarkGeometry}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/></Grid></Viewbox><TextBlock Text="Aurora-light" VerticalAlignment="Center"/></StackPanel>
+            </RadioButton>
+            <RadioButton x:Name="ProVariant" Grid.Column="1" GroupName="AuroraVariant" Style="{StaticResource VariantChoice}" Margin="3,0,0,0" Checked="Variant_OnChecked" AutomationProperties.Name="Aurora-pro" AutomationProperties.HelpText="使用六角太阳标志。">
+              <StackPanel Orientation="Horizontal"><Viewbox Width="18" Height="18" Margin="0,0,7,0"><Grid Width="32" Height="32"><Path Data="{StaticResource ProMarkGeometry}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/></Grid></Viewbox><TextBlock Text="Aurora-pro" VerticalAlignment="Center"/></StackPanel>
+            </RadioButton>
+          </Grid>
+          <ScrollViewer x:Name="HistoryScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="聊天记录">
             <ScrollViewer.Resources>
               <Style TargetType="ScrollBar">
                 <Setter Property="Width" Value="8"/>
@@ -33,7 +64,7 @@
               </DataTemplate></ItemsControl.ItemTemplate>
             </ItemsControl>
           </ScrollViewer>
-          <TextBlock x:Name="HistoryEmpty" Text="还没有聊天记录。" FontSize="13" Foreground="{StaticResource InputMuted}" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False"/>
+          <TextBlock x:Name="HistoryEmpty" Grid.Row="1" Text="还没有聊天记录。" FontSize="13" Foreground="{StaticResource InputMuted}" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False"/>
         </Grid>
       </Border>
     <Grid Grid.Row="1">
@@ -52,6 +83,15 @@
             </Path>
             <Path Fill="{StaticResource InputInk}" Data="M 3.0096,23.5 L 7.3397,16 L 11.6699,23.5 Z">
               <Path.RenderTransform><ScaleTransform x:Name="LeftFootScale" CenterX="7.3397" CenterY="21"/></Path.RenderTransform>
+            </Path>
+            <Path x:Name="UpperRightRay" Visibility="Collapsed" Fill="{StaticResource InputInk}" Data="M 28.9904,8.5 L 24.6603,16 L 20.3301,8.5 Z">
+              <Path.RenderTransform><ScaleTransform x:Name="UpperRightRayScale" CenterX="24.6603" CenterY="11"/></Path.RenderTransform>
+            </Path>
+            <Path x:Name="BottomRay" Visibility="Collapsed" Fill="{StaticResource InputInk}" Data="M 16,31 L 11.6699,23.5 L 20.3301,23.5 Z">
+              <Path.RenderTransform><ScaleTransform x:Name="BottomRayScale" CenterX="16" CenterY="26"/></Path.RenderTransform>
+            </Path>
+            <Path x:Name="UpperLeftRay" Visibility="Collapsed" Fill="{StaticResource InputInk}" Data="M 3.0096,8.5 L 11.6699,8.5 L 7.3397,16 Z">
+              <Path.RenderTransform><ScaleTransform x:Name="UpperLeftRayScale" CenterX="7.3397" CenterY="11"/></Path.RenderTransform>
             </Path>
           </Grid>
           <Path x:Name="CenterHexagon" Fill="{StaticResource InputInk}" Data="M 12.5,9.9378 L 19.5,9.9378 L 23,16 L 19.5,22.0622 L 12.5,22.0622 L 9,16 Z">

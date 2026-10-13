@@ -15,7 +15,8 @@ public partial class App : Application
     {
         base.OnStartup(e);
         var dockHitTest = e.Args.Length == 2 && e.Args[0] == "--dock-hit-smoke";
-        var messageTest = e.Args.Length == 2 && e.Args[0] is "--message-smoke" or "--message-close-smoke";
+        var variantTest = e.Args.Length == 2 && e.Args[0] == "--variant-smoke";
+        var messageTest = variantTest || e.Args.Length == 2 && e.Args[0] is "--message-smoke" or "--message-close-smoke";
         _instance = new Mutex(true, dockHitTest ? "Local\\ClearDeskDockHitProbe" : messageTest ? "Local\\ClearDeskMessageProbe" : "Local\\ClearDeskDesktopAgent", out var first);
         if (!first) { MessageBox.Show("Aurora已经在运行。按 Win+D 可看到桌面对话入口。", "Aurora"); Shutdown(); return; }
         try
@@ -46,7 +47,7 @@ public partial class App : Application
             var controller = new DesktopController(state, screen, store, _host, external);
             IPlanner planner = messageTest || e.Args.Length == 2 && e.Args[0] == "--input-smoke" ? new InputProbe.Planner() : new CodexPlanner(dataRoot, icons.DescribeConfiguration, _looks.DescribeConfiguration, entries.Ids);
             var inputScreen = messageTest ? screen with { Height = Math.Max(240, screen.Height / 2) } : screen;
-            var window = new MainWindow(controller, _host, planner, inputScreen, warning);
+            var window = new MainWindow(controller, _host, planner, inputScreen, warning, new AgentVariantPreferences(dataRoot));
             dock.Bind(new DockInteractions(_looks, entries, launcher, () => window.IsBusy, window.ShowExternalError));
             MainWindow = window;
             window.Show();
@@ -71,7 +72,9 @@ public partial class App : Application
                 _ = DesktopLookProbe.RunAsync(Path.GetFullPath(e.Args[1]), e.Args[0], _looks, dock, icons, window, controller);
             if (e.Args.Length == 2 && e.Args[0] == "--input-smoke")
                 _ = InputProbe.RunAsync(Path.GetFullPath(e.Args[1]), window, controller);
-            if (messageTest)
+            if (variantTest)
+                _ = AgentVariantProbe.RunAsync(Path.GetFullPath(e.Args[1]), window);
+            else if (messageTest)
                 _ = e.Args[0] == "--message-close-smoke" ? MessageExpandProbe.RunCloseAsync(Path.GetFullPath(e.Args[1]), window) : MessageExpandProbe.RunAsync(Path.GetFullPath(e.Args[1]), window, controller);
             if (e.Args.Length == 2 && e.Args[0] == "--dock-interaction-smoke")
                 _ = DockInteractionProbe.RunAsync(Path.GetFullPath(e.Args[1]), dock, _looks, entries, launcher, window, controller);

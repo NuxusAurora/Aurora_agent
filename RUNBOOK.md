@@ -10,6 +10,8 @@ CLI 优先选择 PATH 中 `%LOCALAPPDATA%/OpenAI/Codex/bin/` 下的当前桌面�
 
 界面默认是一个 360×44 的深色输入条（WPF 逻辑尺寸），没有标题、状态文字或示例。点击左侧标志，在输入框上方展开本次运行的聊天记录，再点一次收起；可用滚轮或右侧细滚动条查看旧消息。记录保留你的原话、回复、每项实际执行结果、澄清、失败和取消；成功回执只在记录里显示。展开后仍可输入，提交或取消保持记录展开，收起不会清空草稿。历史仅保存在当前会话内，程序重启后清空。
 
+展开后，顶部可选择 Aurora-light（三个三角角块）或 Aurora-pro（六边都有三角形的太阳）。选择立即更新输入条标志并保存到 `%LOCALAPPDATA%/ClearDesk/agent-variant.txt`，重启恢复；保留草稿、聊天和桌面配置。请求期间两项禁用，取消/结束恢复。底部输入行28高、上下留白1，28高图标完整显示，整体仍为360×44。界面只显示Aurora名称。当前选择作用于图标与偏好，真实AI仍使用既有Codex接入；用户计划后续购买自己的DeepSeek令牌并通过服务端按light/pro分别路由Flash/Pro，尚未接入服务端或令牌。验证及后续接入约定见 [light/pro 验证](docs/agent-variant-verification.md)。
+
 长输入或必要提示放不下一行时，中心六边形每3秒旋转提示；点击后角块以360毫秒反向旋转，记录显示提示全文，长输入换行且可编辑。宽度不变，向上扩展且下沿固定；记录区通常增加260逻辑高度，长输入额外增加编辑空间，总高最多440并限制于可用屏幕。全文保留，浏览旧记录时新消息不抢滚动位置；开始输入后旧提示让位。当前预览与验收见 [聊天记录验证](docs/chat-history-verification.md)，前一版长文字行为见 [长文字展开验证](docs/message-expand-verification.md)。
 
 左侧标志由浅色六边形中心和三个外侧三角角块组成，以深色空隙分隔。AI 理解和执行时，六边形中心位置固定、只缩放不旋转，外侧角块各自缩放并围绕中心旋转：180 毫秒起转后，每 2.4 秒一圈同步缩到 72% 再恢复，收缩时空隙扩大并加速，展开时减速；结束后用 240 毫秒恢复原大小和平滑回位。思考动画优先于长句提示，思考期间仍可点击查看记录与长输入。提交/取消恢复单行输入并保留记录开合状态，关闭或退出清理全部动画；关闭 Windows 动画时提示用淡化表示，展开保持可用。输入一句需求，按 Enter 发送。比如：
@@ -109,6 +111,7 @@ rtk proxy dotnet run --project tests/ClearDesk.AgentChecks/ClearDesk.AgentChecks
 | src/ClearDesk.Desktop/MainWindow.xaml(.cs)、InputProbe.cs | 单个紧凑输入框、固定中心/独立角块的矢量标志、共享时钟同步周期局部缩放与变速、起转/恢复回位/清理、框内澄清/失败及实际 UI 状态验收 |
 | src/ClearDesk.Desktop/MainWindow.MessageExpansion.cs、MessageExpandProbe.cs | 全文与溢出测量、点击展开/收起、六边形提示和角块反转时钟、原生尺寸刷新回调及独立真实控件验收 |
 | src/ClearDesk.Desktop/MainWindow.ChatHistory.cs | 当前会话只读消息记录、记录区开合/滚动与关闭清理；通过已有 message-smoke 验收 |
+| src/ClearDesk.Desktop/MainWindow.AgentVariant.cs、AgentVariantPreferences.cs、AgentVariantProbe.cs | light/pro 图标选择、独立偏好存储、请求期间禁用、对称回位及 --variant-smoke 实际控件验收 |
 | src/ClearDesk.Desktop/WidgetWindow.xaml(.cs)、WidgetHost.cs | 独立歌词/猫/时钟窗口、音乐显示订阅和时钟计时器清理 |
 | src/ClearDesk.Desktop/DesktopLayer.cs、DesktopProbe.cs、NativeProbe.cs | 查找 Explorer；创建自己的原生容器承接现代桌面合成、WPF 挂载及 DPI/圆角；原生位置和生命周期验收 |
 | src/ClearDesk.Desktop/CodexPlanner.cs | Codex CLI 推理适配器、受约束 JSON、禁用工具、超时/取消清理 |
@@ -154,6 +157,8 @@ Get-Content -LiteralPath (Join-Path $taskSmoke 'smoke.json') -Encoding UTF8
 `--desktop-smoke <独立目录>` 不调用 AI；创建自己的普通验收窗口，实际发送 Win+D，核验其最小化及桌面组件点命中，并只向本程序已获得原生焦点的输入框发送测试字符，然后再次 Win+D 恢复软件、关闭自己的验收窗口并恢复鼠标位置。输出 desktop-smoke.json。`--close-smoke <独立目录>` 验证请求途中关闭会先等待 AI 取消/清理，再关闭主入口，输出 close-smoke.json。
 
 `--message-smoke <独立新目录>` 使用自己的互斥量、测试配置和替换规划器，允许正式实例继续运行，测试入口放在屏幕上半区。它触发真实标志控件的点击事件，检查空/短会话展开、成功/澄清/失败/取消记录、草稿保留、长记录滚动及旧阅读位置保持、长输入编辑、六边形提示、角块反转/连续点击、原生尺寸与固定下沿、思考优先及原有160帧动画回归；输出 message-expand.json、message-close.json 与 input/ 内的回执和预览。`--message-close-smoke <独立新目录>` 在六边形提示和角块反转同时运行时关闭，输出 active-close.json。两者均不调用真实 AI、不整理图标、不发送鼠标或Win+D；实际控件渲染不证明真实鼠标点击及桌面像素观感。证据和解耦复查见 [聊天记录验证](docs/chat-history-verification.md)。
+
+`--variant-smoke <独立新目录>` 共用消息验收互斥量，必须与上述消息测试串行运行；使用独立配置及替换规划器，不调用真实AI。检查3/6角块、底部未裁切、草稿/记录保留、保存和重载、无效/保存失败、请求期间禁用、七个图形动画同步、取消和请求途中关闭；输出variant.json、variant-close.json及实际控件预览。运行命令、证据和后续DeepSeek接入条件见 [light/pro 验证](docs/agent-variant-verification.md)。
 
 正式交付证据将保存在 `artifacts/evidence/`，结论与保留项集中记录于 `docs/verification-v01.md`。
 

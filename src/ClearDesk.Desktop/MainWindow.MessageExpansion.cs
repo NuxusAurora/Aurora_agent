@@ -75,6 +75,7 @@ public partial class MainWindow
 
     private void RefreshMessageExpansion()
     {
+        RefreshAgentVariant();
         var input = Request.Text.Length > 0;
         var text = input ? Request.Text : _fullFeedback;
         var available = Math.Max(1, Request.ActualWidth - 4);
@@ -102,16 +103,16 @@ public partial class MainWindow
             // this avoids both clipping and excess space around mixed Chinese/Latin text.
             FrameworkElement content = input ? Request : Feedback;
             content.Measure(new Size(Math.Max(1, Request.ActualWidth), double.PositiveInfinity));
-            height = Math.Clamp(Math.Ceiling(content.DesiredSize.Height) + 22, CompactHeight, Math.Max(CompactHeight, Math.Min(240, _screen.Height - 48)));
+            height = Math.Clamp(Math.Ceiling(content.DesiredSize.Height) + 16, CompactHeight, Math.Max(CompactHeight, Math.Min(240, _screen.Height - 48)));
         }
-        InputRow.Height = new GridLength(Math.Max(24, height - 20));
+        InputRow.Height = new GridLength(Math.Max(28, height - 16));
         HistoryPane.Visibility = _historyExpanded ? Visibility.Visible : Visibility.Collapsed;
         if (_historyExpanded)
         {
             var maximum = Math.Max(CompactHeight, Math.Min(440, _screen.Height - 48));
             // Give the transcript space while keeping the editable input at the bottom.
             height = Math.Min(maximum, height + 260);
-            InputRow.Height = new GridLength(Math.Min(InputRow.Height.Value, Math.Max(24, height - 140)));
+            InputRow.Height = new GridLength(Math.Min(InputRow.Height.Value, Math.Max(28, height - 140)));
         }
         if (Math.Abs(Height - height) > 0.1)
         {
@@ -134,11 +135,10 @@ public partial class MainWindow
         FeedbackScroll.ScrollToTop();
         Request.Focus();
         if (IsBusy || !SystemParameters.ClientAreaAnimation) return;
-        // Opposite to the clockwise thinking motion. 120 degrees ends at the same
-        // visible orientation because the three identical feet are symmetric.
+        // Opposite to the clockwise thinking motion, ending at the mark's symmetry.
         var generation = ++_messageMotionGeneration;
         var from = ThinkingRotation.Angle;
-        var target = Math.Floor(from / 120) * 120 - 120;
+        var target = Math.Floor(from / MarkRestingInterval) * MarkRestingInterval - MarkRestingInterval;
         var motion = new DoubleAnimation(from, target, TimeSpan.FromMilliseconds(360))
         { EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } };
         motion.Completed += (_, _) =>

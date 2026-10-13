@@ -21,17 +21,18 @@ public partial class MainWindow : Window
     private int _markGeneration;
     private TaskCompletionSource? _markSettled;
     private ClockGroup? _markClock;
-    private IEnumerable<ScaleTransform> MarkScales => [TopFootScale, RightFootScale, LeftFootScale, CenterScale];
+    private IEnumerable<ScaleTransform> MarkScales => [TopFootScale, RightFootScale, LeftFootScale, UpperRightRayScale, BottomRayScale, UpperLeftRayScale, CenterScale];
     internal bool IsBusy => _request is not null;
     internal bool IsThinking { get; private set; }
     internal void ShowExternalError(string text) { ShowFeedback(text); RecordChat("Aurora", text); }
-    public MainWindow(DesktopController controller, WidgetHost host, IPlanner planner, ScreenArea screen, string warning)
+    public MainWindow(DesktopController controller, WidgetHost host, IPlanner planner, ScreenArea screen, string warning, AgentVariantPreferences? variants = null)
     {
         InitializeComponent(); _controller = controller; _host = host; _planner = planner; _screen = screen;
         Left = screen.X + Math.Max(0, screen.Width - Width - 24);
         Top = screen.Y + Math.Max(0, screen.Height - Height - 24);
         if (warning != "") ShowFeedback(warning);
         InitializeChatHistory();
+        InitializeAgentVariant(variants);
         if (warning != "") RecordChat("Aurora", warning);
         InitializeMessageExpansion();
         Loaded += (_, _) => Request.Focus();
@@ -101,6 +102,7 @@ public partial class MainWindow : Window
     private void StartThinking()
     {
         StopMessageMotion();
+        RefreshAgentVariant();
         IsThinking = true; var generation = ++_markGeneration;
         if (!SystemParameters.ClientAreaAnimation) { AgentMark.Opacity = 0.55; return; }
         // Ease into the cycle's slowest speed (75 degrees/second).
@@ -127,8 +129,8 @@ public partial class MainWindow : Window
         ++_markGeneration;
         if (!SystemParameters.ClientAreaAnimation || !ThinkingRotation.HasAnimatedProperties) return Task.CompletedTask;
         var from = ThinkingRotation.Angle;
-        // The three identical feet have three equivalent resting orientations.
-        var target = Math.Round(from / 120) * 120;
+        // Both marks settle at an equivalent orientation for their symmetry.
+        var target = Math.Round(from / MarkRestingInterval) * MarkRestingInterval;
         var size = CenterScale.ScaleX;
         if (Math.Abs(target - from) < 0.1 && Math.Abs(size - 1) < 0.001) return Task.CompletedTask;
         var settled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
