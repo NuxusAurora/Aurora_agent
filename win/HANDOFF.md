@@ -1,7 +1,7 @@
 # Handoff
 
 <!-- aurora-runtime-prompt-trim:start -->
-- 2026-10-14 Aurora运行时提示已精简：执行规则/默认人格/记忆提取三段正文合计减少35.1%，无工具样本系统提示减少14.3%（字符，不是实际Token）。422网关、84本机检查及解耦复查通过；个人文件和完整记忆保持，尚未部署/发布，后续随完整网关更新生效。入口、统计方法与保留项见[提示词验证](docs/prompt-structure-verification.md#运行时提示精简2026-10-14)。
+- 2026-10-14 Aurora运行时提示已精简并部署服务器：32b7072完整网关已切换，342文件校验、health及新旧协议检查通过，账号/账本/配置保持；本机1.0.2/PID32868和更新清单1.0.4保持。422网关、84本机与22项提示检查及解耦复查通过；正文减少35.1%、无工具系统提示样本减少14.3%（字符，实际Token未测）。源码入口、备份、证据与客户端默认人格限制见[提示词验证](docs/prompt-structure-verification.md#提示精简服务器部署2026-10-14)。
 <!-- aurora-runtime-prompt-trim:end -->
 
 <!-- aurora-thinking-forward-stop:start -->

@@ -1,3 +1,9 @@
+<!-- aurora-prompt-trim-deploy:start -->
+## 当前网关：提示精简（2026-10-14）
+
+current已切换到`aurora-gateway-upload-prompt-trim-20261014-32b7072`，服务端执行/记忆提示已生效。完整包摘要、运行进程、health和新旧协议通过；账号/账本/provider、5284→5286、Nginx及更新清单保持。本机仍1.0.2，服务器客户端包仍1.0.4。备份、验证及未进行收费采样等限制见[提示精简部署](prompt-structure-verification.md#提示精简服务器部署2026-10-14)。当前状态以本节为准，下方为之前发布时的记录。
+<!-- aurora-prompt-trim-deploy:end -->
+
 <!-- aurora-desktop-organization-release:start -->
 ## 当前配套整理版本（2026-10-14）
 

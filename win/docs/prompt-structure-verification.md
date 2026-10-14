@@ -16,9 +16,24 @@ Release检查项目构建零警告/零错误；422项网关与84项AgentLoop检�
 
 解耦复查通过：检查四个变更文件及GatewayPlanner→GatewayPrompt→GatewayEngine调用链，仅文本变化；文件/快照归客户端、基础规则归服务端、Schema与校验归原模块，未增加状态、外部依赖或改变取消/失败/清理路径。真实模型语义遵循与Token用量尚未采样。
 
-源码变更尚未部署到生产网关或现用客户端；没有修改个人`soul.md`/`memory.md`。新默认人格只用于尚无人格文件的数据根，已有文件继续原样读取。执行与记忆说明随后续完整网关构建部署生效，无需裁剪个人记忆；本次未发布安装包。
+源码交付时尚未部署；用户随后明确要求部署，服务端执行/记忆提示已按下一节上线。个人`soul.md`/`memory.md`保持，新默认人格只用于后续客户端在尚无人格文件的数据根首次初始化；本次没有发布或安装客户端包。
 
-Windows服务端提示词已按职责整理，完整客户端/配套网关候选在`artifacts/prompt-structure/`。本任务不更新现用客户端、个人数据或生产服务。
+## 提示精简服务器部署（2026-10-14）
+
+从已验证提交`32b7072212493de1389e526530c93fec1b61a7cd`的干净源码快照发布完整Linux x64自包含网关。相对于生产ca1d247，服务端仅GatewayPrompt、execution.md及UserMemory提示文本变化，复用本节422/84及main上22项检查证据；Linux发布成功，内嵌execution.md与源码逐字匹配。342个清单文件上传后及部署后SHA-256均通过。
+
+在服务器统一`/var/lock/aurora-release.lock`下确认原current、零活动预留、原service相同及1.0.4清单后，使用既有`deploy-release.sh`完成切换：
+
+- 当前运行：`/opt/aurora-gateway/releases/aurora-gateway-upload-prompt-trim-20261014-32b7072`。
+- 上一版本：`/opt/aurora-gateway/releases/aurora-gateway-upload-desktop-organize-20261013-6b17-v104`。
+- 受保护备份：`/var/backups/aurora-gateway/aurora-gateway-upload-prompt-trim-20261014-32b7072`。自动失败回退沿用原脚本；成功后手动回退须核对最新用量/会话，不能直接覆盖新数据。
+- 上传目录同名位于`/home/ubuntu/`，完整候选及证据在`artifacts/gateway-prompt-trim-20261014-32b7072/`。
+
+服务与Nginx均active，运行进程exe指向新release；5284代理/5286业务均仅监听回环，两个health返回ok、provider_configured=true。原账号/账本/provider文件及credentials/service/drop-in/Nginx/更新清单摘要保持。既有隧道的旧协议及soul协议无凭据请求均返回预期401，未出现字段绑定400，未发起收费模型采样；实际Token用量和模型语义遵循仍未测。
+
+本机app/exe两包仍为1.0.2且SHA-256保持，原PID32868及路径保持；服务器客户端更新清单仍1.0.4。新模型请求即使用服务端精简规则，无需更新本机来获得这部分优化。重启会使网站内存会话失效。部署解耦复查通过：只切换完整网关，沿用协议、审批、账本与文件归属，无新增依赖或数据迁移。
+
+以下为2026-10-13职责整理时的记录：完整客户端/配套网关候选在`artifacts/prompt-structure/`，当时未更新现用客户端、个人数据或生产服务；当前部署以上方2026-10-14记录为准。
 
 ## 修改与入口
 
