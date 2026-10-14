@@ -28,6 +28,18 @@
     </Style>
   </Window.Resources>
   <Grid>
+  <Popup x:Name="TokenReminderPopup" PlacementTarget="{Binding ElementName=ChatSurface}" Placement="Top" AllowsTransparency="True" StaysOpen="True" VerticalOffset="-8" HorizontalOffset="8" PopupAnimation="None">
+    <Grid x:Name="TokenReminderBubble" Width="280" Background="Transparent">
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="8"/></Grid.RowDefinitions>
+      <Border Background="{StaticResource InputSurface}" BorderBrush="{StaticResource InputStroke}" BorderThickness="1" CornerRadius="10" Padding="14,10">
+        <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <StackPanel><TextBlock x:Name="TokenReminderTitle" Text="Token 额度提醒" Foreground="{StaticResource InputMuted}" FontSize="12"/><TextBlock x:Name="TokenReminderText" Foreground="{StaticResource InputInk}" FontSize="14" Margin="0,5,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/></StackPanel>
+          <Button x:Name="TokenReminderHide" Grid.Column="1" Content="隐藏" Style="{x:Null}" Padding="8,4" Margin="10,0,0,0" VerticalAlignment="Top" Background="{StaticResource VariantHover}" Foreground="{StaticResource InputInk}" BorderBrush="{StaticResource InputStroke}" BorderThickness="1" Cursor="Hand" Click="TokenReminderHide_OnClick" AutomationProperties.Name="隐藏Token提醒"/>
+        </Grid>
+      </Border>
+      <Path Grid.Row="1" HorizontalAlignment="Left" Margin="18,-1,0,0" Fill="{StaticResource InputSurface}" Stroke="{StaticResource InputStroke}" StrokeThickness="1" Data="M 0,0 L 8,8 L 16,0"/>
+    </Grid>
+  </Popup>
   <Border x:Name="StartupSurface" Visibility="Collapsed" Width="32" Height="32" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="6" CornerRadius="16" Background="{StaticResource InputSurface}" BorderBrush="{StaticResource InputStroke}" BorderThickness="1" IsHitTestVisible="False"/>
   <Border x:Name="ChatSurface" Height="32" VerticalAlignment="Bottom" ClipToBounds="True" Background="{StaticResource InputSurface}" BorderBrush="{StaticResource InputStroke}" BorderThickness="1" CornerRadius="16" Margin="6" Padding="12,1">
     <Grid>
@@ -85,7 +97,7 @@
       <Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
       <Button x:Name="MarkToggle" Width="32" Height="28" HorizontalAlignment="Left" VerticalAlignment="Top" Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand" Click="MarkToggle_OnClick" AutomationProperties.Name="展开聊天记录">
         <Button.RenderTransform><TranslateTransform x:Name="StartupTranslation"/></Button.RenderTransform>
-        <Button.ContextMenu><ContextMenu><MenuItem x:Name="TokenSettingsMenu" Header="登录…" IsEnabled="False" Click="TokenSettings_OnClick"/><MenuItem x:Name="RecoveryMenu" Header="恢复 Aurora 的修改…" IsEnabled="False" Click="Recovery_OnClick"/></ContextMenu></Button.ContextMenu>
+        <Button.ContextMenu><ContextMenu><MenuItem x:Name="TokenSettingsMenu" Header="登录…" IsEnabled="False" Click="TokenSettings_OnClick"/><MenuItem x:Name="TokenReminderMenu" Header="显示 Token 提醒" IsEnabled="False" Click="TokenReminderShow_OnClick"/><MenuItem x:Name="RecoveryMenu" Header="恢复 Aurora 的修改…" IsEnabled="False" Click="Recovery_OnClick"/></ContextMenu></Button.ContextMenu>
         <Button.Template><ControlTemplate TargetType="Button"><Border Background="Transparent"><ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/></Border></ControlTemplate></Button.Template>
       <Viewbox x:Name="AgentMark" Width="28" Height="28" IsHitTestVisible="False" AutomationProperties.Name="Aurora">
         <Viewbox.RenderTransform><TransformGroup><RotateTransform x:Name="TypingRotation" CenterX="14" CenterY="14"/><RotateTransform x:Name="StartupRotation" CenterX="14" CenterY="14"/></TransformGroup></Viewbox.RenderTransform>

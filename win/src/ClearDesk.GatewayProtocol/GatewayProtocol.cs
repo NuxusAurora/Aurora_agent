@@ -25,7 +25,9 @@ public sealed record GatewayReply(ActionPlan Plan, long UsedTokens,
 public sealed record GatewayError(string Code, string Message);
 public sealed record IssueTokenRequest(string Label, long TokenLimit, int ValidDays, string[] Variants);
 public sealed record TokenInfo(string Id, string Label, DateTimeOffset ExpiresAt, string[] Variants,
-    long TokenLimit, long UsedTokens, long ReservedTokens, bool Revoked);
+    long TokenLimit, long UsedTokens, long ReservedTokens, bool Revoked,
+    [property: JsonIgnore] long ReminderThreshold = 10000);
+public sealed record TokenReminderSnapshot(TokenInfo Quota, long ReminderThreshold);
 public sealed record IssuedToken(string Token, TokenInfo Info);
 
 public static class GatewayValidation
@@ -103,6 +105,21 @@ public static class GatewayValidation
 // HttpClient belongs to the caller; neither this adapter nor the server owns desktop execution.
 public sealed class GatewayClient(HttpClient http, Uri endpoint, string token)
 {
+    public async Task<TokenInfo?> InspectTokenReminderAsync(CancellationToken cancellation)
+    {
+        using var message = new HttpRequestMessage(HttpMethod.Get, new Uri(endpoint, "v1/token-reminder"));
+        message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var response = await http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellation);
+        if (response.StatusCode == HttpStatusCode.NotFound) return null; // Optional surface on older gateways.
+        if (!response.IsSuccessStatusCode) throw new InvalidOperationException("暂时无法读取Token提醒。");
+        var bytes = await GatewayValidation.ReadBoundedAsync(response.Content, 8192, cancellation);
+        var snapshot = JsonSerializer.Deserialize<TokenReminderSnapshot>(bytes, JsonData.Options);
+        if (snapshot?.Quota is not { } quota || snapshot.ReminderThreshold is < 0 or > 1_000_000_000_000 ||
+            quota.Revoked || quota.ExpiresAt <= DateTimeOffset.UtcNow || quota.TokenLimit < 0 || quota.UsedTokens < 0 || quota.ReservedTokens < 0 ||
+            quota.Variants is not { Length: > 0 and <= 2 } || quota.Variants.Any(v => v is not ("light" or "pro")))
+            throw new InvalidDataException("服务器没有返回有效的额度提醒。");
+        cancellation.ThrowIfCancellationRequested(); return quota with { ReminderThreshold = snapshot.ReminderThreshold };
+    }
     // Validates the caller's token without starting a paid model request.
     public async Task<TokenInfo> InspectTokenAsync(CancellationToken cancellation)
     {
@@ -116,7 +133,7 @@ public sealed class GatewayClient(HttpClient http, Uri endpoint, string token)
         var bytes = await GatewayValidation.ReadBoundedAsync(response.Content, 8192, cancellation);
         var info = JsonSerializer.Deserialize<TokenInfo>(bytes, JsonData.Options);
         if (info is null || info.Revoked || info.ExpiresAt <= DateTimeOffset.UtcNow || info.TokenLimit < 0 ||
-            info.UsedTokens < 0 || info.ReservedTokens < 0 || info.Variants is not { Length: > 0 and <= 2 } ||
+            info.UsedTokens < 0 || info.ReservedTokens < 0 || info.ReminderThreshold is < 0 or > 1_000_000_000_000 || info.Variants is not { Length: > 0 and <= 2 } ||
             info.Variants.Any(value => value is not ("light" or "pro")))
             throw new InvalidDataException("服务器没有返回有效的令牌信息。");
         cancellation.ThrowIfCancellationRequested();

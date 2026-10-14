@@ -38,6 +38,7 @@ public partial class MainWindow : Window
         if (warning != "") RecordChat("Aurora", warning);
         InitializeMessageExpansion();
         InitializeTypingMotion();
+        InitializeIdleHints();
         ShowConversationWarning();
         Loaded += (_, _) => Request.Focus();
         Closed += (_, _) => { CloseMessageExpansion(); ResetMark(); };
@@ -57,6 +58,7 @@ public partial class MainWindow : Window
     }
     public async Task<(ActionPlan? Plan, ExecutionReport? Report)> RunRequestAsync(string text)
     {
+        RecordIdleHintActivity();
         CompleteStartupMotion(false);
         DismissStartupWelcome();
         StopTypingMotion();
@@ -109,7 +111,7 @@ public partial class MainWindow : Window
         {
             IsThinking = false;
             try { if (!_closeAfterRequest && !quitting) await SettleMarkAsync(); }
-            finally { ResetMark(); _request = null; if (_closeAfterRequest) Close(); else { ShowConversationWarning(); QueueMessageRefresh(); } }
+            finally { ResetMark(); _request = null; if (_closeAfterRequest) Close(); else { ShowConversationWarning(); QueueMessageRefresh(); _ = RefreshTokenReminderAsync(); } }
         }
         return (null, null);
     }

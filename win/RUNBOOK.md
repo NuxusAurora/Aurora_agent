@@ -1,4 +1,18 @@
 # 运行说明
+<!-- aurora-token-reminder:start -->
+## Token提醒与整圈展开
+
+个人网页 `/client/#usage` 的「低额度提醒」可保存数额，默认10000 Token，0关闭。低余额气泡显示在Aurora上方，可点「隐藏」；右键Aurora图标→「显示 Token 提醒」恢复，数额变更最多30秒同步。余额为正可继续请求，耗尽后的付费请求仍拒绝；点击标志展开聊天，light/pro均完整旋转一圈。
+
+入口为TokenLedger/ClientAccess、独立 `/v1/token-reminder` / GatewayClient、MainWindow.TokenReminder与DesktopLayer.Popup、MainWindow.MessageExpansion。完整客户端/配套网关候选为 `artifacts/token-reminder/app/` / `gateway/`，未替换正式运行版本；独立复验命令、持久化、实际预览、结算边界与证据集中见[Token提醒验证](docs/token-reminder-verification.md)。
+<!-- aurora-token-reminder:end -->
+
+
+<!-- aurora-idle-hints:start -->
+## 空闲小提示
+
+Windows空闲5分钟后显示一条提示，12秒自动收起，点×或开始输入立即隐藏；每次连续空闲只显示一次，轮换新对话省Token、创建小组件及「小提示不会消耗 Token」。全部本地显示，不调用模型。入口`MainWindow.IdleHints.cs`/`IdleHintSchedule.cs`，候选`artifacts/idle-hints/app/Aurora.exe`；`--idle-hints-smoke`、53项检查、实际预览和桌面挂载保留项见[空闲提示验证](docs/idle-hints-verification.md)。本次未替换正式运行包。
+<!-- aurora-idle-hints:end -->
 
 <!-- aurora-all-features-release:start -->
 ## 当前完整正式版（2026-10-13）

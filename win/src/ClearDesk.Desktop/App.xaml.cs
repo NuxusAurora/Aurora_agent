@@ -49,6 +49,7 @@ public partial class App : Application
         if (e.Args is ["--agent-visual-fixture", var visualFixture]) { AgentInteractionProbe.ShowFixture(Path.GetFullPath(visualFixture)); return; }
         if (e.Args is ["--agent-interaction-smoke", var interactionOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = AgentInteractionProbe.RunAsync(Path.GetFullPath(interactionOutput)); return; }
         if (e.Args is ["--taskbar-smoke", var taskbarOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = TaskbarAvoidanceProbe.RunAsync(Path.GetFullPath(taskbarOutput)); return; }
+        if (e.Args is ["--idle-hints-smoke", var idleOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = IdleHintProbe.RunAsync(Path.GetFullPath(idleOutput)); return; }
         if (e.Args is ["--recovery-smoke", var recoveryOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = RecoveryProbe.RunAsync(Path.GetFullPath(recoveryOutput)); return; }
         if (e.Args is ["--native-tools-smoke", var toolOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = NativeToolsProbe.RunAsync(Path.GetFullPath(toolOutput)); return; }
         if (e.Args is ["--desktop-create-smoke", var createOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = DesktopCreationProbe.RunAsync(Path.GetFullPath(createOutput)); return; }
@@ -56,9 +57,10 @@ public partial class App : Application
         var variantTest = e.Args.Length == 2 && e.Args[0] == "--variant-smoke";
         var typingTest = e.Args.Length == 2 && e.Args[0] == "--typing-smoke";
         var startupTest = e.Args.Length == 2 && e.Args[0] == "--startup-smoke";
+        var tokenReminderTest = e.Args.Length == 2 && e.Args[0] == "--token-reminder-smoke";
         var dockIconTest = e.Args.Length == 2 && e.Args[0] == "--dock-icon-smoke";
         var connectionTest = e.Args.Length == 2 && e.Args[0] == "--connection-smoke";
-        var messageTest = startupTest || typingTest || variantTest || dockIconTest || connectionTest || e.Args.Length == 2 && e.Args[0] is "--message-smoke" or "--message-close-smoke";
+        var messageTest = tokenReminderTest || startupTest || typingTest || variantTest || dockIconTest || connectionTest || e.Args.Length == 2 && e.Args[0] is "--message-smoke" or "--message-close-smoke";
         var probeSuffix = messageTest ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(e.Args[1]))))[..12] : "";
         _instance = new Mutex(true, dockHitTest ? "Local\\ClearDeskDockHitProbe" : messageTest ? "Local\\ClearDeskMessageProbe-" + probeSuffix : "Local\\ClearDeskDesktopAgent", out var first);
         if (!first) { MessageBox.Show("Aurora已经在运行。按 Win+D 可看到桌面对话入口。", "Aurora"); Shutdown(); return; }
@@ -139,10 +141,19 @@ public partial class App : Application
                 finally { Shutdown(); }
             });
             if (!connectionTest) window.BindGatewayConnection(dataRoot, CreatePlanner);
+            if (!messageTest) window.BindTokenReminder(async cancellation =>
+            {
+                var connection = GatewaySettings.Load(dataRoot);
+                if (connection is null) return null;
+                _gatewayHttp ??= new(new System.Net.Http.SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
+                    { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
+                return await new ClearDesk.GatewayProtocol.GatewayClient(_gatewayHttp, connection.Endpoint, connection.Token).InspectTokenReminderAsync(cancellation);
+            });
             if (e.Args.Length == 0 || e.Args[0] == "--recovery-restart")
                 window.PrepareStartup(new StartupGreetingPreferences(dataRoot), startupSettings?.Username);
             window.Show();
             desktop.Attach(window, window.Left, window.Top, 6, 16, viewportHeight: window.PresentedHeight, avoidTaskbar: true);
+            desktop.BindPopup(window, window.TokenReminderPopup);
             window.BindInputReveal(height => desktop.Reveal(window, height, window.PresentedWidth));
             window.StartStartup(width => desktop.Reveal(window, window.PresentedHeight, width));
             _looks.Start();
@@ -166,7 +177,9 @@ public partial class App : Application
                 _ = DesktopLookProbe.RunAsync(Path.GetFullPath(e.Args[1]), e.Args[0], _looks, dock, icons, window, controller);
             if (e.Args.Length == 2 && e.Args[0] == "--input-smoke")
                 _ = InputProbe.RunAsync(Path.GetFullPath(e.Args[1]), window, controller);
-            if (startupTest)
+            if (tokenReminderTest)
+                _ = TokenReminderProbe.RunAsync(Path.GetFullPath(e.Args[1]), window);
+            else if (startupTest)
                 _ = StartupMotionProbe.RunAsync(Path.GetFullPath(e.Args[1]), window, desktop, controller, _host, inputScreen);
             else if (typingTest)
                 _ = TypingMotionProbe.RunAsync(Path.GetFullPath(e.Args[1]), window);
