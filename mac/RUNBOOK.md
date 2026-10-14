@@ -18,7 +18,7 @@
 
 ## 客户端
 
-macOS13+，arm64/x64。1.1.0包位于artifacts/1.1.0-sync，解压后运行「安装 Aurora.command」。升级先本人退出旧版并确认，旧应用保留备份，数据保留。对外分发需用户Developer ID签名/公证；ad-hoc不能取代公证。首次安全检查按macOS正常允许打开流程，不关闭Gatekeeper。
+macOS13+，arm64/x64。旧的1.1.0 ZIP位于artifacts/1.1.0-sync，其中`.command`安装入口可能被macOS隔离策略拦截，不再推荐。实际Mac执行`npm ci && npm run package`会直接生成DMG，打开后把Aurora拖到Applications。升级前本人退出旧版，用户数据保留。对外分发需用户Developer ID签名/公证；ad-hoc不能取代公证。首次安全检查按macOS正常允许打开流程，不关闭Gatekeeper。
 
 源码开发需要 Node.js 22+：在 `mac/` 执行 `npm ci`、`npm start`。`启动Aurora.command` 是源码启动入口。若运行时下载受网络影响，使用已打包 ZIP；不安装历史工具或更改系统代理。
 
@@ -58,6 +58,6 @@ Mac上建立SSH通道：`ssh -N -o ExitOnForwardFailure=yes -i ~/.ssh/nuxusauror
 
 在实际Mac执行`AURORA_MAC_TEST_DATA=<独立空目录> electron scripts/runtime-check.cjs`验证浏览器/CSP/图片（不是系统硬件验收）；同样的隔离环境运行`electron scripts/app-check.cjs`验证主进程状态/插话/会话批准/归档，网关/加密/对话框为fixture。网关界面fixture命令：`dotnet run --project server/tests/Aurora.MacGatewayChecks.csproj -c Release -- --preview <独立空目录>`，只监听5287、模拟供应商，fixture账号仅在测试源码中，不用于生产。
 
-`npm run package`需要Python3/curl；锁定官方Electron44.7.0并校验官方SHASUMS256，默认生成M系列arm64 ZIP/.sha256。`AURORA_PACKAGE_ARCH`默认arm64，可显式选择其他架构；`AURORA_PACKAGE_CACHE`指定任务缓存，`AURORA_PACKAGE_OUTPUT`指定输出（默认artifacts/1.1.0），`PYTHON`可指定解释器。校验全部app/ui源码、版本、Mach-O、Unix权限、框架链接与ZIP CRC。
+`npm run package`需要Python3/curl；锁定官方Electron44.7.0并校验官方SHASUMS256。Windows构建主机只生成ZIP/.sha256；实际Mac还会对应用做本机ad-hoc签名并以`hdiutil`直接生成DMG/.sha256，同时验证应用签名和DMG。`AURORA_PACKAGE_ARCH`默认arm64（DMG单独命令默认当前Mac架构），可显式选择其他架构；`AURORA_PACKAGE_CACHE`指定任务缓存，`AURORA_PACKAGE_OUTPUT`指定输出（默认artifacts/1.1.0），`PYTHON`可指定解释器。已有ZIP时可在实际Mac执行`npm run package:dmg`只生成DMG。Developer ID签名和Apple公证是独立的正式发布步骤，当前命令不冒充该流程。校验全部app/ui源码、版本、Mach-O、Unix权限、框架链接、ZIP CRC、签名及DMG结构。
 
 真实Mac验收：解压/本机签名/启动；账号登录、取消与重启恢复；短条/展开/缩小/快速反向/减少动画；时钟/小猫及歌曲暂停/停止/LRC；底栏原生图标/拖入/排序/拖出；工作区写读、外部拒绝、zsh取消进程组；辅助功能先列窗口再检查/设置/调用并重检、过期身份拒绝；截图实际PNG。完成前不能把Windows检查当作该验收。

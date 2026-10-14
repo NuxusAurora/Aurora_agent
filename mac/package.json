@@ -4,7 +4,7 @@
   "scripts": {
     "start": "electron .", "test": "node --test tests/*.test.cjs",
     "check": "node scripts/check.cjs", "preview": "node scripts/preview.cjs",
-    "package": "node scripts/package.cjs"
+    "package": "node scripts/package.cjs", "package:dmg": "node scripts/dmg.cjs"
   },
   "devDependencies": { "electron": "44.7.0" },
   "engines": { "node": ">=22" }

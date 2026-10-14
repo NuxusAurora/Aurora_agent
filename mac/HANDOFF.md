@@ -1,6 +1,7 @@
 # Handoff
 
 ## Completed
+- 2026-10-14新增Mac原生DMG打包入口：实际Mac执行`npm run package`会在ZIP组装后签名`.app`、生成并验证DMG，不再要求用户运行容易被隔离策略拦截的`.command`；已有ZIP可用`npm run package:dmg`转换。56项Node测试与JS语法检查通过。当前Windows主机不能运行`codesign`/`hdiutil`，DMG实物与Mac Gatekeeper行为仍须在真实Mac验证；默认ad-hoc签名不等于Developer ID公证。
 - 2026-10-14配套Mac网关已部署111.229.103.70，回环5285、共享身份模式。Windows5284/Nginx保持，5286后端按用户授权切换一次。原账号/API key/额度共用，模型配置独立复制；实际零额度令牌两端查询/撤销验证通过，没有收费模型调用。Mac1.1.0客户端协议保持兼容，安装入口另由DMG修复任务处理。目录、回执和回退边界见[共享部署验证](docs/shared-account-verification.md)。
 - 2026-10-14 Mac1.1.0同步Windows ed65895、b08e284多模型及76bdede流式进度/插话：完整对话/归档、Markdown人格/记忆、任务检查点、账号/key、50工具、流式进度/处理中插话/会话一键批准、独立浏览器、沙箱组件、壁纸/整桌整理、选择恢复、手动更新及动效。M系列arm64包和配套.NET10网关在artifacts/1.1.0-sync，同步当时未部署，后续网关上线见上一条；客户端未安装。来源、摘要及解耦保留项见[同步记录](docs/windows-sync.md)。
 - 本轮54项Node、33项Mac网关及JS语法通过；18项真实Electron浏览器/沙箱/图片/取消检查使用Windows的43.4.0软件离屏替换运行时，不证明44.7.0 Mac硬件。9项真实主进程衔接fixture通过（加密/网络/确认为替身）。实际网页预览检查聊天/pro/多行/失败、登录/key、恢复、更新、提示及多模型管理。
@@ -14,7 +15,7 @@
 - artifacts/和node_modules/为本地生成物，按规则不提交。
 
 ## Next
-- 在实际 Mac 解压后运行安装脚本，完成 RUNBOOK.md 中的硬件验收；Developer ID签名/公证需要Mac和用户证书。
+- 在实际Mac运行`npm ci && npm run package`取得DMG并完成拖入Applications、首次启动及RUNBOOK.md中的硬件验收；Developer ID签名/公证需要Mac和用户证书。
 - 在Mac建立5285的SSH通道，使用既有Windows账号/API key验证客户端端到端；配套服务已上线且共享额度，未替用户安装客户端或发起收费模型请求。Mac更新清单/包未发布，手动更新入口会如实显示不可用。
 
 ## Other
