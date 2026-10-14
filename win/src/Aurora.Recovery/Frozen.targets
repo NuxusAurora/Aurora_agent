@@ -1,6 +1,6 @@
 <Project>
   <ItemGroup>
-    <_FrozenRecovery Include="$(MSBuildThisFileDirectory)RecoveryJournal.cs"><ExpectedHash>46D00C482A6F61C3F96DC8E1930E4D5949D0B0A642D6E5758313DFC406B7A76C</ExpectedHash></_FrozenRecovery>
+    <_FrozenRecovery Include="$(MSBuildThisFileDirectory)RecoveryJournal.cs"><ExpectedHash>D30CC7C1FE7B6C4C8FECC5921990B4777478927C10D6F5856F18495CADB2BA5E</ExpectedHash></_FrozenRecovery>
     <_FrozenRecovery Include="$(MSBuildThisFileDirectory)Aurora.Recovery.csproj"><ExpectedHash>818892F23A3440E74ECF77BD76862E21F6A31F5CD9C43D21C72E0F0114CA2B53</ExpectedHash></_FrozenRecovery>
     <_FrozenRecovery Include="$(MSBuildThisFileDirectory)AGENTS.md"><ExpectedHash>3587ACCFF928BA6FB1ACF32778B94B480A5DF53F8A632ABE4ABAA52F28B6D0E7</ExpectedHash></_FrozenRecovery>
   </ItemGroup>

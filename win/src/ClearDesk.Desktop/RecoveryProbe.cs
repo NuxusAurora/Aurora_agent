@@ -36,18 +36,69 @@ internal static class RecoveryProbe
             window = new RecoveryWindow(journal,"fixture_user",()=>reloaded=true) { Left=-10000,Top=-10000,WindowStartupLocation=WindowStartupLocation.Manual,ShowInTaskbar=false };
             window.Show(); await Application.Current.Dispatcher.InvokeAsync(()=>{},System.Windows.Threading.DispatcherPriority.Render);
             Capture(window,Path.Combine(root,"recovery-password.png"));
-            var passwordBox=(PasswordBox)window.FindName("Password");var button=(Button)window.FindName("Restore");var status=(TextBlock)window.FindName("StatusText");
-            Check(button.IsEnabled,"password-enabled window for current client account");
+            var passwordBox=(PasswordBox)window.FindName("Password");var button=(Button)window.FindName("Restore");var allButton=(Button)window.FindName("RestoreAll");var status=(TextBlock)window.FindName("StatusText");
+            Check(!button.IsEnabled && allButton.IsEnabled && passwordBox.IsEnabled,"no default selection; selected replay disabled while restore-all is available");
+            var selections=Checkboxes(window).ToArray();
+            Check(selections.Length==4 && selections.Count(box=>box.IsEnabled)==3,"actual checklist contains file, mode, icons and disabled irreversible action");
+            var fileBox=selections.Single(box=>box.DataContext is RecoverySelection choice && choice.Target==RecoveryJournal.FileTarget(target));
+            fileBox.IsChecked=true;
+            Check(button.IsEnabled && ((TextBlock)window.FindName("SelectionText")).Text=="已选 1 项","checkbox interaction updates selected scope and action state");
+            Capture(window,Path.Combine(root,"recovery-selection.png"));
+            var modeBox=selections.Single(box=>box.DataContext is RecoverySelection choice && choice.Target==RecoveryJournal.FileTarget(Path.Combine(files,"agent-variant.txt")));
+            modeBox.IsChecked=true;
+            Check(((TextBlock)window.FindName("SelectionText")).Text=="已选 2 项","multiple checkboxes compose selected scope");
+            Capture(window,Path.Combine(root,"recovery-multiple.png"));modeBox.IsChecked=false;
+            window.Width=520;window.Height=450;window.UpdateLayout();
+            var actionOrigin=button.TranslatePoint(new Point(),window);
+            Check(actionOrigin.X>=0 && actionOrigin.Y>=0 && actionOrigin.X+button.ActualWidth<=window.ActualWidth && actionOrigin.Y+button.ActualHeight<=window.ActualHeight,"minimum window size keeps actions visible with scrollable target list");
+            Capture(window,Path.Combine(root,"recovery-minimum.png"));window.Width=620;window.Height=640;window.UpdateLayout();
             passwordBox.Password="WrongFixture!234";button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await WaitAsync(()=>button.IsEnabled); Check(passwordBox.Password.Length==0 && File.ReadAllText(target)=="修改后" && status.Text.Contains("验证未通过"),"failed password clears input, preserves file and permits retry");
             Capture(window,Path.Combine(root,"recovery-failure.png"));
             passwordBox.Password="FixturePassword!234";button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await WaitAsync(()=>status.Text.StartsWith("已恢复",StringComparison.Ordinal));
-            Check(File.ReadAllText(target)=="原始文件" && before!.SequenceEqual(iconAdapter.Read("icons:desktop")!),"UI-triggered kernel replays file and injected Windows icon adapter");
-            Check(new AgentVariantPreferences(files).Current==AgentVariant.Light,"restore preserves and reloads original agent variant preference");
-            Check(passwordBox.Password.Length==0 && authCount==2 && !button.IsEnabled,"every restore rechecks password and disables repeated replay after results");
+            Check(File.ReadAllText(target)=="原始文件" && !before!.SequenceEqual(iconAdapter.Read("icons:desktop")!),"UI-triggered selected replay restores file and leaves unselected icons unchanged");
+            Check(new AgentVariantPreferences(files).Current==AgentVariant.Pro && journal.Summary.Recoverable==2,"unselected preference and durable pending records survive selected replay");
+            Check(passwordBox.Password.Length==0 && authCount==2 && !button.IsEnabled && !allButton.IsEnabled,"every restore rechecks password and disables both replay actions after results");
             var results=(ListBox)window.FindName("Results");Check(results.Items.Count==1,"opaque operation is listed in actual result control");
             Capture(window,Path.Combine(root,"recovery-results.png"));window.Close();window=null;Check(reloaded,"closing restored window requests reload");
+            window = new RecoveryWindow(journal,"fixture_user",()=>{}) { Left=-10000,Top=-10000,WindowStartupLocation=WindowStartupLocation.Manual,ShowInTaskbar=false };
+            window.Show(); window.UpdateLayout();
+            passwordBox=(PasswordBox)window.FindName("Password");allButton=(Button)window.FindName("RestoreAll");status=(TextBlock)window.FindName("StatusText");
+            passwordBox.Password="FixturePassword!234";allButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await WaitAsync(()=>status.Text.StartsWith("已恢复",StringComparison.Ordinal));
+            Check(before!.SequenceEqual(iconAdapter.Read("icons:desktop")!) && new AgentVariantPreferences(files).Current==AgentVariant.Light && authCount==3,"restore-all button reauthenticates and replays every remaining recoverable target");
+            Capture(window,Path.Combine(root,"recovery-all-results.png"));window.Close();window=null;
+            window = new RecoveryWindow(journal,"fixture_user",()=>{}) { Width=520,Height=450,Left=-10000,Top=-10000,WindowStartupLocation=WindowStartupLocation.Manual,ShowInTaskbar=false };
+            window.Show();window.UpdateLayout();
+            Check(!((Button)window.FindName("Restore")).IsEnabled && !((Button)window.FindName("RestoreAll")).IsEnabled && ((TextBlock)window.FindName("StatusText")).Text=="暂无可恢复项","irreversible-only journal disables both actions with explicit empty state");
+            Capture(window,Path.Combine(root,"recovery-unrecoverable.png"));window.Close();window=null;
+            using(var empty=new RecoveryJournal(Path.Combine(root,"empty-journal"),codec,(_,_)=>Task.CompletedTask))
+            {
+                window=new RecoveryWindow(empty,"fixture_user",()=>{}) { Left=-10000,Top=-10000,WindowStartupLocation=WindowStartupLocation.Manual,ShowInTaskbar=false };
+                window.Show();window.UpdateLayout();
+                Check(((ListBox)window.FindName("Choices")).Items.Count==0 && !((PasswordBox)window.FindName("Password")).IsEnabled,"empty journal renders without a password-enabled recovery action");
+                Capture(window,Path.Combine(root,"recovery-empty.png"));window.Close();window=null;
+            }
+            var deniedTarget=Path.Combine(files,"no-account.txt");journal.FileChange(deniedTarget,"no account",Encoding.UTF8.GetBytes("pending"),()=>File.WriteAllText(deniedTarget,"pending"));
+            window=new RecoveryWindow(journal,null,()=>{}) { Left=-10000,Top=-10000,WindowStartupLocation=WindowStartupLocation.Manual,ShowInTaskbar=false };
+            window.Show();window.UpdateLayout();
+            Check(!((Button)window.FindName("RestoreAll")).IsEnabled && !((PasswordBox)window.FindName("Password")).IsEnabled && ((TextBlock)window.FindName("AccountText")).Text.Contains("先登录"),"signed-out window cannot invoke either recovery action");
+            Capture(window,Path.Combine(root,"recovery-signed-out.png"));window.Close();window=null;
+            using(var slow=new RecoveryJournal(Path.Combine(root,"cancel-journal"),codec,async (_,token)=>await Task.Delay(5000,token)))
+            {
+                var cancelledTarget=Path.Combine(files,"cancel.txt");File.WriteAllText(cancelledTarget,"before");
+                slow.FileChange(cancelledTarget,"cancel fixture",Encoding.UTF8.GetBytes("after"),()=>File.WriteAllText(cancelledTarget,"after"));
+                var closedReload=false;
+                window=new RecoveryWindow(slow,"fixture_user",()=>closedReload=true) { Left=-10000,Top=-10000,WindowStartupLocation=WindowStartupLocation.Manual,ShowInTaskbar=false };
+                window.Show();window.UpdateLayout();
+                var closingWindow=window;passwordBox=(PasswordBox)window.FindName("Password");passwordBox.Password="FixturePassword!234";
+                ((Button)window.FindName("RestoreAll")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Check(!((ListBox)window.FindName("Choices")).IsEnabled && !((Button)window.FindName("RestoreAll")).IsEnabled,"running verification freezes selection and both actions");
+                closingWindow.Close();await WaitAsync(()=>!closingWindow.IsVisible);
+                Check(File.ReadAllText(cancelledTarget)=="after" && passwordBox.Password.Length==0 && closedReload,"close during authentication cancels without replay, clears password and completes reload lifecycle");
+                window=null;
+            }
             var groupRoot=Path.Combine(root,"group");Directory.CreateDirectory(groupRoot);
             var lookPath=Path.Combine(groupRoot,"look.json");var entriesPath=Path.Combine(groupRoot,"dock-entries.json");
             File.WriteAllText(lookPath,"look-old");File.WriteAllText(entriesPath,"entries-old");
@@ -80,6 +131,12 @@ internal static class RecoveryProbe
     }
     private static async Task WaitAsync(Func<bool> condition)
     { for(var i=0;i<100;i++){if(condition())return;await Task.Delay(20);}throw new TimeoutException("恢复窗口未完成预期状态。"); }
+    private static IEnumerable<CheckBox> Checkboxes(DependencyObject root)
+    {
+        if(root is CheckBox checkbox) yield return checkbox;
+        for(var i=0;i<VisualTreeHelper.GetChildrenCount(root);i++)
+            foreach(var child in Checkboxes(VisualTreeHelper.GetChild(root,i)))yield return child;
+    }
     private static void Capture(Window window,string path)
     {
         window.UpdateLayout();var bitmap=new RenderTargetBitmap((int)window.ActualWidth,(int)window.ActualHeight,96,96,PixelFormats.Pbgra32);bitmap.Render(window);

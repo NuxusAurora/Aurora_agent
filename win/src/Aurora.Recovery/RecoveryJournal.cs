@@ -16,6 +16,7 @@ public interface IRecoveryTarget
 public sealed record RecoveryItem(string Label, string Target, string Outcome);
 public sealed record RecoveryReport(int Restored, RecoveryItem[] Remaining);
 public sealed record RecoverySummary(int Recoverable, int Unconfirmed, int Irreversible, DateTimeOffset? StartedAt);
+public sealed record RecoveryChoice(string Target, string Label, int Records, int Unconfirmed, bool CanRestore);
 public sealed class RecoveryAuthenticationException(string message, Exception inner) : InvalidOperationException(message, inner);
 
 // Trusted composition supplies account verification and platform adapters.
@@ -85,6 +86,21 @@ public sealed class RecoveryJournal : IDisposable
     {
         lock (_gate) { Available(); Add(new(Guid.NewGuid().ToString("N"), DateTimeOffset.UtcNow, "opaque:" + Guid.NewGuid().ToString("N"), Label(label), null, null, true, false, true)); }
     }
+    public RecoveryChoice[] Choices
+    {
+        get
+        {
+            lock (_gate)
+            {
+                ObjectDisposedException.ThrowIf(_disposed, this);
+                // Metadata only; never read targets or expose snapshots to the caller.
+                return _entries.Reverse().Where(e => !e.Restored)
+                    .GroupBy(e => e.Target, StringComparer.OrdinalIgnoreCase)
+                    .Select(group => new RecoveryChoice(group.Key, group.First().Label, group.Count(),
+                        group.Count(e => !e.Confirmed), group.All(e => !e.Irreversible))).ToArray();
+            }
+        }
+    }
     public string Begin(string target, string label, byte[]? expectedAfter = null, bool knownAfter = false)
     {
         lock (_gate)
@@ -117,12 +133,26 @@ public sealed class RecoveryJournal : IDisposable
         }
     }
     public static string FileTarget(string path) => "file:" + Path.GetFullPath(path);
-    public async Task<RecoveryReport> RestoreAllAsync(string password, CancellationToken cancellation)
+    public Task<RecoveryReport> RestoreAllAsync(string password, CancellationToken cancellation) => RestoreAsync(password, null, cancellation);
+    public Task<RecoveryReport> RestoreSelectedAsync(string password, IReadOnlyCollection<string> targets, CancellationToken cancellation)
+    {
+        ArgumentNullException.ThrowIfNull(targets);
+        var selected = new HashSet<string>(targets, StringComparer.OrdinalIgnoreCase);
+        if (selected.Count == 0 || selected.Any(string.IsNullOrWhiteSpace)) throw new ArgumentException("请选择有效的恢复目标。", nameof(targets));
+        return RestoreAsync(password, selected, cancellation);
+    }
+    private async Task<RecoveryReport> RestoreAsync(string password, HashSet<string>? selected, CancellationToken cancellation)
     {
         await _replay.WaitAsync(cancellation);
         try
         {
-            lock (_gate) { Available(); _restoring = true; }
+            lock (_gate)
+            {
+                Available();
+                if (selected is not null && selected.Any(target => !_entries.Any(e => !e.Restored && !e.Irreversible && selected.Comparer.Equals(e.Target, target))))
+                    throw new ArgumentException("恢复目标已失效，请重新打开恢复窗口。", nameof(selected));
+                _restoring = true;
+            }
             // No target access or mutation before current-account password verification succeeds.
             try { await _authenticate(password, cancellation); }
             catch (OperationCanceledException) { throw; }
@@ -134,6 +164,9 @@ public sealed class RecoveryJournal : IDisposable
             {
                 cancellation.ThrowIfCancellationRequested();
                 if (entry.Irreversible) { results.Add(new(entry.Label, "外部操作", "无法保证撤销；操作可能已执行")); continue; }
+                // A selection covers the complete active history of each target.
+                // Unselected targets are never read, written or marked restored.
+                if (selected is not null && !selected.Contains(entry.Target)) continue;
                 if (blocked.Contains(entry.Target)) { results.Add(new(entry.Label, entry.Target, "该目标有较新的冲突或失败，保留早期记录")); continue; }
                 try
                 {

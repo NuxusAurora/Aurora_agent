@@ -52,6 +52,7 @@ using (var journal = new RecoveryJournal(data, codec, Authenticate))
 var corrupt = File.ReadAllBytes(Path.Combine(data,"journal.bin")); corrupt[^1] ^= 1; File.WriteAllBytes(Path.Combine(data,"journal.bin"),corrupt);
 await Reject(() => Task.Run(() => { using var journal = new RecoveryJournal(data,codec,Authenticate); }), "tampered ciphertext is rejected without resetting the journal");
 Check(File.ReadAllBytes(Path.Combine(data,"journal.bin")).SequenceEqual(corrupt), "corrupted source remains available for investigation");
+await SelectiveRecoveryChecks.RunAsync(root, Check);
 var toolData = Path.Combine(root,"tools");
 using (var journal = new RecoveryJournal(Path.Combine(root,"failed-backup"),codec,Authenticate))
 {

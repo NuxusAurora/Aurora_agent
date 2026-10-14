@@ -1,5 +1,11 @@
 # 运行说明
 
+<!-- aurora-selective-recovery:start -->
+## 可选恢复
+
+恢复窗口可按文件或设置目标勾选，点「恢复所选」；点「恢复所有」则处理全部记录，两者都验证当前客户端账号密码。桌面配置组整体恢复，未选目标保持待恢复。入口为`RecoveryWindow`与`RecoveryJournal.Choices/RestoreSelectedAsync`；独立完整候选为`artifacts/selective-recovery/app/Aurora.exe`，未替换正式运行包。专项检查、`--recovery-smoke`、日志保护与106/25/2项验证证据见[恢复验证](docs/recovery-verification.md#可选恢复2026-10-13)。
+<!-- aurora-selective-recovery:end -->
+
 <!-- aurora-login-chrome:start -->
 ## 登录窗口标题栏与图标
 

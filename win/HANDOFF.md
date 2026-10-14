@@ -1,6 +1,10 @@
 # Handoff
 
 ## Completed
+
+<!-- aurora-selective-recovery:start -->
+- 2026-10-13 可选恢复：原生清单默认不勾选，支持按目标多选及「恢复所选 / 恢复所有」，统一验证当前账号密码；未选项零目标读写，同目标历史/桌面配置组整体逆序恢复。用户明确授权本次最小封存内核修改及摘要更新，原门禁保持。106恢复/账号、25实际WPF/适配器和2封存拒绝检查通过，Release独立候选与各状态PNG已检查，解耦复查通过。候选在artifacts/selective-recovery/app，未替换正式运行包；范围、命令、证据与真实Shell回放保留项集中见[恢复验证](docs/recovery-verification.md#可选恢复2026-10-13)。
+<!-- aurora-selective-recovery:end -->
 <!-- aurora-login-chrome:start -->
 - 2026-10-13 登录窗口顶部与图标：白色系统标题栏改为深灰品牌标题栏，三个角块12秒一圈、中央固定；正式ICO九尺寸。独立Release、40项WPF登录/原生命中/动效清理通过，原生200%及多尺寸渲染/动效预览已检查，解耦复查通过。独立候选在artifacts/login-chrome，未覆盖其他任务占用的正式包；来源、复验和减少动画实机切换保留项见[登录标题栏验证](docs/login-chrome-verification.md)。
 <!-- aurora-login-chrome:end -->
