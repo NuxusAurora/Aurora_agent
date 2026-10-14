@@ -1,5 +1,7 @@
 # 运行说明
 
+公网更新与默认登录入口为 `https://111.229.103.70/`；1.0.5不依赖用户SSH隧道，登录不显示地址，仅「更多功能→更新」检查安装。静态片段、代理契约、部署脚本及验证状态见[公网连接验证](docs/public-https-verification.md)。现用旧版安装前仍沿用旧入口。
+
 <!-- aurora-thinking-forward-stop:start -->
 AI回复结束后，角块沿原方向停到前方120°/60°对称正位。服务器修复版为1.0.3，本机保留旧版，手动「更多功能→更新→安装并重启」生效。源码为MainWindow.xaml.cs的SettleMarkAsync；`--typing-smoke <独立目录>`检查收尾和打字行为。兼容发布、逐帧证据及安装待验收见[请求同向归位](docs/thinking-forward-stop-verification.md)。
 <!-- aurora-thinking-forward-stop:end -->

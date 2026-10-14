@@ -30,7 +30,6 @@ public partial class GatewayConnectionWindow : Window
         _login = login ?? ((endpoint, cancellation) => BrowserAccountLogin.LoginAsync(_http, endpoint, cancellation));
         _logout = logout ?? ((settings, cancellation) => AccountProtocol.LogoutAsync(_http, settings.Endpoint, settings.Token, cancellation));
         _inspect = inspectKey ?? ((settings, cancellation) => new GatewayClient(_http, settings.Endpoint, settings.Token).InspectTokenAsync(cancellation));
-        EndpointInput.Text = saved?.Endpoint.AbsoluteUri ?? "http://127.0.0.1:5284/";
         UpdateSavedState();
         if (saved?.Username is { } name) SetStatus(saved.SessionExpiresAt <= DateTimeOffset.UtcNow ? "登录已到期" : "已登录 " + name);
         else if (saved is not null) SetStatus("API key · 登录使用");
@@ -82,7 +81,7 @@ public partial class GatewayConnectionWindow : Window
     {
         if (_saving || _closed) return;
         _keyMode = key; ApiKeyInput.Clear(); ConnectionFields.Visibility = SaveConnection.Visibility = Visibility.Visible;
-        Height = Math.Min(key ? 505 : 420, Math.Max(280, SystemParameters.WorkArea.Height - 32));
+        Height = Math.Min(key ? 425 : 365, Math.Max(280, SystemParameters.WorkArea.Height - 32));
         ApiKeyPanel.Visibility = key ? Visibility.Visible : Visibility.Collapsed;
         SaveConnection.Content = key ? "登录使用" : "打开网页";
         LoginAccount.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(key ? "#34363B" : "#50535A"));
@@ -98,7 +97,7 @@ public partial class GatewayConnectionWindow : Window
     }
     private void SetBusy(bool busy)
     {
-        _saving = busy; EndpointInput.IsEnabled = SaveConnection.IsEnabled = LoginAccount.IsEnabled = UseApiKey.IsEnabled = ApiKeyInput.IsEnabled = !busy;
+        _saving = busy; SaveConnection.IsEnabled = LoginAccount.IsEnabled = UseApiKey.IsEnabled = ApiKeyInput.IsEnabled = !busy;
         CloseButton.Content = busy && _loginAttempt is not null ? "取消" : "关闭"; UpdateSavedState();
     }
     private async void Save_OnClick(object sender, RoutedEventArgs e) => await SaveAsync();
@@ -110,7 +109,7 @@ public partial class GatewayConnectionWindow : Window
         GatewaySettings? unapplied = null;
         try
         {
-            var endpoint = GatewayValidation.Endpoint(EndpointInput.Text.Trim());
+            var endpoint = GatewaySettings.PublishedEndpoint;
             SetBusy(true);
             TokenInfo quota;
             if (_keyMode)
@@ -133,7 +132,7 @@ public partial class GatewayConnectionWindow : Window
             Activate(); SaveConnection.Content = _keyMode ? "登录使用" : "重新登录";
         }
         catch (OperationCanceledException) { if (!_closed) SetStatus(attempt.IsCancellationRequested ? "已取消此次登录，原连接保留。" : "登录等待已结束，请重新打开网页。", true); }
-        catch (HttpRequestException) { if (!_closed) SetStatus("无法连接服务器，请检查地址和网络；本机连接需先建立SSH隧道。", true); }
+        catch (HttpRequestException) { if (!_closed) SetStatus("无法连接服务器，请检查网络后重试。", true); }
         catch (ArgumentException error) { if (!_closed) SetStatus(error.Message, true); }
         catch (InvalidOperationException error) { if (!_closed) SetStatus(error.Message, true); }
         catch (System.Net.Sockets.SocketException) { if (!_closed) SetStatus("无法接收本机登录结果，请关闭此窗口后重试。", true); }

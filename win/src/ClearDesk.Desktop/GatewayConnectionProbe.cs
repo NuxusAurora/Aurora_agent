@@ -32,6 +32,7 @@ internal static class GatewayConnectionProbe
             AccountLoginReply Reply() => new(secret, "jacky", DateTimeOffset.UtcNow.AddDays(30), new("fixture", "test", DateTimeOffset.UtcNow.AddDays(90), ["light", "pro"], 100000, 123, 0, false));
             Task<AccountLoginReply> Login(Uri endpoint, CancellationToken cancellation)
             {
+                Check(endpoint == GatewaySettings.PublishedEndpoint, "login always uses published HTTPS endpoint without an address field");
                 loginCalls++; lastCancellation = cancellation;
                 if (offline) throw new System.Net.Http.HttpRequestException("fixture offline");
                 return delayed?.Task ?? Task.FromResult(Reply());
@@ -49,9 +50,8 @@ internal static class GatewayConnectionProbe
             Check(loginCalls == 0 && dialog.ConnectionFields.Visibility == Visibility.Collapsed && main.TokenSettings.Header.ToString() == "登录", "login entry presents choice without opening browser");
             dialog.SelectMode(false);
             Check(!dialog.ApiKeyInput.IsVisible, "account mode contains no visible password field");
-            dialog.EndpointInput.Text = "http://111.229.103.70/"; await dialog.SaveAsync();
-            Check(loginCalls == 0 && !File.Exists(Path.Combine(dataRoot, "gateway.json")), "plaintext public server rejected before browser launch");
-            dialog.EndpointInput.Text = "https://example.invalid/"; await dialog.SaveAsync(); var saved = GatewaySettings.Load(dataRoot)!;
+            Check(dialog.FindName("EndpointInput") is null, "login exposes no server address control");
+            await dialog.SaveAsync(); var saved = GatewaySettings.Load(dataRoot)!;
             Check(saved.Username == "jacky" && saved.Token == secret && dialog.ConnectionStatus.Text.Contains("已登录 jacky"), "browser result saves actual username and credential");
             var serialized = File.ReadAllText(Path.Combine(dataRoot, "gateway.json"));
             Check(!serialized.Contains(secret), "only DPAPI protected credential persists");
@@ -73,14 +73,14 @@ internal static class GatewayConnectionProbe
             GatewaySettings.Save(legacy, GatewaySettings.Create("https://legacy.invalid/", legacyToken));
             Check(GatewaySettings.Load(legacy)?.Token == legacyToken, "legacy encrypted profiles remain readable");
             var blocked = Path.Combine(output, "blocked"); File.WriteAllText(blocked, "fixture"); main.BindGatewayConnection(blocked, Create, Login, Logout);
-            dialog = main.OpenGatewayConnection(false)!; dialog.EndpointInput.Text = "https://example.invalid/"; await dialog.SaveAsync();
+            dialog = main.OpenGatewayConnection(false)!; await dialog.SaveAsync();
             Check(dialog.ConnectionStatus.Text.Contains("原连接保留") && (await main.RunRequestAsync("保存失败")).Plan?.Reply == "route-1", "storage failure never publishes candidate planner");
             dialog.Close(); main.BindGatewayConnection(dataRoot, Create, Login, Logout); dialog = main.OpenGatewayConnection(false)!;
             await dialog.DisconnectAsync(); Check(logoutCalls == 1 && GatewaySettings.Load(dataRoot) is null, "logout revokes server session before clearing local profile");
             Check((await main.RunRequestAsync("退出后")).Plan?.Reply == "default", "logout publishes unconfigured planner"); dialog.Close();
             File.WriteAllText(Path.Combine(dataRoot, "gateway.json"), "{invalid"); dialog = main.OpenGatewayConnection(false)!;
             Check(dialog.Disconnect.IsEnabled && dialog.ConnectionStatus.Text.Contains("重新连接"), "malformed profile remains repairable");
-            dialog.EndpointInput.Text = "https://example.invalid/"; await dialog.SaveAsync(); Check(GatewaySettings.Load(dataRoot)?.Username == "jacky", "browser login repairs malformed profile"); dialog.Close();
+            await dialog.SaveAsync(); Check(GatewaySettings.Load(dataRoot)?.Username == "jacky", "browser login repairs malformed profile"); dialog.Close();
             var expired = GatewaySettings.Create("https://example.invalid/", secret, "jacky", DateTimeOffset.UtcNow.AddMinutes(-1)); GatewaySettings.Save(dataRoot, expired);
             dialog = main.OpenGatewayConnection(false)!; Check(dialog.ConnectionStatus.Text.Contains("已到期"), "expired profile is clearly identified"); dialog.Close();
             var key = ApiKeyProtocol.Prefix + new string('k',43); var inspectCalls = 0; var keyOffline = false;

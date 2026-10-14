@@ -15,7 +15,7 @@ internal sealed record ClientRelease(Version Version, Uri Download, long Size, s
 internal sealed class ClientUpdates(HttpClient http, Uri? server = null)
 {
     internal const string AssetName = "Aurora-win-x64.exe";
-    internal static readonly Uri DefaultServer = new("http://127.0.0.1:5284/");
+    internal static readonly Uri DefaultServer = new("https://111.229.103.70/");
     private readonly Uri _server = ValidateServer(server ?? DefaultServer);
     internal Uri LatestRelease => new(_server, "updates/windows/latest.json");
     private static Uri ValidateServer(Uri endpoint)

@@ -83,9 +83,7 @@
    <Button x:Name="UseApiKey" Grid.Column="1" Content="使用 API key" Margin="5,0,0,0" Click="ApiKey_OnClick"/>
   </Grid>
   <StackPanel x:Name="ConnectionFields" Visibility="Collapsed">
-  <Label Content="服务器地址" Target="{Binding ElementName=EndpointInput}" Padding="0" Margin="0,0,0,8"/>
-  <TextBox x:Name="EndpointInput" Style="{StaticResource Field}" MaxLength="2048" AutomationProperties.Name="服务器地址"/>
-  <StackPanel x:Name="ApiKeyPanel" Visibility="Collapsed" Margin="0,18,0,0">
+  <StackPanel x:Name="ApiKeyPanel" Visibility="Collapsed">
    <Label Content="API key" Target="{Binding ElementName=ApiKeyInput}" Padding="0" Margin="0,0,0,8"/>
    <PasswordBox x:Name="ApiKeyInput" Style="{StaticResource Field}" MaxLength="128" AutomationProperties.Name="API key"/>
   </StackPanel>

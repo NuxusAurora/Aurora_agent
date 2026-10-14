@@ -36,6 +36,15 @@ public static class Program
             { AllowAutoRedirect = false, UseCookies = false }, true) { Timeout = Timeout.InfiniteTimeSpan });
         builder.Services.AddSingleton(sp => new GatewayEngine(sp.GetRequiredService<HttpClient>(), options, sp.GetRequiredService<TokenLedger>(), sp.GetRequiredService<ProviderSettings>()));
         var app = builder.Build();
+        // Only trust the immediate loopback reverse proxy. Nginx replaces both
+        // headers; public clients cannot claim loopback identity or HTTP origin.
+        app.UseForwardedHeaders(new Microsoft.AspNetCore.Builder.ForwardedHeadersOptions
+        {
+            ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor
+                | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto,
+            ForwardLimit = 1,
+            RequireHeaderSymmetry = true
+        });
         // Fail closed on a corrupt/locked ledger at startup, rather than first request.
         _ = app.Services.GetRequiredService<TokenLedger>();
         _ = app.Services.GetRequiredService<ProviderSettings>();

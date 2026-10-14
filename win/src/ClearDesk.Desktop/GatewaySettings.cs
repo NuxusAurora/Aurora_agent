@@ -9,6 +9,7 @@ namespace ClearDesk.Desktop;
 
 public sealed record GatewaySettings(Uri Endpoint, string Token, string? Username = null, DateTimeOffset? SessionExpiresAt = null)
 {
+    internal static readonly Uri PublishedEndpoint = new("https://111.229.103.70/");
     private sealed record Stored(string Endpoint, string? ProtectedToken = null, string? Username = null, DateTimeOffset? SessionExpiresAt = null);
     public override string ToString() => $"Aurora连接：{Endpoint}（令牌已隐藏）";
     public static GatewaySettings Create(string endpoint, string token, string? username = null, DateTimeOffset? expiresAt = null)

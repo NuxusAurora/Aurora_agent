@@ -17,6 +17,22 @@ internal static class BrowserLoginChecks
         app.Urls.Clear(); app.Urls.Add("http://127.0.0.1:0"); await app.StartAsync();
         using var http = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false });
         var endpoint = new Uri(app.Urls.Single()); var accounts = app.Services.GetRequiredService<AccountStore>(); var store = app.Services.GetRequiredService<BrowserLoginStore>();
+        using (var request = new HttpRequestMessage(HttpMethod.Get, new Uri(endpoint, "auth/login")))
+        {
+            request.Headers.Host = "111.229.103.70";
+            request.Headers.Add("X-Forwarded-Proto", "https");
+            request.Headers.Add("X-Forwarded-For", "198.51.100.12");
+            using var response = await http.SendAsync(request);
+            check(response.StatusCode == HttpStatusCode.OK, "trusted loopback proxy supports public HTTPS browser login");
+        }
+        using (var request = new HttpRequestMessage(HttpMethod.Get, new Uri(endpoint, "admin/")))
+        {
+            request.Headers.Host = "111.229.103.70";
+            request.Headers.Add("X-Forwarded-Proto", "https");
+            request.Headers.Add("X-Forwarded-For", "198.51.100.12");
+            using var response = await http.SendAsync(request);
+            check(response.StatusCode == HttpStatusCode.Unauthorized, "forwarded public clients cannot access loopback administrator entry");
+        }
         var quota = app.Services.GetRequiredService<TokenLedger>().Issue(new("browser fixture", 100000, 90, ["light", "pro"]));
         var account = accounts.Create(new("browser_user", "BrowserFixture!234", quota.Info.Id));
         var verifier = BrowserLoginProtocol.Secret(); var state = BrowserLoginProtocol.Secret();
