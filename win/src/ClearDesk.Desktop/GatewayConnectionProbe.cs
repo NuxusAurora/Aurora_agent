@@ -42,6 +42,7 @@ internal static class GatewayConnectionProbe
             main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(350); await Render(); Capture(main, "entry");
             Check(main.TokenSettings.IsVisible && main.TokenSettings.IsEnabled, "expanded account entry remains readable");
             var dialog = main.OpenGatewayConnection(false)!; await Render(); Capture(dialog, "empty");
+            await LoginChromeProbe.CheckAsync(dialog, output, Check);
             Check(main.OpenGatewayConnection(false) == dialog, "reopening uses existing account view");
             Check(loginCalls == 0 && dialog.ConnectionFields.Visibility == Visibility.Collapsed && main.TokenSettings.Content.ToString() == "登录", "login entry presents choice without opening browser");
             dialog.SelectMode(false);
@@ -58,7 +59,8 @@ internal static class GatewayConnectionProbe
             Check(before.SequenceEqual(File.ReadAllBytes(Path.Combine(dataRoot, "gateway.json"))) && dialog.ConnectionStatus.Text.Contains("无法连接"), "failed browser login preserves previous profile");
             dialog.Close(); delayed = new(TaskCreationOptions.RunContinuationsAsynchronously); dialog = main.OpenGatewayConnection(true)!; await Render();
             Check(loginCalls == 3 && !dialog.SaveConnection.IsEnabled && !dialog.Disconnect.IsEnabled, "choosing account starts browser login and disables conflicts");
-            Capture(dialog, "waiting"); dialog.Close();
+            Capture(dialog, "waiting"); dialog.TitleBarClose.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(!dialog.TitleMarkRotation.HasAnimatedProperties, "caption close removes title mark animation clock");
             Check(lastCancellation.IsCancellationRequested, "closing view cancels the active browser flow"); delayed.SetResult(Reply()); await Task.Delay(200); delayed = null;
             Check(before.SequenceEqual(File.ReadAllBytes(Path.Combine(dataRoot, "gateway.json"))), "late browser result cannot replace saved profile");
             delayed = new(TaskCreationOptions.RunContinuationsAsynchronously); dialog = main.OpenGatewayConnection(false)!;

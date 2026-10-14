@@ -1,6 +1,9 @@
 # Handoff
 
 ## Completed
+<!-- aurora-login-chrome:start -->
+- 2026-10-13 登录窗口顶部与图标：白色系统标题栏改为深灰品牌标题栏，三个角块12秒一圈、中央固定；正式ICO九尺寸。独立Release、40项WPF登录/原生命中/动效清理通过，原生200%及多尺寸渲染/动效预览已检查，解耦复查通过。独立候选在artifacts/login-chrome，未覆盖其他任务占用的正式包；来源、复验和减少动画实机切换保留项见[登录标题栏验证](docs/login-chrome-verification.md)。
+<!-- aurora-login-chrome:end -->
 
 <!-- aurora-unified-release:start -->
 - 2026-10-13 正式版统一发布：持续任务、独立浏览器、截图闭环、账号密码恢复和API key创建/账号-key双登录已更新客户端完整包/单文件与生产网关。354项组合网关、两包实际交互/登录/恢复及真实模型浏览器/截图读回通过，原数据保护与服务健康通过；用户重新登录后的DPAPI会话和可用额度已验证，最终正式PID19964可见挂载桌面。恢复说明段落删去，内核未改；后续并发源码未混入发布。路径、证据、测试账号撤销、回退及保留项集中见[统一正式版验证](docs/unified-release-verification.md)。

@@ -1,0 +1,16 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:po="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options">
+ <PathGeometry x:Key="AuroraCornersGeometry" po:Freeze="True" Figures="M 16,1 L 20.3301,8.5 11.6699,8.5 Z M 28.9904,23.5 L 20.3301,23.5 24.6603,16 Z M 3.0096,23.5 L 7.3397,16 11.6699,23.5 Z"/>
+ <PathGeometry x:Key="AuroraCenterGeometry" po:Freeze="True" Figures="M 12.5,9.9378 L 19.5,9.9378 23,16 19.5,22.0622 12.5,22.0622 9,16 Z"/>
+ <!-- Static light mark; the same geometry as the desktop's animated mark. -->
+ <DrawingImage x:Key="AuroraMark" po:Freeze="True">
+  <DrawingImage.Drawing>
+   <DrawingGroup>
+    <GeometryDrawing Brush="Transparent" Geometry="M 0,0 L 32,0 32,32 0,32 Z"/>
+    <GeometryDrawing Brush="#F2F3F5" Geometry="{StaticResource AuroraCornersGeometry}"/>
+    <GeometryDrawing Brush="#F2F3F5" Geometry="{StaticResource AuroraCenterGeometry}"/>
+   </DrawingGroup>
+  </DrawingImage.Drawing>
+ </DrawingImage>
+</ResourceDictionary>

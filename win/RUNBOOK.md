@@ -1,5 +1,11 @@
 # 运行说明
 
+<!-- aurora-login-chrome:start -->
+## 登录窗口标题栏与图标
+
+登录窗口使用深灰标题栏和Aurora品牌标志，三个角块缓慢旋转、中央固定；隐藏/关闭/减少动画停转。标题栏可拖动，顶部关闭取消等待并关窗。入口为`GatewayConnectionWindow.xaml/.cs`与`Assets/AuroraBrand.xaml`，ICO重建用`scripts/New-AuroraIcon.ps1`。独立完整候选为`artifacts/login-chrome/app/Aurora.exe`，未覆盖正在发布的正式包；`--connection-smoke`命令、40项检查、真实窗口和动效证据见[登录标题栏验证](docs/login-chrome-verification.md)。
+<!-- aurora-login-chrome:end -->
+
 <!-- aurora-unified-release:start -->
 ## 当前正式版
 

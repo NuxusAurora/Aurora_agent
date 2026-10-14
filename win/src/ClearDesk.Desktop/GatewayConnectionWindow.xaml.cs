@@ -2,6 +2,7 @@ using System.IO;
 using System.Net.Http;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using ClearDesk.GatewayProtocol;
 
 namespace ClearDesk.Desktop;
@@ -18,12 +19,13 @@ public partial class GatewayConnectionWindow : Window
     private CancellationTokenSource? _loginAttempt;
     private readonly HttpClient _http = new(new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = false }) { Timeout = TimeSpan.FromSeconds(15) };
     private bool _closed, _saving, _configured, _keyMode;
+    private bool _titleMarkAnimating, _titleMotionSubscribed;
     internal GatewayConnectionWindow(GatewaySettings? saved, Action<GatewaySettings?> apply, string error = "",
         Func<Uri, CancellationToken, Task<AccountLoginReply>>? login = null,
         Func<GatewaySettings, CancellationToken, Task>? logout = null, bool startLogin = false,
         Func<GatewaySettings, CancellationToken, Task<TokenInfo>>? inspectKey = null)
     {
-        InitializeComponent(); Height = Math.Min(350, Math.Max(280, SystemParameters.WorkArea.Height - 32));
+        InitializeComponent(); Height = Math.Min(365, Math.Max(280, SystemParameters.WorkArea.Height - 32));
         _saved = saved; _apply = apply; _configured = saved is not null || error.Length > 0;
         _login = login ?? ((endpoint, cancellation) => BrowserAccountLogin.LoginAsync(_http, endpoint, cancellation));
         _logout = logout ?? ((settings, cancellation) => AccountProtocol.LogoutAsync(_http, settings.Endpoint, settings.Token, cancellation));
@@ -33,9 +35,43 @@ public partial class GatewayConnectionWindow : Window
         if (saved?.Username is { } name) SetStatus(saved.SessionExpiresAt <= DateTimeOffset.UtcNow ? "登录已到期" : "已登录 " + name);
         else if (saved is not null) SetStatus("API key · 登录使用");
         if (error.Length > 0) SetStatus(error, true);
-        Loaded += async (_, _) => { if (startLogin) { SelectMode(false); await SaveAsync(); } else LoginAccount.Focus(); };
+        Loaded += async (_, _) =>
+        {
+            if (!_titleMotionSubscribed)
+            {
+                SystemParameters.StaticPropertyChanged += TitleMotionSettingsChanged; _titleMotionSubscribed = true;
+            }
+            UpdateTitleMarkMotion();
+            if (startLogin) { SelectMode(false); await SaveAsync(); } else LoginAccount.Focus();
+        };
+        IsVisibleChanged += (_, _) => UpdateTitleMarkMotion();
         PreviewKeyDown += (_, args) => { if (args.Key == System.Windows.Input.Key.Escape) { args.Handled = true; Close(); } };
-        Closed += (_, _) => { _closed = true; _closing.Cancel(); ApiKeyInput.Clear(); _saved = null; _http.Dispose(); _closing.Dispose(); };
+        Closed += (_, _) =>
+        {
+            _closed = true; SystemParameters.StaticPropertyChanged -= TitleMotionSettingsChanged; _titleMotionSubscribed = false;
+            StopTitleMarkMotion(); _closing.Cancel(); ApiKeyInput.Clear(); _saved = null; _http.Dispose(); _closing.Dispose();
+        };
+    }
+    private void TitleMotionSettingsChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName != nameof(SystemParameters.ClientAreaAnimation)) return;
+        if (Dispatcher.CheckAccess()) UpdateTitleMarkMotion();
+        else _ = Dispatcher.InvokeAsync(UpdateTitleMarkMotion);
+    }
+    private void UpdateTitleMarkMotion()
+    {
+        if (_closed) return;
+        var animate = IsVisible && SystemParameters.ClientAreaAnimation;
+        if (animate == _titleMarkAnimating) return;
+        if (!animate) { StopTitleMarkMotion(); return; }
+        _titleMarkAnimating = true;
+        TitleMarkRotation.BeginAnimation(RotateTransform.AngleProperty,
+            new DoubleAnimation(0, 360, TimeSpan.FromSeconds(12)) { RepeatBehavior = RepeatBehavior.Forever });
+    }
+    private void StopTitleMarkMotion()
+    {
+        TitleMarkRotation.BeginAnimation(RotateTransform.AngleProperty, null);
+        TitleMarkRotation.Angle = 0; _titleMarkAnimating = false;
     }
     private void UpdateSavedState()
     {
@@ -46,7 +82,7 @@ public partial class GatewayConnectionWindow : Window
     {
         if (_saving || _closed) return;
         _keyMode = key; ApiKeyInput.Clear(); ConnectionFields.Visibility = SaveConnection.Visibility = Visibility.Visible;
-        Height = Math.Min(key ? 490 : 405, Math.Max(280, SystemParameters.WorkArea.Height - 32));
+        Height = Math.Min(key ? 505 : 420, Math.Max(280, SystemParameters.WorkArea.Height - 32));
         ApiKeyPanel.Visibility = key ? Visibility.Visible : Visibility.Collapsed;
         SaveConnection.Content = key ? "登录使用" : "打开网页";
         LoginAccount.Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(key ? "#34363B" : "#50535A"));
@@ -139,4 +175,5 @@ public partial class GatewayConnectionWindow : Window
     }
     private void Close_OnClick(object sender, RoutedEventArgs e)
     { if (_loginAttempt is not null) _loginAttempt.Cancel(); else Close(); }
+    private void TitleBarClose_OnClick(object sender, RoutedEventArgs e) => Close();
 }
