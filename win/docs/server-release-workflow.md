@@ -45,7 +45,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Candidate build failed.' }
 
 ## 3. 准备服务器包
 
-上传目录包含以下六个文件，脚本与配置使用同一已验证提交的源码。`package.sha256`覆盖其余五个文件。
+上传目录包含以下六个文件（含发布后清理依赖`prune-releases.py`），脚本与配置使用同一已验证提交的源码。`package.sha256`覆盖其余五个文件。2026-10-14起客户端1.0.5默认公网HTTPS入口，5284用于旧版兼容与维护；公网配置与验收见[公网连接验证](public-https-verification.md)。
 
 ```powershell
 function Get-ReleaseSha256([string]$path) {
