@@ -8,6 +8,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Interop;
 using System.Windows.Threading;
 using ClearDesk.Core;
 
@@ -21,10 +22,14 @@ internal static class MoreFunctionsProbe
     [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(CursorPoint point);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
     [DllImport("user32.dll")] private static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
+    [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr window, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr window);
+    private static readonly IntPtr TopMost = new(-1);
     private static async Task ClickAsync(FrameworkElement target)
     {
         var point = target.PointToScreen(new Point(target.ActualWidth / 2, target.ActualHeight / 2));
         GetCursorPos(out var original);
+        var pressed = false;
         try
         {
             SetCursorPos((int)point.X, (int)point.Y);
@@ -36,11 +41,13 @@ internal static class MoreFunctionsProbe
             _ = GetWindowThreadProcessId(WindowFromPoint(actual), out var process);
             if (process != Environment.ProcessId) throw new InvalidOperationException($"Mouse fixture target is occluded: target {bounds}, process {process}, own {Environment.ProcessId}.");
             mouse_event(2, 0, 0, 0, UIntPtr.Zero);
+            pressed = true;
             await Task.Delay(60);
             mouse_event(4, 0, 0, 0, UIntPtr.Zero);
+            pressed = false;
             await Task.Delay(150);
         }
-        finally { mouse_event(4, 0, 0, 0, UIntPtr.Zero); SetCursorPos(original.X, original.Y); }
+        finally { if (pressed) mouse_event(4, 0, 0, 0, UIntPtr.Zero); SetCursorPos(original.X, original.Y); }
     }
     private sealed class External : IExternalActions
     {
@@ -114,6 +121,11 @@ internal static class MoreFunctionsProbe
             main.MoreFunctionsMenu.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, PresentationSource.FromVisual(main.MoreFunctionsMenu), 0, System.Windows.Input.Key.Escape) { RoutedEvent = System.Windows.Input.Keyboard.KeyDownEvent });
             Check(!main.MoreFunctionsMenu.IsOpen, "Escape dismisses native menu");
             main.Left = 40; main.Top = 40; main.Topmost = true; main.Activate();
+            var mainHandle = new WindowInteropHelper(main).Handle;
+            if (mainHandle == IntPtr.Zero ||
+                !SetWindowPos(mainHandle, TopMost, 0, 0, 0, 0, 0x0043))
+                throw new InvalidOperationException("Mouse fixture could not raise its Aurora window.");
+            _ = SetForegroundWindow(mainHandle);
             await Task.Delay(200);
             Check(main.MoreFunctions.IsHitTestVisible, "dismissal restores button mouse hit testing");
             for (var cycle = 0; cycle < 3; cycle++)
@@ -125,8 +137,10 @@ internal static class MoreFunctionsProbe
                 Check(main.MoreGestureClean, "mouse release clears menu gesture guard cycle " + cycle);
             }
             await ClickAsync(main.MoreFunctions);
-            await ClickAsync(main.Request);
+            await ClickAsync(main.ProSidebar);
+            await main.Dispatcher.InvokeAsync(main.UpdateLayout, DispatcherPriority.ApplicationIdle);
             Check(!main.MoreFunctionsMenu.IsOpen, "real outside click dismisses menu");
+            Check(main.MoreGestureClean, "outside mouse dismissal leaves input guard clean");
             main.MoreFunctions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             main.MoreFunctions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Check(!main.MoreFunctionsMenu.IsOpen, "second click dismisses menu");
             main.MoreFunctions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(350);

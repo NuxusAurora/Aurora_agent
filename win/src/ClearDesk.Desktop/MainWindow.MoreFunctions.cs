@@ -10,30 +10,50 @@ public partial class MainWindow
     private UpdateWindow? _updateWindow;
     private bool _applicationActionPending;
     private bool _ignoreMoreGestureClick;
+    private bool _moreMenuInputListening;
     internal bool MoreGestureClean => !_ignoreMoreGestureClick;
     private int _moreGestureTimestamp;
-    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern int GetMessageTime();
 
-    private void GuardMoreGesture()
+    private bool IsPointerOverMoreFunctions()
+        => new Rect(0, 0, MoreFunctions.ActualWidth, MoreFunctions.ActualHeight).Contains(Mouse.GetPosition(MoreFunctions));
+    private void ListenForMoreMenuInput()
+    {
+        if (_moreMenuInputListening) return;
+        _moreMenuInputListening = true;
+        InputManager.Current.PreProcessInput += MoreMenuInputStarting;
+    }
+    private void StopListeningForMoreMenuInput()
+    {
+        if (!_moreMenuInputListening) return;
+        _moreMenuInputListening = false;
+        InputManager.Current.PreProcessInput -= MoreMenuInputStarting;
+    }
+    private void MoreMenuInputStarting(object sender, PreProcessInputEventArgs e)
+    {
+        if (e.StagingItem.Input is MouseButtonEventArgs { ChangedButton: MouseButton.Left, ButtonState: MouseButtonState.Pressed } press &&
+            press.RoutedEvent == Mouse.PreviewMouseDownEvent && IsPointerOverMoreFunctions()) GuardMoreGesture(press.Timestamp);
+    }
+    private void GuardMoreGesture(int timestamp)
     {
         ClearMoreGesture();
-        if (_messageClosed || Mouse.LeftButton != MouseButtonState.Pressed ||
-            !new Rect(0, 0, MoreFunctions.ActualWidth, MoreFunctions.ActualHeight).Contains(Mouse.GetPosition(MoreFunctions))) return;
+        if (_messageClosed) return;
         _ignoreMoreGestureClick = true;
-        _moreGestureTimestamp = GetMessageTime();
+        _moreGestureTimestamp = timestamp;
         InputManager.Current.PreProcessInput += MoreGestureStarting;
         InputManager.Current.PostProcessInput += MoreGestureFinished;
         Closed += MoreGestureWindowClosed;
     }
     private void MoreGestureStarting(object sender, PreProcessInputEventArgs e)
     {
+        // A new press clears a guard left by a release outside this app.
         if (e.StagingItem.Input is KeyEventArgs) { ClearMoreGesture(); return; }
         if (e.StagingItem.Input is MouseButtonEventArgs { ChangedButton: MouseButton.Left, ButtonState: MouseButtonState.Pressed } press &&
             press.Timestamp != _moreGestureTimestamp) ClearMoreGesture();
     }
     private void MoreGestureFinished(object sender, ProcessInputEventArgs e)
     {
-        if (e.StagingItem.Input is MouseButtonEventArgs { ChangedButton: MouseButton.Left, ButtonState: MouseButtonState.Released }) ClearMoreGesture();
+        if (e.StagingItem.Input is MouseButtonEventArgs { ChangedButton: MouseButton.Left, ButtonState: MouseButtonState.Released } release &&
+            release.RoutedEvent == Mouse.MouseUpEvent) ClearMoreGesture();
     }
     private void MoreGestureWindowClosed(object? sender, EventArgs e) => ClearMoreGesture();
     private void ClearMoreGesture()
@@ -49,6 +69,8 @@ public partial class MainWindow
         _restartApplication = restart; _createUpdateWindow = updates;
         Closed += (_, _) =>
         {
+            StopListeningForMoreMenuInput();
+            ClearMoreGesture();
             MoreFunctionsMenu.IsOpen = false;
             _updateWindow?.Close(); _updateWindow = null;
             _restartApplication = null; _createUpdateWindow = null;
@@ -73,9 +95,9 @@ public partial class MainWindow
         MoreFunctionsMenu.IsOpen = true;
     }
     private void MoreFunctionsMenu_OnOpened(object sender, RoutedEventArgs e)
-    { RefreshGatewayConnection(); RefreshMoreFunctions(); }
+    { ListenForMoreMenuInput(); RefreshGatewayConnection(); RefreshMoreFunctions(); }
     private void MoreFunctionsMenu_OnClosed(object sender, RoutedEventArgs e)
-    { GuardMoreGesture(); if (!_messageClosed && _connectionWindow is null && _updateWindow is null) Request.Focus(); }
+    { StopListeningForMoreMenuInput(); if (!_messageClosed && _connectionWindow is null && _updateWindow is null) Request.Focus(); }
     private void CloseApplication_OnClick(object sender, RoutedEventArgs e)
     { if (_applicationActionPending) return; _applicationActionPending = true; Close(); }
     private void RestartApplication_OnClick(object sender, RoutedEventArgs e)
