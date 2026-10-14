@@ -1,0 +1,57 @@
+using System.Text.Json;
+using ClearDesk.Core;
+
+namespace ClearDesk.GatewayProtocol;
+
+// Only closed activity codes cross the progress boundary; model text stays private.
+public sealed record GatewayStreamEvent(string Type, string? Activity = null, GatewayReply? Reply = null, GatewayError? Error = null);
+
+public static class GatewayStreaming
+{
+    public const string MediaType = "application/x-ndjson";
+    public static readonly JsonSerializerOptions Options = new(JsonData.Options) { WriteIndented = false };
+    public static string Describe(string activity) => activity switch
+    {
+        "connecting" => "正在连接模型…",
+        "thinking" => "正在理解你的要求…",
+        "planning" => "正在规划下一步…",
+        "checking" => "正在检查操作计划…",
+        _ => throw new InvalidDataException("网关返回无效进度。")
+    };
+    public static async Task<GatewayReply> ReadAsync(Stream input, Action<string>? progress, CancellationToken cancellation)
+    {
+        using var reader = new StreamReader(input, leaveOpen: true);
+        GatewayReply? reply = null;
+        while (await reader.ReadLineAsync(cancellation) is { } line)
+        {
+            if (string.IsNullOrWhiteSpace(line)) continue;
+            if (reply is not null) throw new InvalidDataException("网关在最终结果后继续返回数据。");
+            var item = JsonSerializer.Deserialize<GatewayStreamEvent>(line, Options) ?? throw new InvalidDataException("网关返回空流事件。");
+            cancellation.ThrowIfCancellationRequested();
+            switch (item.Type)
+            {
+                case "progress" when item.Activity is not null && item.Reply is null && item.Error is null:
+                    var text = Describe(item.Activity);
+                    progress?.Invoke(text);
+                    break;
+                case "result" when item.Reply is not null && item.Activity is null && item.Error is null:
+                    reply = item.Reply;
+                    break;
+                case "error" when item.Error is not null && item.Activity is null && item.Reply is null:
+                    // Do not reflect arbitrary proxy/server text into chat.
+                    throw new InvalidOperationException(item.Error.Code switch
+                    {
+                        "quota" => "Aurora令牌额度不足，请在服务端调整或重新签发。",
+                        "variant_forbidden" => "当前Aurora令牌没有使用这个档位的权限。",
+                        "busy" or "rate_limit" => "请求过于频繁或已有请求在执行，请稍后重试。",
+                        "upstream_timeout" => "AI服务超时，未返回可执行计划。",
+                        "model_context_exceeded" => "模型已达到上下文或可用输出上限；未执行不完整计划。",
+                        _ => "AI网关请求未完成，未返回可执行计划。"
+                    });
+                default: throw new InvalidDataException("网关返回无效流事件。");
+            }
+        }
+        cancellation.ThrowIfCancellationRequested();
+        return reply ?? throw new InvalidDataException("网关流提前结束，未返回完整计划。");
+    }
+}

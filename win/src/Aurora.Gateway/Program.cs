@@ -106,7 +106,34 @@ public static class Program
             return Results.Json(new TokenReminderSnapshot(quota, quota.ReminderThreshold), JsonData.Options);
         });
         app.MapPost("/v1/plan", async (HttpContext context, GatewayRequest request, GatewayEngine engine, GatewayCredentials credentials) =>
-            Results.Json(await engine.PlanAsync(credentials.Resolve(Bearer(context)), request, context.RequestAborted), JsonData.Options));
+        {
+            var access = credentials.Resolve(Bearer(context));
+            GatewayValidation.Request(request);
+            if (context.Request.GetTypedHeaders().Accept?.Any(value => value.MediaType == GatewayStreaming.MediaType) != true)
+                return Results.Json(await engine.PlanAsync(access, request, context.RequestAborted), JsonData.Options);
+            context.Response.ContentType = GatewayStreaming.MediaType;
+            context.Response.Headers["X-Accel-Buffering"] = "no";
+            context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpResponseBodyFeature>()?.DisableBuffering();
+            async Task WriteAsync(GatewayStreamEvent item)
+            {
+                await context.Response.WriteAsync(JsonSerializer.Serialize(item, GatewayStreaming.Options) + "\n", context.RequestAborted);
+                await context.Response.Body.FlushAsync(context.RequestAborted);
+            }
+            try
+            {
+                await WriteAsync(new("progress", "connecting"));
+                var reply = await engine.PlanAsync(access, request, context.RequestAborted,
+                    activity => WriteAsync(new("progress", activity)));
+                await WriteAsync(new("result", Reply: reply));
+            }
+            catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested) { }
+            catch (Exception error)
+            {
+                var failure = error as GatewayFailure;
+                await WriteAsync(new("error", Error: new(failure?.Code ?? "request_failed", "请求未完成。")));
+            }
+            return Results.Empty;
+        });
         return app;
     }
     private static string Bearer(HttpContext context)

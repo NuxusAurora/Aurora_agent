@@ -32,10 +32,11 @@ public partial class MainWindow
     private void RecordChat(string speaker, string text)
     {
         if (_messageClosed || string.IsNullOrWhiteSpace(text)) return;
+        if (speaker == "Aurora") EndActivity();
         // Preserve a reader's position when they are browsing older messages.
         _historyScrollToEnd |= !_historyExpanded || HistoryScroll.ScrollableHeight - HistoryScroll.VerticalOffset < 24;
         _chatHistory.Add(new(speaker, text));
-        _chatStore?.Save(_chatHistory);
+        _chatStore?.Save(_chatHistory.Where(message => !ReferenceEquals(message, _activityMessage)));
         ShowConversationWarning();
         QueueMessageRefresh();
     }

@@ -53,6 +53,7 @@ public partial class App : Application
         if (e.Args is ["--idle-hints-smoke", var idleOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = IdleHintProbe.RunAsync(Path.GetFullPath(idleOutput)); return; }
         if (e.Args is ["--more-functions-smoke", var moreOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = MoreFunctionsProbe.RunAsync(Path.GetFullPath(moreOutput)); return; }
         if (e.Args is ["--approval-smoke", var approvalOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = ToolApprovalProbe.RunAsync(Path.GetFullPath(approvalOutput)); return; }
+        if (e.Args is ["--streaming-steering-smoke", var streamingOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = StreamingSteeringProbe.RunAsync(Path.GetFullPath(streamingOutput)); return; }
         if (e.Args is ["--recovery-smoke", var recoveryOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = RecoveryProbe.RunAsync(Path.GetFullPath(recoveryOutput)); return; }
         if (e.Args is ["--native-tools-smoke", var toolOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = NativeToolsProbe.RunAsync(Path.GetFullPath(toolOutput)); return; }
         if (e.Args is ["--desktop-create-smoke", var createOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = DesktopCreationProbe.RunAsync(Path.GetFullPath(createOutput)); return; }

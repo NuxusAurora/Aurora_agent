@@ -62,6 +62,16 @@ internal sealed class TaskJournal
             Note = uncertain ? "中断时存在结果未确认的操作。先重新观测实际状态，不得假定成功、回滚或重放。" : "继续原始目标；重新观测窗口和页面，旧身份不可复用。" });
         return Current!;
     }
+    public bool Steer(string adjustment)
+    {
+        if (Current is null || Current.Status is "completed" or "cancelled") return false;
+        if (string.IsNullOrWhiteSpace(adjustment)) throw new ArgumentException("插话不能为空。");
+        // Resume first preserves unknown effects and pending verification, without replay.
+        var task = Resume();
+        Update(task with { Request = task.Request + "\n用户插话（后面的要求优先调整方向）：\n" + adjustment,
+            Note = "按用户最新插话继续；已完成的操作保留，未知结果先重新观测。" });
+        return true;
+    }
     public void Observed()
     {
         if (Current?.NeedsObservation != true) return;
@@ -103,7 +113,8 @@ internal sealed class TaskJournal
     {
         if (Current is null) return;
         if (Current.Status is "completed" or "cancelled" && status != Current.Status) return;
-        Update(Current with { Status = status, Note = note[..Math.Min(note.Length, 2000)], Verification = verification ?? Current.Verification });
+        Update(Current with { Status = status, Note = note[..Math.Min(note.Length, 2000)], Verification = verification ?? Current.Verification,
+            NeedsObservation = Current.NeedsObservation || Current.Status == "executing" && status is "interrupted" or "paused" });
     }
     public string ReadSteps(int start, int count)
     {

@@ -14,7 +14,7 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
     private readonly ProviderModels _models = models ?? new(http);
     public async Task<GatewayReply> PlanAsync(string token, GatewayRequest request, CancellationToken cancellation)
         => await PlanAsync(ledger.Resolve(token), request, cancellation);
-    public async Task<GatewayReply> PlanAsync(LedgerAccess access, GatewayRequest request, CancellationToken cancellation)
+    public async Task<GatewayReply> PlanAsync(LedgerAccess access, GatewayRequest request, CancellationToken cancellation, Func<string, Task>? progress = null)
     {
         var account = ledger.Inspect(access);
         GatewayValidation.Request(request);
@@ -83,8 +83,9 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
             var body = new Dictionary<string, object?>
             {
                 ["model"] = model, ["messages"] = messages,
-                ["response_format"] = new { type = "json_object" }, ["stream"] = false
+                ["response_format"] = new { type = "json_object" }, ["stream"] = progress is not null
             };
+            if (progress is not null) body["stream_options"] = new { include_usage = true };
             body[connection.Format == "openai" ? "max_completion_tokens" : "max_tokens"] = outputBudget;
             if (effort != "default") body["reasoning_effort"] = effort;
             if (connection.Format == "deepseek" && effort != "default") body["thinking"] = new { type = effort == "none" ? "disabled" : "enabled" };
@@ -92,6 +93,7 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
             message.Content = JsonContent.Create(body);
             // Once send begins, failures may still have been billed by the provider.
             usage = null;
+            if (progress is not null) await progress("connecting");
             using var response = await http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
             if (!response.IsSuccessStatusCode)
             {
@@ -107,7 +109,9 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
                 throw new GatewayFailure(502, "upstream_failed", "模型请求失败，请检查 API 地址、密钥、模型与推理等级。");
             }
             await using var responseInput = await response.Content.ReadAsStreamAsync(timeout.Token);
-            using var document = await JsonDocument.ParseAsync(responseInput, cancellationToken: timeout.Token);
+            using var document = progress is not null && response.Content.Headers.ContentType?.MediaType == "text/event-stream"
+                ? await ProviderStream.ReadAsync(responseInput, progress, timeout.Token)
+                : await JsonDocument.ParseAsync(responseInput, cancellationToken: timeout.Token);
             var root = document.RootElement;
             if (!root.TryGetProperty("usage", out var meter) || !meter.TryGetProperty("prompt_tokens", out var input) ||
                 !input.TryGetInt64(out var inputTokens) || inputTokens < 0 || !meter.TryGetProperty("completion_tokens", out var output) ||
@@ -116,6 +120,7 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
                 throw new GatewayFailure(502, "invalid_usage", "AI返回的用量无效，未返回可执行计划。");
             usage = totalTokens;
             inputUsage = inputTokens; outputUsage = outputTokens;
+            if (progress is not null) await progress("checking");
             if (!root.TryGetProperty("choices", out var choices) || choices.ValueKind != JsonValueKind.Array || choices.GetArrayLength() != 1 ||
                 !choices[0].TryGetProperty("finish_reason", out var finish) ||
                 !choices[0].TryGetProperty("message", out var answer))

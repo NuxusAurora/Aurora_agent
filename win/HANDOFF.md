@@ -1,5 +1,9 @@
 # Handoff
 
+<!-- aurora-streaming-steering:start -->
+- 2026-10-14 Windows 流式当前动作和插话已实现：进度只更新一条短状态，执行中输入新要求并按 Enter 可调整原任务方向；等待旧请求/工具清理后继续，保留实际结果，拒绝旧回调。行为、入口、复验及解耦结论见[流式与插话验证](docs/streaming-steering-verification.md)。未部署网关或替换现用客户端。
+<!-- aurora-streaming-steering:end -->
+
 - 2026-10-14 标准 Windows 1.0.5 安装包已生成；隔离安装/升级/重装/卸载 40 项通过，保留用户数据。产物、复建、客户端检查、现用版本外部变化和未验证项集中见[安装包验证](docs/installer-verification.md)。未发布服务器。
 
 - 2026-10-14 公网更新与默认登录：更新改为独立HTTPS入口，登录隐藏服务器地址并默认发布地址；网关424项、登录46项及预览通过。发布1.0.5与公网登录部署状态集中见[公网连接验证](docs/public-https-verification.md)，本机保持旧版供手动验收。
