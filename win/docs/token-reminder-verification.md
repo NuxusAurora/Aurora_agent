@@ -22,7 +22,7 @@
 
 实际WPF24项通过，含原生窗口位于Aurora上方、普通窗口覆盖气泡、隐藏/恢复/0关闭、真实预留避免误报、连接切换/关闭晚结果门禁、两种标志整圈采样；原聊天开合、长正文选择/复制/滚动、快速反向、思考/取消及96帧裁剪回归通过。第一次层级测试发现WPF默认TOPMOST，修复后复验通过；首次句柄失败为验收脚本在气泡重建后引用旧HWND，已重新读取当前句柄。
 
-Windows x64自包含完整候选：`artifacts/token-reminder/app/Aurora.exe`。配套Linux x64自包含网关：`artifacts/token-reminder/gateway/`。仅本任务源码从独立worktree构建，其他活动任务未混入；正式 `artifacts/app` / `artifacts/exe` 与生产网关未替换。本轮不收费调用真实供应商，实际DeepSeek账单及生产部署待正式更新后验收。证据在 `artifacts/token-reminder/verification/`（生成文件不提交），合并后复验记录见 `main-validation.json`。
+Windows x64自包含完整候选：`artifacts/token-reminder/app/Aurora.exe`。配套Linux x64自包含网关：`artifacts/token-reminder/gateway/`。候选从独立worktree构建，基线只含已提交main与本次新增内容，其他未完成任务源码未混入；正式 `artifacts/app` / `artifacts/exe` 与生产网关未替换。本轮不收费调用真实供应商，实际DeepSeek账单及生产部署待正式更新后验收。证据在 `artifacts/token-reminder/verification/`（生成文件不提交），合并后复验记录见 `main-validation.json`。
 
 ## 独立复验
 
