@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls.Primitives;
+using System.Windows.Threading;
 
 namespace ClearDesk.Desktop;
 
@@ -8,6 +9,11 @@ public partial class MainWindow
     private WindowSizePreferences? _proWindowSize;
     private Action<double, double>? _resizeInputSurface;
     private bool _proSizeApplied;
+    private DispatcherTimer? _variantSizeTimer;
+    private Action<bool>? _setStandalone;
+    private int _variantSizeGeneration;
+    internal bool IsVariantSizeTransitioning => _variantSizeTimer is not null;
+    internal string VariantSizePhase { get; private set; } = "idle";
     internal bool HasProSizing => _proWindowSize is not null && SelectedVariant == AgentVariant.Pro;
     internal void BindProWindowSize(WindowSizePreferences preference)
     {
@@ -15,25 +21,80 @@ public partial class MainWindow
         ApplyVariantWindowSize();
     }
     internal void BindSurfaceResize(Action<double, double> resize) => _resizeInputSurface = resize;
-    private void ApplyVariantWindowSize()
+    internal void BindVariantHost(Action<bool> setStandalone)
+    {
+        _setStandalone = setStandalone;
+        if (IsLoaded) _setStandalone(SelectedVariant == AgentVariant.Pro);
+    }
+    private void ApplyVariantWindowSize(bool animate = false)
     {
         if (_proWindowSize is null) return;
         var pro = SelectedVariant == AgentVariant.Pro;
         if (_proSizeApplied == pro && pro) return;
         StopChatBoundsMotion();
-        ApplyChatBounds(CompactHeight, 28);
         var size = pro ? _proWindowSize.For(new(_screen.X, _screen.Y, _screen.Width, _screen.Height)) :
             new Size(360, Math.Max(44, Math.Min(440, _screen.Height - 48)));
-        SetSurfaceSize(size);
         _proSizeApplied = pro;
         _historyExpanded = pro;
         _historyScrollToEnd = pro;
         ProResizeGrip.Visibility = pro ? Visibility.Visible : Visibility.Collapsed;
+        if (animate && IsLoaded) AnimateSurfaceSize(size, pro);
+        else
+        {
+            StopVariantSizeMotion();
+            _setStandalone?.Invoke(pro);
+            SetSurfaceSize(size);
+            ApplyChatBounds(pro ? size.Height : CompactHeight, pro ? Math.Min(56, size.Height - 100) : 28);
+            _revealInput?.Invoke(PresentedHeight);
+        }
         QueueMessageRefresh();
+    }
+    private void AnimateSurfaceSize(Size target, bool pro)
+    {
+        StopVariantSizeMotion();
+        var generation = _variantSizeGeneration;
+        var startWidth = PresentedWidth;
+        var startHeight = PresentedHeight;
+        var targetVisibleHeight = pro ? target.Height : CompactHeight;
+        var allocationHeight = pro ? target.Height : Math.Max(44, Math.Min(440, _screen.Height - 48));
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        const double first = 320, total = 760;
+        _variantSizeTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Render, (_, _) =>
+        {
+            if (generation != _variantSizeGeneration) return;
+            var elapsed = started.Elapsed.TotalMilliseconds;
+            var firstProgress = Smooth(Math.Clamp(elapsed / first, 0, 1));
+            var secondProgress = Smooth(Math.Clamp((elapsed - first) / (total - first), 0, 1));
+            var width = pro ? Lerp(startWidth, target.Width, firstProgress) : Lerp(startWidth, target.Width, secondProgress);
+            var visibleHeight = pro ? Lerp(startHeight, targetVisibleHeight, secondProgress) : Lerp(startHeight, targetVisibleHeight, firstProgress);
+            VariantSizePhase = elapsed < first ? (pro ? "widening" : "flattening") : (pro ? "rising" : "shortening");
+            if (elapsed >= first && pro && _setStandalone is not null) _setStandalone(true);
+            if (elapsed >= first && !pro && _setStandalone is not null) _setStandalone(false);
+            PresentedWidth = width;
+            SetSurfaceSize(new Size(width, pro ? Math.Max(visibleHeight, CompactHeight) : allocationHeight));
+            ApplyChatBounds(visibleHeight, Math.Clamp(visibleHeight - 100, 28, 56));
+            _revealInput?.Invoke(visibleHeight);
+            if (elapsed < total) return;
+            StopVariantSizeMotion();
+            _setStandalone?.Invoke(pro);
+            SetSurfaceSize(new Size(target.Width, allocationHeight));
+            ApplyChatBounds(targetVisibleHeight, pro ? Math.Min(56, target.Height - 100) : 28);
+            _revealInput?.Invoke(targetVisibleHeight);
+        }, Dispatcher);
+        _variantSizeTimer.Start();
+    }
+    private static double Lerp(double from, double to, double progress) => from + (to - from) * progress;
+    private static double Smooth(double value) => value * value * (3 - 2 * value);
+    private void StopVariantSizeMotion()
+    {
+        ++_variantSizeGeneration;
+        _variantSizeTimer?.Stop();
+        _variantSizeTimer = null;
+        VariantSizePhase = "idle";
     }
     private void SetSurfaceSize(Size size)
     {
-        PresentedWidth = size.Width; Width = size.Width; Height = size.Height;
+        Width = size.Width; Height = size.Height; PresentedWidth = Width;
         Left = _screen.X + Math.Max(0, _screen.Width - Width - (Width >= _screen.Width - 24 ? 0 : 24));
         Top = _screen.Y + Math.Max(0, _screen.Height - Height - (Height >= _screen.Height - 24 ? 0 : 24));
         if (IsLoaded) _resizeInputSurface?.Invoke(Width, Height);

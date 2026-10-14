@@ -23,7 +23,7 @@ internal sealed class TaskJournal
             tasks => tasks.Length <= 20 && tasks.All(task => task is not null && task.Id is { Length: 32 } &&
                 task.Request is { Length: > 0 } && task.Steps is not null &&
                 task.Note is { Length: <= 2000 } && task.Verification is { Length: <= 2000 } &&
-                task.Status is "running" or "paused" or "interrupted" or "executing" or "ready" or "completed" or "cancelled" &&
+                task.Status is "draft" or "running" or "paused" or "interrupted" or "executing" or "ready" or "completed" or "cancelled" &&
                 task.Steps.All(step => step is not null && step.Call is not null && step.Call.Id is { Length: > 0 and <= 110 } && step.Call.Instruction is { Length: <= 32768 } &&
                     step.Output is { Length: <= 16384 } && step.State is "pending" or "success" or "failed" or "unconfirmed" or "reobserved")));
         _tasks = _file.Load([]);
@@ -34,13 +34,19 @@ internal sealed class TaskJournal
     {
         var task = Current ?? _tasks.LastOrDefault();
         if (task is null) return "没有待继续的任务。";
-        var status = task.Status switch { "completed" => "已完成", "cancelled" => "已取消", "paused" => "已暂停", "running" or "ready" or "executing" => "执行结果待确认", _ => "可继续" };
+        var status = task.Status switch { "draft" => "待输入", "completed" => "已完成", "cancelled" => "已取消", "paused" => "已暂停", "running" or "ready" or "executing" => "执行结果待确认", _ => "可继续" };
         return $"{status}：{task.Request}\n已确认完成 {task.Steps.Count(step => step.State == "success")} 次工具操作。" +
             (task.Note.Length == 0 ? "" : "\n" + task.Note) + (task.Status is "completed" or "cancelled" ? "" : "\n可以说「继续任务」或「取消任务」。");
     }
     public TaskCheckpoint Start(string request)
     {
         EnsureReadable();
+        if (Current?.Status == "draft")
+        {
+            var activated = Current with { Request = request, Status = "running", Updated = DateTimeOffset.UtcNow };
+            Commit(_tasks.Select(task => task.Id == activated.Id ? activated : task).ToArray(), activated);
+            return activated;
+        }
         var tasks = _tasks.ToList();
         while (tasks.Count >= 20)
         {
@@ -50,6 +56,23 @@ internal sealed class TaskJournal
         }
         var task = new TaskCheckpoint(Guid.NewGuid().ToString("N"), request, "running", [], "", "", DateTimeOffset.UtcNow);
         Commit([.. tasks, task], task); return task;
+    }
+    public TaskCheckpoint StartDraft()
+    {
+        EnsureReadable();
+        if (Current?.Status == "draft") return Current;
+        var tasks = _tasks.Select(task => task.Id == Current?.Id && task.Status is not ("completed" or "cancelled")
+            ? task with { Status = "paused", Note = "已开始另一项任务；此任务可稍后继续。", Updated = DateTimeOffset.UtcNow }
+            : task).ToList();
+        while (tasks.Count >= 20)
+        {
+            var removable = tasks.FindIndex(task => task.Status is "completed" or "cancelled");
+            if (removable < 0) throw new InvalidOperationException("待处理任务已满，请先完成或取消旧任务。");
+            tasks.RemoveAt(removable);
+        }
+        var draft = new TaskCheckpoint(Guid.NewGuid().ToString("N"), "新任务", "draft", [], "等待输入任务要求。", "", DateTimeOffset.UtcNow);
+        Commit([.. tasks, draft], draft);
+        return draft;
     }
     public TaskCheckpoint Resume()
     {

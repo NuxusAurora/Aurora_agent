@@ -193,6 +193,7 @@ public partial class App : Application
                 _tray = new TrayIconHost(window, Shutdown);
             desktop.Attach(window, window.Left, window.Top, 6, 16, viewportHeight: window.PresentedHeight, avoidTaskbar: true);
             window.BindSurfaceResize((width, height) => desktop.ResizeSurface(window, width, height));
+            window.BindVariantHost(standalone => desktop.SetStandalone(window, standalone));
             desktop.BindPopup(window, window.TokenReminderPopup);
             window.BindInputReveal(height => desktop.Reveal(window, height, window.PresentedWidth));
             window.StartStartup(width => desktop.Reveal(window, window.PresentedHeight, width));

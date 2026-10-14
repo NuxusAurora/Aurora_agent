@@ -15,8 +15,8 @@ public partial class MainWindow
     private UIElement[] VariantRays => [UpperRightRay, BottomRay, UpperLeftRay];
     private ScaleTransform[] VariantScales => [UpperRightVariantScale, BottomVariantScale, UpperLeftVariantScale];
     internal AgentVariant SelectedVariant => _variants.Current;
-    internal bool IsVariantTransitioning => _variantClock is not null;
-    internal bool VariantMotionClean => _variantClock is null && !VariantRotation.HasAnimatedProperties && VariantRotation.Angle == 0
+    internal bool IsVariantTransitioning => _variantClock is not null || IsVariantSizeTransitioning;
+    internal bool VariantMotionClean => _variantClock is null && !IsVariantSizeTransitioning && !VariantRotation.HasAnimatedProperties && VariantRotation.Angle == 0
         && VariantRays.All(ray => !ray.HasAnimatedProperties && ray.Opacity == 1)
         && VariantScales.All(scale => !scale.HasAnimatedProperties && scale.ScaleX == 1 && scale.ScaleY == 1);
     private double MarkRestingInterval => SelectedVariant == AgentVariant.Pro ? 60 : 120;
@@ -26,7 +26,7 @@ public partial class MainWindow
         _variants = variants ?? new();
         _variantInitialized = true;
         RefreshAgentVariant();
-        Closed += (_, _) => StopVariantMotion();
+        Closed += (_, _) => { StopVariantMotion(); StopVariantSizeMotion(); };
     }
 
     private void Variant_OnChecked(object sender, RoutedEventArgs e)
@@ -49,7 +49,7 @@ public partial class MainWindow
             StopMessageMotion();
             ResetMark();
             StartVariantMotion(animate);
-            ApplyVariantWindowSize();
+            ApplyVariantWindowSize(animate);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         { ShowExternalError("暂时无法保存模式选择，请稍后再试。"); }
@@ -65,7 +65,7 @@ public partial class MainWindow
         RefreshGatewayConnection();
         RefreshMoreFunctions();
         // The request clock takes priority; no delayed switch callback may restore it.
-        if (IsBusy && IsVariantTransitioning) StopVariantMotion();
+        if (IsBusy && IsVariantTransitioning) { StopVariantMotion(); StopVariantSizeMotion(); }
         if (!IsVariantTransitioning) SetVariantShape();
         AutomationProperties.SetName(AgentMark, SelectedVariant == AgentVariant.Pro ? "Aurora-pro" : "Aurora-light");
     }
@@ -96,8 +96,8 @@ public partial class MainWindow
         for (var i = 0; i < rays.Length; i++)
         {
             // First spin the existing rays; the three new ones then grow in sequence.
-            var delay = TimeSpan.FromMilliseconds(180 + i * 55);
-            var end = TimeSpan.FromMilliseconds(570 + i * 55);
+            var delay = TimeSpan.FromMilliseconds(300 + i * 40);
+            var end = TimeSpan.FromMilliseconds(650 + i * 45);
             var change = new DoubleAnimationUsingKeyFrames { Duration = duration };
             change.KeyFrames.Add(new LinearDoubleKeyFrame(growth[i], KeyTime.FromTimeSpan(TimeSpan.Zero)));
             change.KeyFrames.Add(new LinearDoubleKeyFrame(growth[i], KeyTime.FromTimeSpan(delay)));

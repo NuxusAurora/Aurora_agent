@@ -17,7 +17,8 @@ public sealed partial class DesktopLayer
     private const long Child = 0x40000000, Popup = 0x80000000, Layered = 0x80000, NoRedirectionBitmap = 0x200000;
     private readonly IntPtr _parent = FindDesktopContainer();
     private readonly Dictionary<Window, Host> _hosts = [];
-    private sealed record Host(IntPtr Handle, double Inset, double Radius, double? ViewportHeight, double X, double Y, bool AvoidTaskbar, double Lift = 0, double? ViewportWidth = null);
+    private sealed record Host(IntPtr Handle, double Inset, double Radius, double? ViewportHeight, double X, double Y, bool AvoidTaskbar,
+        long WindowStyle, long ExtendedStyle, IntPtr PreviousParent, double Lift = 0, double? ViewportWidth = null, bool Standalone = false);
     private delegate bool EnumProc(IntPtr handle, IntPtr parameter);
     private delegate IntPtr WindowProc(IntPtr handle, uint message, IntPtr wparam, IntPtr lparam);
     private static readonly WindowProc Procedure = DefWindowProc;
@@ -49,6 +50,7 @@ public sealed partial class DesktopLayer
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)] private static extern IntPtr SetStyle(IntPtr handle, int index, IntPtr value);
     [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr SetParent(IntPtr child, IntPtr parent);
     [DllImport("user32.dll", SetLastError = true)] private static extern bool SetWindowPos(IntPtr handle, IntPtr after, int x, int y, int width, int height, uint flags);
+    [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr handle, int command);
     [DllImport("user32.dll")] private static extern bool ScreenToClient(IntPtr handle, ref Point point);
     [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr handle);
     [DllImport("user32.dll", SetLastError = true)] private static extern bool SetLayeredWindowAttributes(IntPtr handle, uint color, byte alpha, uint flags);
@@ -108,7 +110,7 @@ public sealed partial class DesktopLayer
             if (GetParent(handle) != host) throw new Win32Exception(Marshal.GetLastPInvokeError(), "组件无法进入桌面容器。");
             var extended = GetStyle(handle, -20).ToInt64();
             SetStyle(handle, -20, new IntPtr((extended & ~0x40000L & ~0x8L) | 0x80L));
-            _hosts.Add(window, new(host, inset, radius, viewportHeight, x, y, avoidTaskbar));
+            _hosts.Add(window, new(host, inset, radius, viewportHeight, x, y, avoidTaskbar, previousStyle, extended, previousParent));
             Place(window, x, y);
         }
         catch
@@ -125,9 +127,37 @@ public sealed partial class DesktopLayer
     public void Place(Window window, double x, double y)
         => Place(window, x, y, redraw: true);
 
+    internal bool IsStandalone(Window window) => _hosts.TryGetValue(window, out var host) && host.Standalone;
+
+    internal void SetStandalone(Window window, bool standalone)
+    {
+        var handle = new WindowInteropHelper(window).Handle;
+        if (!_hosts.TryGetValue(window, out var host) || host.Standalone == standalone) return;
+        if (standalone)
+        {
+            SetParent(handle, host.PreviousParent);
+            SetStyle(handle, -16, new IntPtr((host.WindowStyle & ~Child) | Popup));
+            SetStyle(handle, -20, new IntPtr(host.ExtendedStyle & ~0x80L));
+            ShowWindow(host.Handle, 0);
+            _hosts[window] = host with { Standalone = true, Lift = 0 };
+        }
+        else
+        {
+            SetStyle(handle, -16, new IntPtr((host.WindowStyle & ~Popup) | Child));
+            SetParent(handle, host.Handle);
+            SetStyle(handle, -20, new IntPtr((host.ExtendedStyle & ~0x40000L & ~0x8L) | 0x80L));
+            ShowWindow(host.Handle, 4);
+            _hosts[window] = host with { Standalone = false };
+        }
+        Place(window, window.Left, window.Top);
+    }
+
     public void Reveal(Window window, double height, double? width = null)
     {
-        if (!_hosts.TryGetValue(window, out var host) || host.ViewportHeight is null || !IsWindowVisible(host.Handle))
+        if (!_hosts.TryGetValue(window, out var host))
+            throw new InvalidOperationException("组件没有可见的桌面容器。");
+        if (host.Standalone) return;
+        if (host.ViewportHeight is null || !IsWindowVisible(host.Handle))
             throw new InvalidOperationException("组件没有可见的桌面容器。");
         if (!double.IsFinite(height) || height <= host.Inset * 2 || height > window.Height + 0.01)
             throw new ArgumentOutOfRangeException(nameof(height));
@@ -160,7 +190,7 @@ public sealed partial class DesktopLayer
     private void Place(Window window, double x, double y, bool redraw)
     {
         var handle = new WindowInteropHelper(window).Handle;
-        if (!_hosts.TryGetValue(window, out var host) || GetParent(handle) != host.Handle || GetParent(host.Handle) != _parent)
+        if (!_hosts.TryGetValue(window, out var host) || (!host.Standalone && (GetParent(handle) != host.Handle || GetParent(host.Handle) != _parent)))
             throw new InvalidOperationException("组件没有嵌入桌面。");
         host = host with { X = x, Y = y, Lift = host.AvoidTaskbar ? _taskbarLift : 0 };
         var scale = GetDpiForWindow(host.Handle) / 96.0;
@@ -168,6 +198,13 @@ public sealed partial class DesktopLayer
         if (!ScreenToClient(_parent, ref point)) throw new Win32Exception(Marshal.GetLastPInvokeError());
         var width = (int)Math.Round(window.Width * scale);
         var height = (int)Math.Round(window.Height * scale);
+        if (host.Standalone)
+        {
+            if (!SetWindowPos(handle, IntPtr.Zero, (int)Math.Round(x * scale), (int)Math.Round(y * scale), width, height, 0x10u | 0x20u | 0x40u))
+                throw new Win32Exception(Marshal.GetLastPInvokeError(), "独立窗口定位失败。");
+            _hosts[window] = host;
+            return;
+        }
         // The WPF child stays at its container's origin. Only our container is
         // positioned in Explorer; HWND_TOP never raises it above ordinary apps.
         var flags = 0x10u | (redraw ? 0x20u | 0x40u : 0x08u);
@@ -222,5 +259,19 @@ public sealed partial class DesktopLayer
         if (!embedded || !compositionCompatible || !softwareRendering || !roundedRegion || !IsWindowVisible(handle) || !IsWindowVisible(host) || IsIconic(handle))
             throw new InvalidOperationException("桌面挂载、合成方式或圆角区域验证失败。");
         return new { title = window.Title, embedded, native_container = host.ToInt64(), desktop_parent = parent.ToInt64(), parent_class = ClassName(parent), visible_style = true, minimized = false, raised_desktop = raisedDesktop, opaque_alpha_redirected = redirected && !colorKey, transparent_background = colorKey, transparency_color = color, software_rendering = softwareRendering, rounded_region = roundedRegion };
+    }
+
+    internal static bool VerifyStandalone(Window window)
+    {
+        var handle = new WindowInteropHelper(window).Handle;
+        var style = GetStyle(handle, -16).ToInt64();
+        var parent = GetParent(handle);
+        return ClassName(parent) != HostClass && (style & Popup) != 0 && (style & Child) == 0 && IsWindowVisible(handle);
+    }
+    internal static string StandaloneDiagnostic(Window window)
+    {
+        var handle = new WindowInteropHelper(window).Handle;
+        var parent = GetParent(handle);
+        return $"parent={parent}, parentClass={ClassName(parent)}, style=0x{GetStyle(handle, -16).ToInt64():X}, visible={IsWindowVisible(handle)}";
     }
 }

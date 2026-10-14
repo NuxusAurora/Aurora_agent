@@ -9,6 +9,7 @@ public partial class MainWindow
     private Func<string, string, CancellationToken, Task>? _exportWork;
     private WorkWindow? _workWindow;
     private bool _newWorkTask;
+    private bool _newTaskConversationResetPending;
     internal void BindWorkFiles(WorkWorkspace work, Func<string, string, CancellationToken, Task> export)
     {
         _workFiles = work; _exportWork = export;
@@ -23,9 +24,7 @@ public partial class MainWindow
         {
             if (command == "新任务")
             {
-                _newWorkTask = true;
-                if (_request is not null) { _planner.PauseTask(); _request.Cancel(); }
-                ShowFeedback("请输入新任务"); Request.Focus(); return;
+                BeginNewTask(); return;
             }
             await RunRequestAsync(command);
         });
@@ -34,4 +33,31 @@ public partial class MainWindow
         _workWindow.Show();
     }
     private static bool IsTaskCommand(string text) => text is "任务状态" or "查看任务" or "暂停" or "暂停任务" or "继续任务" or "继续上次任务" or "恢复任务" or "取消" or "停止" or "算了" or "取消任务" or "新对话" or "开始新对话";
+
+    private void BeginNewTask()
+    {
+        _queuedSteering.Clear();
+        if (_request is null)
+        {
+            try { _planner.BeginTask(); }
+            catch (Exception error) { ShowExternalError(error.Message); return; }
+            CompleteNewTaskPresentation();
+            return;
+        }
+        _newTaskConversationResetPending = true;
+        try { _planner.PauseTask(); }
+        catch (Exception error) { ShowExternalError(error.Message); }
+        finally { _request.Cancel(); }
+    }
+    private void CompleteNewTaskPresentation()
+    {
+        _newWorkTask = true;
+        ClearCurrentTranscript();
+        ClearFeedback();
+        Status.Text = "";
+        Result.Text = "";
+        Request.Clear();
+        RefreshProLayout();
+        Request.Focus();
+    }
 }

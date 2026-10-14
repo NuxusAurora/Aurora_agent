@@ -38,6 +38,7 @@ public interface IPlanner
     void CancelTask() { }
     string TaskStatus => "没有待继续的任务。";
     void ResetConversation() { }
+    void BeginTask() => ResetConversation();
     string ConversationWarning => "";
     string ToolExecutionSummary => "";
 }

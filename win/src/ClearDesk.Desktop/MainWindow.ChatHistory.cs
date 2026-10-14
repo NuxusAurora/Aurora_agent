@@ -41,6 +41,15 @@ public partial class MainWindow
         QueueMessageRefresh();
     }
 
+    private void ClearCurrentTranscript()
+    {
+        EndActivity();
+        _chatHistory.Clear();
+        _chatStore?.Save([]);
+        _historyScrollToEnd = false;
+        QueueMessageRefresh();
+    }
+
     private void RefreshChatHistory()
     {
         if (!_historyExpanded) MoreFunctionsMenu.IsOpen = false;

@@ -283,7 +283,7 @@
         <TextBlock Text="项目名称" FontSize="12" Foreground="{StaticResource InputMuted}" Margin="0,0,0,6"/>
         <TextBox x:Name="NewProjectName" Style="{StaticResource DialogField}" Text="Aurora" AutomationProperties.Name="项目名称"/>
         <TextBlock Text="项目文件夹" FontSize="12" Foreground="{StaticResource InputMuted}" Margin="0,16,0,6"/>
-        <Grid><TextBox x:Name="NewProjectFolder" Style="{StaticResource DialogField}" Text="C:\Users\jacky\Documents\ChatGPT\New project 14" IsReadOnly="True" Padding="10,7,72,7" AutomationProperties.Name="项目文件夹"/><Button Content="浏览" Width="56" Height="28" HorizontalAlignment="Right" Margin="0,4,4,4" Style="{StaticResource MoreButton}" Click="BrowseProjectFolder_OnClick" AutomationProperties.Name="浏览项目文件夹"/></Grid>
+        <Grid><TextBox x:Name="NewProjectFolder" Style="{StaticResource DialogField}" IsReadOnly="True" Padding="10,7,72,7" AutomationProperties.Name="项目文件夹"/><Button Content="浏览" Width="56" Height="28" HorizontalAlignment="Right" Margin="0,4,4,4" Style="{StaticResource MoreButton}" Click="BrowseProjectFolder_OnClick" AutomationProperties.Name="浏览项目文件夹"/></Grid>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
           <Button Content="取消" MinWidth="72" Height="34" Style="{StaticResource MoreButton}" Click="CancelCreateProject_OnClick" Margin="0,0,8,0"/>
           <Button Content="创建项目" MinWidth="86" Height="34" Background="#F2F2F2" Foreground="#171717" BorderThickness="0" Click="ConfirmCreateProject_OnClick" AutomationProperties.Name="确认创建项目"/>

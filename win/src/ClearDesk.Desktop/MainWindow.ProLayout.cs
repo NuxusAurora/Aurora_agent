@@ -10,6 +10,9 @@ namespace ClearDesk.Desktop;
 // Mode-specific view only. Planner and WorkWorkspace retain task state and execution ownership.
 public partial class MainWindow
 {
+    internal static string DefaultProjectFolder => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Aurora", "workspace1");
+
     private void RefreshProLayout()
     {
         var pro = HasProSizing && _historyExpanded;
@@ -36,7 +39,7 @@ public partial class MainWindow
         MarkToggle.ToolTip = pro ? "收起窗口" : null;
         Request.AcceptsReturn = pro;
         ProTaskStatus.Text = string.IsNullOrWhiteSpace(Status.Text) ? "Aurora-pro" : Status.Text;
-        var work = _workFiles?.Snapshot;
+        var work = _newWorkTask ? null : _workFiles?.Snapshot;
         ProTaskLabel.Text = work?.Summary is { Length: > 0 } summary ? summary : "任务与成果";
         ProTaskMeta.Text = work is null ? "待开始" : work.Status switch
         {
@@ -48,23 +51,12 @@ public partial class MainWindow
             "running" => "执行中 · " + work.Stages.Count(stage => stage.Status == "done") + "/" + work.Stages.Length + " 阶段",
             _ => "规划中"
         };
-        ProConversationTitle.Text = _workFiles?.Snapshot?.Summary is { Length: > 0 } title ? title : "新任务";
+        ProConversationTitle.Text = work?.Summary is { Length: > 0 } title ? title : "新任务";
         ChatSurface.Background = (Brush)FindResource(pro ? "ProSurface" : "InputSurface");
     }
     private async void ProSend_OnClick(object sender, RoutedEventArgs e) => await RunRequestAsync(Request.Text);
     private void ProNewTask_OnClick(object sender, RoutedEventArgs e)
-    {
-        _newWorkTask = true;
-        if (_request is not null)
-        {
-            _queuedSteering.Clear();
-            try { _planner.PauseTask(); }
-            catch (Exception error) { ShowExternalError(error.Message); }
-            finally { _request.Cancel(); }
-        }
-        Request.Clear(); Request.Focus();
-        ShowFeedback("请输入新任务");
-    }
+        => BeginNewTask();
     private void ProjectToggle_OnClick(object sender, RoutedEventArgs e) =>
         ProjectEntries.Visibility = ProjectEntries.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
     private void ProjectMore_OnClick(object sender, RoutedEventArgs e)
@@ -76,6 +68,7 @@ public partial class MainWindow
     private void CreateProject_OnClick(object sender, RoutedEventArgs e)
     {
         NewProjectName.Text = ProjectNameText.Text;
+        NewProjectFolder.Text = DefaultProjectFolder;
         CreateProjectOverlay.Visibility = Visibility.Visible;
         NewProjectName.SelectAll();
         NewProjectName.Focus();
@@ -89,9 +82,20 @@ public partial class MainWindow
     {
         var name = NewProjectName.Text.Trim();
         if (name.Length == 0) { NewProjectName.Focus(); return; }
-        ProjectNameText.Text = name;
-        CreateProjectOverlay.Visibility = Visibility.Collapsed;
-        Request.Focus();
+        try
+        {
+            var folder = Path.GetFullPath(NewProjectFolder.Text.Trim());
+            Directory.CreateDirectory(folder);
+            NewProjectFolder.Text = folder;
+            ProjectNameText.Text = name;
+            CreateProjectOverlay.Visibility = Visibility.Collapsed;
+            Request.Focus();
+        }
+        catch (Exception error)
+        {
+            ShowExternalError("无法创建项目文件夹：" + error.Message);
+            NewProjectFolder.Focus();
+        }
     }
     private void BrowseProjectFolder_OnClick(object sender, RoutedEventArgs e)
     {

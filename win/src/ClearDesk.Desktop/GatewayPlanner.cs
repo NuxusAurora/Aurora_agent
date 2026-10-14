@@ -64,6 +64,12 @@ public sealed class GatewayPlanner : IPlanner
         { try { _tasks.Set("interrupted", outcome); } catch (IOException error) { _checkpointWarning = error.Message; } }
     }
     public void ResetConversation() => _conversation.Clear();
+    public void BeginTask()
+    {
+        _conversation.Clear();
+        _tasks.StartDraft();
+        _activeRequest = null; _submittedRequest = ""; _pendingSteering = null; _reportEnabled = false; _goalComplete = false;
+    }
     public bool SteerTask(string adjustment)
     {
         if (!_tasks.Steer(adjustment)) return false;

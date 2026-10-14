@@ -71,11 +71,29 @@ internal static class WorkWindowProbe
     }
     private static async Task CheckProSize(string output, WorkWorkspace work, Action<bool, string> check)
     {
+        var journalRoot = Path.Combine(output, "task-journal");
+        var journal = new TaskJournal(journalRoot);
+        var draft = journal.StartDraft();
+        check(File.Exists(Path.Combine(journalRoot, "tasks", "checkpoints.json")) && journal.Current?.Id == draft.Id && draft.Status == "draft",
+            "new-task intent immediately persists a real draft task identity");
+        var activated = journal.Start("整理真实桌面");
+        check(activated.Id == draft.Id && activated.Request == "整理真实桌面" && activated.Status == "running",
+            "first submission activates the persisted draft instead of creating another task");
+        var nextDraft = journal.StartDraft();
+        check(nextDraft.Id != draft.Id && journal.Current?.Id == nextDraft.Id,
+            "another new-task action preserves the previous task and creates a distinct identity");
+        check(journal.StartDraft().Id == nextDraft.Id, "repeated clicks reuse the untouched draft instead of accumulating empty tasks");
+        var failedJournalRoot = Path.Combine(output, "task-journal-failure");
+        var failedJournal = new TaskJournal(failedJournalRoot, _ => false);
+        try { failedJournal.StartDraft(); check(false, "failed draft persistence is rejected"); }
+        catch (IOException) { check(failedJournal.Current is null && !File.Exists(Path.Combine(failedJournalRoot, "tasks", "checkpoints.json")),
+            "failed draft persistence leaves no in-memory or on-disk fake task"); }
         var area = SystemParameters.WorkArea; var screen = new ClearDesk.Core.ScreenArea(area.Left, area.Top, area.Width, area.Height);
         var layer = new DesktopLayer(); using var host = new WidgetHost(new TestMusicViewSource(), layer);
         var data = Path.Combine(output, "pro-data");
         var variants = new AgentVariantPreferences(data);
-        var main = new MainWindow(new ClearDesk.Core.DesktopController(new(1, 0, []), screen, new StateStore(data, screen), host, new NoExternal()), host, new NoPlanner(), screen, "", variants);
+        var planner = new NoPlanner();
+        var main = new MainWindow(new ClearDesk.Core.DesktopController(new(1, 0, []), screen, new StateStore(data, screen), host, new NoExternal()), host, planner, screen, "", variants);
         try
         {
             main.BindProWindowSize(new(data, "pro-chat"));
@@ -85,6 +103,7 @@ internal static class WorkWindowProbe
             main.BindWorkFiles(work, (id, path, token) => { work.Export(id, path, token); return Task.CompletedTask; });
             main.Show(); layer.Attach(main, main.Left, main.Top, 6, 16, viewportHeight: main.PresentedHeight, avoidTaskbar: true);
             main.BindSurfaceResize((width, height) => layer.ResizeSurface(main, width, height));
+            main.BindVariantHost(standalone => layer.SetStandalone(main, standalone));
             main.BindInputReveal(height =>
             {
                 if (main.PresentedWidth > main.Width || height > main.Height)
@@ -98,7 +117,8 @@ internal static class WorkWindowProbe
             var defaultSize = new WindowSizePreferences(data, "pro-chat").For(area);
             check(main.SelectedVariant == AgentVariant.Pro && main.HistoryExpanded && Math.Abs(main.Width - area.Width) < 1 && Math.Abs(main.PresentedHeight - area.Height) < 1, "clicking Pro changes icon and expands full desktop work area");
             check(main.UpperRightRay.Visibility == Visibility.Visible && main.ProResizeGrip.Visibility == Visibility.Visible && main.Request.Text == "保留这份草稿", "expanded Pro retains icon, resize handle and draft");
-            _ = DesktopLayer.Verify(main); check(true, "Pro expansion preserves actual Explorer desktop hosting and clipping");
+            check(layer.IsStandalone(main), "Pro expansion switches the host to standalone mode");
+            check(DesktopLayer.VerifyStandalone(main), "Pro expansion becomes an independent native window: " + DesktopLayer.StandaloneDiagnostic(main));
             Exception? personalizationError = null;
             _ = main.Dispatcher.BeginInvoke(new Action(async () =>
             {
@@ -125,16 +145,32 @@ internal static class WorkWindowProbe
             Capture(main, Path.Combine(output, "pro-chat.png"));
             check(main.ProSidebar.Visibility == Visibility.Visible && main.ProjectMore.Opacity == 0 && !main.ProjectMore.IsHitTestVisible, "Codex-style sidebar hides project actions at rest");
             check(main.ProTaskLabel.Text == "季度报告" && main.ProTaskMeta.Text == "已完成 · 3 个成果", "Pro sidebar shows current task phase and result count without task history");
+            var newTask = Descendants(main).OfType<Button>().Single(button => button.Content?.ToString() == "＋  新任务");
+            newTask.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(100);
+            check(main.ChatHistory.Count == 0 && main.Request.Text.Length == 0 && planner.BeginTaskCount == 1,
+                "left new-task action clears the previous transcript and requests a real new task");
+            check(main.ProConversationTitle.Text == "新任务" && main.ProTaskLabel.Text == "任务与成果" && main.ProTaskMeta.Text == "待开始",
+                "left new-task action opens an empty pending task surface");
+            await main.RunRequestAsync("创建新的任务");
+            check(planner.Requests.Last() == "创建新的任务" && planner.BeginTaskCount == 1,
+                "first submission after left new-task action starts with the new request");
+            main.Request.Text = "保留这份草稿";
             main.ProjectMore.Focus(); await Task.Delay(100);
             check(main.ProjectMore.Opacity == 1 && main.ProjectAdd.IsHitTestVisible, "project row keyboard focus reveals accessible actions");
             Capture(main, Path.Combine(output, "pro-project-actions.png"));
             main.ProjectAdd.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(100);
             check(main.CreateProjectOverlay.IsVisible && main.NewProjectName.IsKeyboardFocused,
                 "project add opens the focused create-project dialog");
+            check(main.NewProjectFolder.Text == MainWindow.DefaultProjectFolder,
+                "create-project dialog defaults to Documents/Aurora/workspace1");
             Capture(main, Path.Combine(output, "pro-create-project.png"));
-            Descendants(main.CreateProjectOverlay).OfType<Button>().Single(button => button.Content?.ToString() == "取消")
+            var createdProject = Path.Combine(output, "created-project");
+            main.NewProjectFolder.Text = createdProject;
+            main.NewProjectName.Text = "Aurora Test";
+            Descendants(main.CreateProjectOverlay).OfType<Button>().Single(button => button.Content?.ToString() == "创建项目")
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            check(!main.CreateProjectOverlay.IsVisible, "create-project dialog can be cancelled without changing task state");
+            check(Directory.Exists(createdProject) && main.ProjectNameText.Text == "Aurora Test" && !main.CreateProjectOverlay.IsVisible,
+                "confirming create-project creates the selected directory before updating the project UI");
             main.ProjectMore.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(100);
             check(main.ProjectActionsMenu.IsOpen && main.ProjectActionsMenu.Items.OfType<MenuItem>().Count() == 5, "project more action opens real current-task commands");
             main.ProjectActionsMenu.IsOpen = false;
@@ -147,10 +183,11 @@ internal static class WorkWindowProbe
                 { RoutedEvent = System.Windows.Controls.Primitives.Thumb.DragDeltaEvent }); await Task.Delay(350);
             check(Math.Abs(main.Width - width) < 1 && Math.Abs(main.PresentedHeight - height) < 1, "Pro resize updates actual chat dimensions");
             check(Math.Abs(new WindowSizePreferences(data, "pro-chat").For(area).Width - width) < 1, "Pro resized dimensions persist independently of results window");
-            _ = DesktopLayer.Verify(main); Capture(main, Path.Combine(output, "pro-resized.png"));
+            check(layer.IsStandalone(main) && DesktopLayer.VerifyStandalone(main), "resized Pro remains an independent native window"); Capture(main, Path.Combine(output, "pro-resized.png"));
             check(main.ProSidebar.Visibility == Visibility.Collapsed, "narrow Pro hides sidebar and retains composer space");
             main.LightVariant.IsChecked = true; await Task.Delay(950);
             check(main.Width == 360 && main.PresentedHeight == 44 && main.ProResizeGrip.Visibility == Visibility.Collapsed && main.Request.Text == "保留这份草稿", "Light restores compact window and keeps draft");
+            _ = DesktopLayer.Verify(main); check(!layer.IsStandalone(main), "Light returns to the desktop layer after flattening and shortening");
             _ = DesktopLayer.Verify(main);
             main.ProVariant.IsChecked = true; await Task.Delay(950);
             check(Math.Abs(main.Width - width) < 1 && Math.Abs(main.PresentedHeight - height) < 1, "returning to Pro restores saved size");
@@ -163,7 +200,11 @@ internal static class WorkWindowProbe
     }
     private sealed class NoPlanner : ClearDesk.Core.IPlanner
     {
-        public Task<ClearDesk.Core.ActionPlan> PlanAsync(string text, ClearDesk.Core.DesktopState state, ClearDesk.Core.ScreenArea screen, CancellationToken cancellation) => Task.FromResult(new ClearDesk.Core.ActionPlan("报告、数据表和演示稿已生成，内容已核对。", []));
+        public List<string> Requests { get; } = [];
+        public int BeginTaskCount { get; private set; }
+        public Task<ClearDesk.Core.ActionPlan> PlanAsync(string text, ClearDesk.Core.DesktopState state, ClearDesk.Core.ScreenArea screen, CancellationToken cancellation)
+        { Requests.Add(text); return Task.FromResult(new ClearDesk.Core.ActionPlan("报告、数据表和演示稿已生成，内容已核对。", [])); }
+        public void BeginTask() => BeginTaskCount++;
     }
     private static void Capture(Window window, string path)
     {

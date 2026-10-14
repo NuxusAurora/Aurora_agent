@@ -127,7 +127,7 @@ public partial class MainWindow : Window
             else ClearFeedback();
             return (plan, report);
         }
-        catch (OperationCanceledException) { Status.Text = "已停止"; Result.Text = WithToolResults("已停止剩余操作。已完成的组件调整可以说「撤销」。"); _planner.RecordOutcome(text, Result.Text); if (_queuedSteering.Count == 0) { ClearFeedback(); RecordChat("Aurora", Result.Text); } }
+        catch (OperationCanceledException) { Status.Text = "已停止"; Result.Text = WithToolResults("已停止剩余操作。已完成的组件调整可以说「撤销」。"); _planner.RecordOutcome(text, Result.Text); if (_queuedSteering.Count == 0 && !_newWorkTask && !_newTaskConversationResetPending) { ClearFeedback(); RecordChat("Aurora", Result.Text); } }
         catch (Exception error) { Status.Text = "暂未完成"; var outcome = WithToolResults(error.Message); _planner.RecordOutcome(text, "执行未完成：" + outcome); ShowExternalError(outcome); }
         finally
         {
@@ -137,6 +137,12 @@ public partial class MainWindow : Window
             finally
             {
                 ResetMark(); _request = null; EndActivity();
+                if (_newTaskConversationResetPending)
+                {
+                    _newTaskConversationResetPending = false;
+                    try { _planner.BeginTask(); CompleteNewTaskPresentation(); }
+                    catch (Exception error) { ShowExternalError(error.Message); }
+                }
                 if (_closeAfterRequest) { _queuedSteering.Clear(); Close(); }
                 else if (_queuedSteering.Count > 0 && !quitting)
                 {

@@ -79,7 +79,8 @@ internal static class AgentVariantProbe
             UnclippedMark();
             Require(main.SelectedVariant == AgentVariant.Pro && Rays() == 6 && main.HistoryExpanded && main.Request.Text == "保留我的草稿" && main.ChatHistory.Count == 0 && AutomationProperties.GetName(main.AgentMark) == "Aurora-pro", "切换六角图标影响了草稿、记录或无障碍名称。");
             Require(new AgentVariantPreferences(data).Current == AgentVariant.Pro && File.ReadAllText(Path.Combine(data, "agent-variant.txt")) == "pro", "选择没有持久化或保存了供应商信息。");
-            var native = DesktopLayer.Verify(main);
+            var native = new { pro_standalone = DesktopLayer.VerifyStandalone(main) };
+            Require(native.pro_standalone, "Pro 没有切换为独立原生窗口。");
             Toggle(); await Task.Delay(400); await Render("pro-compact");
             UnclippedMark();
             Require(main.PresentedHeight == 44 && main.SelectedVariant == AgentVariant.Pro && Rays() == 6 && Clean(), "收起聊天没有保留图标或过渡未清理。");
