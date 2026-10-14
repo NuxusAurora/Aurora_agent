@@ -43,7 +43,9 @@ internal static class GatewayConnectionProbe
             Check(main.TokenSettings.IsVisible && main.TokenSettings.IsEnabled, "expanded account entry remains readable");
             var dialog = main.OpenGatewayConnection(false)!; await Render(); Capture(dialog, "empty");
             Check(main.OpenGatewayConnection(false) == dialog, "reopening uses existing account view");
-            Check(!FindControls(dialog).Any(control => control is PasswordBox), "desktop account view contains no password field");
+            Check(loginCalls == 0 && dialog.ConnectionFields.Visibility == Visibility.Collapsed && main.TokenSettings.Content.ToString() == "登录", "login entry presents choice without opening browser");
+            dialog.SelectMode(false);
+            Check(!dialog.ApiKeyInput.IsVisible, "account mode contains no visible password field");
             dialog.EndpointInput.Text = "http://111.229.103.70/"; await dialog.SaveAsync();
             Check(loginCalls == 0 && !File.Exists(Path.Combine(dataRoot, "gateway.json")), "plaintext public server rejected before browser launch");
             dialog.EndpointInput.Text = "https://example.invalid/"; await dialog.SaveAsync(); var saved = GatewaySettings.Load(dataRoot)!;
@@ -54,8 +56,8 @@ internal static class GatewayConnectionProbe
             Check((await main.RunRequestAsync("验证连接")).Plan?.Reply == "route-1", "returned login supplies next-request planner"); Capture(dialog, "saved");
             var before = File.ReadAllBytes(Path.Combine(dataRoot, "gateway.json")); offline = true; await dialog.SaveAsync(); offline = false;
             Check(before.SequenceEqual(File.ReadAllBytes(Path.Combine(dataRoot, "gateway.json"))) && dialog.ConnectionStatus.Text.Contains("无法连接"), "failed browser login preserves previous profile");
-            dialog.Close(); delayed = new(TaskCreationOptions.RunContinuationsAsynchronously); dialog = main.OpenGatewayConnection()!; await Render();
-            Check(loginCalls == 3 && !dialog.SaveConnection.IsEnabled && !dialog.Disconnect.IsEnabled, "account click automatically starts browser login and disables conflicts");
+            dialog.Close(); delayed = new(TaskCreationOptions.RunContinuationsAsynchronously); dialog = main.OpenGatewayConnection(true)!; await Render();
+            Check(loginCalls == 3 && !dialog.SaveConnection.IsEnabled && !dialog.Disconnect.IsEnabled, "choosing account starts browser login and disables conflicts");
             Capture(dialog, "waiting"); dialog.Close();
             Check(lastCancellation.IsCancellationRequested, "closing view cancels the active browser flow"); delayed.SetResult(Reply()); await Task.Delay(200); delayed = null;
             Check(before.SequenceEqual(File.ReadAllBytes(Path.Combine(dataRoot, "gateway.json"))), "late browser result cannot replace saved profile");
@@ -73,10 +75,40 @@ internal static class GatewayConnectionProbe
             await dialog.DisconnectAsync(); Check(logoutCalls == 1 && GatewaySettings.Load(dataRoot) is null, "logout revokes server session before clearing local profile");
             Check((await main.RunRequestAsync("退出后")).Plan?.Reply == "default", "logout publishes unconfigured planner"); dialog.Close();
             File.WriteAllText(Path.Combine(dataRoot, "gateway.json"), "{invalid"); dialog = main.OpenGatewayConnection(false)!;
-            Check(dialog.Disconnect.IsEnabled && dialog.ConnectionStatus.Text.Contains("重新登录"), "malformed profile remains repairable");
+            Check(dialog.Disconnect.IsEnabled && dialog.ConnectionStatus.Text.Contains("重新连接"), "malformed profile remains repairable");
             dialog.EndpointInput.Text = "https://example.invalid/"; await dialog.SaveAsync(); Check(GatewaySettings.Load(dataRoot)?.Username == "jacky", "browser login repairs malformed profile"); dialog.Close();
             var expired = GatewaySettings.Create("https://example.invalid/", secret, "jacky", DateTimeOffset.UtcNow.AddMinutes(-1)); GatewaySettings.Save(dataRoot, expired);
             dialog = main.OpenGatewayConnection(false)!; Check(dialog.ConnectionStatus.Text.Contains("已到期"), "expired profile is clearly identified"); dialog.Close();
+            var key = ApiKeyProtocol.Prefix + new string('k',43); var inspectCalls = 0; var keyOffline = false;
+            TaskCompletionSource<TokenInfo>? pendingKey = null; CancellationToken keyCancellation = default;
+            Task<TokenInfo> Inspect(GatewaySettings settings, CancellationToken cancellation)
+            {
+                inspectCalls++; keyCancellation = cancellation;
+                if (keyOffline) throw new System.Net.Http.HttpRequestException("fixture");
+                return pendingKey?.Task ?? Task.FromResult(Reply().Quota);
+            }
+            main.BindGatewayConnection(dataRoot, Create, Login, Logout, Inspect); dialog = main.OpenGatewayConnection()!;
+            var browserBeforeKey = loginCalls; dialog.UseApiKey.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Render(); Capture(dialog,"api-key-empty");
+            Check(loginCalls == browserBeforeKey && dialog.ApiKeyInput.IsVisible && dialog.SaveConnection.Content.ToString() == "登录使用", "choosing API key reveals masked input without browser login");
+            dialog.ApiKeyInput.Password = "invalid"; await dialog.SaveAsync();
+            Check(inspectCalls == 0 && dialog.ApiKeyInput.Password.Length == 0, "invalid key rejected and input cleared before HTTP");
+            dialog.ApiKeyInput.Password = key; await dialog.SaveAsync(); var keySaved = GatewaySettings.Load(dataRoot)!;
+            Check(keySaved.Token == key && keySaved.Username is null && dialog.ConnectionStatus.Text.Contains("API key"), "valid key connects without account identity");
+            Check(!File.ReadAllText(Path.Combine(dataRoot,"gateway.json")).Contains(key) && dialog.ApiKeyInput.Password.Length == 0, "key is DPAPI protected and removed from input"); Capture(dialog,"api-key-saved");
+            var keyBytes = File.ReadAllBytes(Path.Combine(dataRoot,"gateway.json")); keyOffline = true; dialog.ApiKeyInput.Password = key; await dialog.SaveAsync(); keyOffline=false;
+            Check(keyBytes.SequenceEqual(File.ReadAllBytes(Path.Combine(dataRoot,"gateway.json"))), "key validation failure preserves prior connection");
+            dialog.Close(); pendingKey = new(TaskCreationOptions.RunContinuationsAsynchronously); dialog = main.OpenGatewayConnection()!; dialog.SelectMode(true); dialog.ApiKeyInput.Password=key;
+            var pending = dialog.SaveAsync(); dialog.Close(); pendingKey.SetResult(Reply().Quota); await pending; pendingKey = null;
+            Check(keyCancellation.IsCancellationRequested && keyBytes.SequenceEqual(File.ReadAllBytes(Path.Combine(dataRoot,"gateway.json"))), "closing key query cancels and rejects late publication");
+            pendingKey = new(TaskCreationOptions.RunContinuationsAsynchronously); dialog = main.OpenGatewayConnection()!; dialog.SelectMode(true); dialog.ApiKeyInput.Password=key;
+            pending = dialog.SaveAsync(); dialog.CloseButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); pendingKey.SetResult(Reply().Quota); await pending; pendingKey=null;
+            Check(dialog.IsVisible && keyCancellation.IsCancellationRequested && dialog.ApiKeyInput.Password.Length == 0 && keyBytes.SequenceEqual(File.ReadAllBytes(Path.Combine(dataRoot,"gateway.json"))), "canceling key query clears input and preserves saved profile"); dialog.Close();
+            main.BindGatewayConnection(blocked,Create,Login,Logout,Inspect); dialog = main.OpenGatewayConnection()!; dialog.SelectMode(true); dialog.ApiKeyInput.Password=key;
+            var logoutBeforeFailure = logoutCalls; await dialog.SaveAsync();
+            Check(logoutCalls == logoutBeforeFailure && dialog.ConnectionStatus.Text.Contains("原连接保留") && keyBytes.SequenceEqual(File.ReadAllBytes(Path.Combine(dataRoot,"gateway.json"))), "key save failure keeps original profile and never revokes user key"); dialog.Close(); main.BindGatewayConnection(dataRoot,Create,Login,Logout,Inspect);
+            dialog = main.OpenGatewayConnection()!; Check(dialog.ConnectionStatus.Text.Contains("API key"), "saved key restores without account login");
+            var logoutBeforeKey = logoutCalls; await dialog.DisconnectAsync();
+            Check(logoutCalls == logoutBeforeKey && GatewaySettings.Load(dataRoot) is null, "disconnecting key clears local profile without revoking user key"); dialog.Close();
             var busy = new BusyPlanner(); main.BindGatewayConnection(dataRoot, _ => busy, Login, Logout); main.ApplyGatewayConnection(null);
             var active = main.RunRequestAsync("等待"); await Render();
             Check(main.IsBusy && !main.TokenSettings.IsEnabled && main.OpenGatewayConnection() is null, "AI request disables login replacement");

@@ -10,17 +10,19 @@ public partial class MainWindow
     private Func<GatewaySettings?, IPlanner>? _createConnectionPlanner;
     private Func<Uri, CancellationToken, Task<AccountLoginReply>>? _loginConnection;
     private Func<GatewaySettings, CancellationToken, Task>? _logoutConnection;
+    private Func<GatewaySettings, CancellationToken, Task<TokenInfo>>? _inspectKey;
     private GatewayConnectionWindow? _connectionWindow;
 
     internal void BindGatewayConnection(string dataRoot, Func<GatewaySettings?, IPlanner> createPlanner,
         Func<Uri, CancellationToken, Task<AccountLoginReply>>? login = null,
-        Func<GatewaySettings, CancellationToken, Task>? logout = null)
+        Func<GatewaySettings, CancellationToken, Task>? logout = null,
+        Func<GatewaySettings, CancellationToken, Task<TokenInfo>>? inspectKey = null)
     {
-        _gatewayDataRoot = dataRoot; _createConnectionPlanner = createPlanner; _loginConnection = login; _logoutConnection = logout;
+        _gatewayDataRoot = dataRoot; _createConnectionPlanner = createPlanner; _loginConnection = login; _logoutConnection = logout; _inspectKey = inspectKey;
         Closed += (_, _) =>
         {
             _connectionWindow?.Close(); _connectionWindow = null;
-            _createConnectionPlanner = null; _loginConnection = null; _logoutConnection = null;
+            _createConnectionPlanner = null; _loginConnection = null; _logoutConnection = null; _inspectKey = null;
         };
         RefreshGatewayConnection();
     }
@@ -30,7 +32,7 @@ public partial class MainWindow
         TokenSettings.IsEnabled = TokenSettingsMenu.IsEnabled = _createConnectionPlanner is not null && !IsBusy;
     }
     private void TokenSettings_OnClick(object sender, RoutedEventArgs e) => OpenGatewayConnection();
-    internal GatewayConnectionWindow? OpenGatewayConnection(bool startLogin = true)
+    internal GatewayConnectionWindow? OpenGatewayConnection(bool startLogin = false)
     {
         if (IsBusy || _messageClosed || _gatewayDataRoot is null || _createConnectionPlanner is null) return null;
         if (_connectionWindow is not null) { _connectionWindow.Activate(); return _connectionWindow; }
@@ -38,7 +40,7 @@ public partial class MainWindow
         var error = "";
         try { settings = GatewaySettings.Load(_gatewayDataRoot); }
         catch (InvalidOperationException failure) { error = failure.Message; }
-        var dialog = new GatewayConnectionWindow(settings, ApplyGatewayConnection, error, _loginConnection, _logoutConnection, startLogin);
+        var dialog = new GatewayConnectionWindow(settings, ApplyGatewayConnection, error, _loginConnection, _logoutConnection, startLogin, _inspectKey);
         _connectionWindow = dialog;
         dialog.Closed += (_, _) => { _connectionWindow = null; if (!_messageClosed) Request.Focus(); };
         dialog.Show();

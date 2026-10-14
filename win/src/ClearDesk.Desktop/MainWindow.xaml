@@ -41,7 +41,7 @@
             <RadioButton x:Name="ProVariant" Grid.Column="1" GroupName="AuroraVariant" Style="{StaticResource VariantChoice}" Margin="3,0,0,0" Checked="Variant_OnChecked" AutomationProperties.Name="Aurora-pro" AutomationProperties.HelpText="使用六角太阳标志。">
               <StackPanel Orientation="Horizontal"><Viewbox Width="18" Height="18" Margin="0,0,5,0"><Grid Width="32" Height="32"><Path Data="{StaticResource ProMarkGeometry}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/></Grid></Viewbox><TextBlock Text="Aurora-pro" VerticalAlignment="Center"/></StackPanel>
             </RadioButton>
-            <Button x:Name="TokenSettings" Grid.Column="2" Content="账号" Margin="4,0,0,0" Height="36" FontSize="12" Foreground="{StaticResource InputMuted}" Background="Transparent" BorderThickness="0" Cursor="Hand" IsEnabled="False" Click="TokenSettings_OnClick" AutomationProperties.Name="Aurora账号" ToolTip="打开Aurora客户端网页"/>
+            <Button x:Name="TokenSettings" Grid.Column="2" Content="登录" Margin="4,0,0,0" Height="36" FontSize="12" Foreground="{StaticResource InputMuted}" Background="Transparent" BorderThickness="0" Cursor="Hand" IsEnabled="False" Click="TokenSettings_OnClick" AutomationProperties.Name="Aurora登录" ToolTip="登录账号或使用 API key"/>
             <Button x:Name="RecoverySettings" Grid.Column="3" Content="恢复" Margin="4,0,0,0" Height="36" FontSize="12" Foreground="{StaticResource InputMuted}" Background="Transparent" BorderThickness="0" Cursor="Hand" IsEnabled="False" Click="Recovery_OnClick" AutomationProperties.Name="恢复Aurora的修改" ToolTip="验证客户端密码后恢复已记录的修改"/>
           </Grid>
           <ScrollViewer x:Name="HistoryScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="聊天记录">
@@ -72,7 +72,7 @@
     <Grid Grid.Row="1">
       <Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
       <Button x:Name="MarkToggle" Width="32" Height="28" HorizontalAlignment="Left" VerticalAlignment="Top" Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand" Click="MarkToggle_OnClick" AutomationProperties.Name="展开聊天记录">
-        <Button.ContextMenu><ContextMenu><MenuItem x:Name="TokenSettingsMenu" Header="账号登录…" IsEnabled="False" Click="TokenSettings_OnClick"/><MenuItem x:Name="RecoveryMenu" Header="恢复 Aurora 的修改…" IsEnabled="False" Click="Recovery_OnClick"/></ContextMenu></Button.ContextMenu>
+        <Button.ContextMenu><ContextMenu><MenuItem x:Name="TokenSettingsMenu" Header="登录…" IsEnabled="False" Click="TokenSettings_OnClick"/><MenuItem x:Name="RecoveryMenu" Header="恢复 Aurora 的修改…" IsEnabled="False" Click="Recovery_OnClick"/></ContextMenu></Button.ContextMenu>
         <Button.Template><ControlTemplate TargetType="Button"><Border Background="Transparent"><ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/></Border></ControlTemplate></Button.Template>
       <Viewbox x:Name="AgentMark" Width="28" Height="28" IsHitTestVisible="False" AutomationProperties.Name="Aurora">
         <Grid Width="32" Height="32">

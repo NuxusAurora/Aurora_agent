@@ -86,3 +86,16 @@ table{border-collapse:collapse;width:100%;font-size:14px;white-space:nowrap;text
 }
 @media(prefers-reduced-motion:reduce){button{transition:none}}
 @media(max-width:420px){.sidebar nav{overflow:visible;gap:0}.sidebar nav .nav-item{width:auto;flex:1;padding:10px 8px;font-size:13px}.sidebar nav .nav-item svg{display:none}}
+:root { --key-border: var(--line); }
+.key-form { max-width:600px; margin:0 0 24px; padding:22px 0; border-top:1px solid var(--key-border); border-bottom:1px solid var(--key-border); }
+.key-form label { display:block; margin-bottom:8px; }
+.key-form input { width:100%; box-sizing:border-box; min-height:42px; background:var(--panel-soft); color:var(--text); border:1px solid var(--key-border); border-radius:5px; padding:10px 12px; font:inherit; }
+.key-form input:focus-visible { outline:2px solid var(--light); outline-offset:3px; }
+#key-secret { font-family:Consolas,monospace; font-size:13px; }
+.key-actions { display:flex; justify-content:flex-end; gap:10px; margin-top:16px; }
+.key-form h2, dialog h2 { margin:0 0 14px; font-size:18px; }
+dialog { max-width:calc(100vw - 48px); min-width:240px; color:var(--text); background:var(--panel-soft); border:1px solid var(--key-border); border-radius:8px; padding:24px; }
+dialog::backdrop { background:#090d16b3; }
+dialog p { overflow-wrap:anywhere; }
+.danger { border:1px solid #b47679; background:#43262e; color:#ffdad8; padding:9px 16px; border-radius:5px; font:inherit; cursor:pointer; }
+#key-rows td:nth-child(2), #key-rows td:nth-child(3) { font-family:Consolas,monospace; font-size:12px; }

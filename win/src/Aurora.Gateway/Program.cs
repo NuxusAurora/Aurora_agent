@@ -27,6 +27,8 @@ public static class Program
         builder.Services.AddSingleton(_ => new TokenLedger(options.DataDirectory, clock));
         builder.Services.AddSingleton(_ => new ProviderSettings(options, clock));
         builder.Services.AddSingleton(sp => new AccountStore(options.DataDirectory, sp.GetRequiredService<TokenLedger>(), clock));
+        builder.Services.AddSingleton(sp => new ApiKeyStore(options.DataDirectory, sp.GetRequiredService<AccountStore>(), sp.GetRequiredService<TokenLedger>(), clock));
+        builder.Services.AddSingleton<GatewayCredentials>();
         builder.Services.AddSingleton(sp => new BrowserLoginStore(sp.GetRequiredService<AccountStore>(), clock));
         builder.Services.AddSingleton(sp => new ClientAccess(sp.GetRequiredService<AccountStore>(), clock));
         builder.Services.AddSingleton(sp => new AdminAccess(options.AdminKey, sp.GetRequiredService<AccountStore>(), clock));
@@ -38,6 +40,7 @@ public static class Program
         _ = app.Services.GetRequiredService<TokenLedger>();
         _ = app.Services.GetRequiredService<ProviderSettings>();
         _ = app.Services.GetRequiredService<AccountStore>();
+        _ = app.Services.GetRequiredService<ApiKeyStore>();
         app.Use(async (context, next) =>
         {
             context.Response.Headers.CacheControl = "no-store";
@@ -86,9 +89,9 @@ public static class Program
         app.MapPost("/v1/logout", (HttpContext context, AccountStore accounts) => { accounts.Logout(Bearer(context)); return Results.NoContent(); });
         app.MapPost("/v1/recovery/verify-password", (HttpContext context, RecoveryPasswordRequest request, AccountStore accounts) =>
         { accounts.VerifyRecoveryPassword(Bearer(context), request.Password, context.Connection.RemoteIpAddress?.ToString() ?? "unknown"); return Results.NoContent(); });
-        app.MapGet("/v1/token", (HttpContext context, TokenLedger ledger, AccountStore accounts) => Results.Json(ledger.Inspect(accounts.Resolve(Bearer(context))), JsonData.Options));
-        app.MapPost("/v1/plan", async (HttpContext context, GatewayRequest request, GatewayEngine engine, AccountStore accounts) =>
-            Results.Json(await engine.PlanAsync(accounts.Resolve(Bearer(context)), request, context.RequestAborted), JsonData.Options));
+        app.MapGet("/v1/token", (HttpContext context, TokenLedger ledger, GatewayCredentials credentials) => Results.Json(ledger.Inspect(credentials.Resolve(Bearer(context))), JsonData.Options));
+        app.MapPost("/v1/plan", async (HttpContext context, GatewayRequest request, GatewayEngine engine, GatewayCredentials credentials) =>
+            Results.Json(await engine.PlanAsync(credentials.Resolve(Bearer(context)), request, context.RequestAborted), JsonData.Options));
         return app;
     }
     private static string Bearer(HttpContext context)

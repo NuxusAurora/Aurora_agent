@@ -1,5 +1,9 @@
 # Aurora · Windows 桌面 Agent
 
+<!-- aurora-api-key-login:start -->
+- 用户最新要求开放个人API key与双登录入口：右上角及右键为「登录」，先选账号或key；账号继续浏览器单次授权直接用关联额度，API Key分组中的账号请求显示「登录使用」。key在桌面校验后直接使用、不需要账号登录；创建/撤销归ApiKeyStore与个人Cookie/Origin/CSRF，不增加额度。GatewayCredentials只组合可信LedgerAccess，Engine/工具不读key或网站状态；DPAPI候选/原子保存/后发布及封存的恢复账号密码保证不变。当前候选、存储与验收见docs/api-key-login-verification.md；本条优先于旧的点击账号即自动开网页登录约定。
+<!-- aurora-api-key-login:end -->
+
 恢复内核 `src/Aurora.Recovery/` 已按用户要求封存。未经用户明确授权修改恢复内核，不得改源码、项目、Frozen.targets、内核 AGENTS.md 或绕过摘要校验。恢复必须验证当前客户端账号密码；不能改成专用密码、离线密码、旧维护令牌或 UI 标志放行。安全相关适配器 `WindowsRecoverySupport.cs`、`RecoveryPasswordProtocol.cs` 以及 AccountStore 的密码复验契约同样不得降低这些保证。运行时备份与日志不开放给 Aurora 文件工具；保留任意终端能力的同用户权限限制见 docs/recovery-verification.md。
 
 Windows 自用应用，清爽 Mac 风格。用户要求真实 AI 理解并操作桌面，同时保留细调入口。主代理开发，不使用子代理。开始对应任务前读取下表技能，用户的新要求优先。

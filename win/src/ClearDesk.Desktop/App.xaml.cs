@@ -109,7 +109,7 @@ public partial class App : Application
             var variants = new AgentVariantPreferences(dataRoot, _recovery);
             IPlanner CreatePlanner(GatewaySettings? gateway)
             {
-                if (gateway is null) return new UnavailableGatewayPlanner("请通过聊天顶部或标志右键的「账号」使用用户名和密码登录Aurora。");
+                if (gateway is null) return new UnavailableGatewayPlanner("请打开「登录」，登录账号或使用 API key。");
                 _gatewayHttp ??= new(new System.Net.Http.SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
                     { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
                 _browserTools ??= new(dataRoot, Path.Combine(dataRoot, "agent-workspace"), Dispatcher);

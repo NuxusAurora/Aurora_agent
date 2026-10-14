@@ -11,17 +11,22 @@ public sealed class GatewayFailure(int status, string code, string message) : Ex
     public int Status { get; } = status;
     public string Code { get; } = code;
 }
-public sealed record Reservation(string TokenId, string Id, long Amount);
+public sealed record Reservation(string TokenId, string Id, long Amount, string CredentialKind = "unknown", string? ApiKeyId = null, string? ApiKeyName = null);
 // Only an authenticated legacy token or the account service can create this identity.
 public sealed class LedgerAccess
 {
     internal string Id { get; }
-    internal LedgerAccess(string id) => Id = id;
+    internal string CredentialKind { get; }
+    internal string? ApiKeyId { get; }
+    internal string? ApiKeyName { get; }
+    internal LedgerAccess(string id, string credentialKind = "legacy", string? apiKeyId = null, string? apiKeyName = null)
+    { Id = id; CredentialKind = credentialKind; ApiKeyId = apiKeyId; ApiKeyName = apiKeyName; }
 }
 public sealed record UsageDetails(string Variant, string Model, string Outcome, long? InputTokens, long? OutputTokens);
 public sealed record QuotaUpdate(long TokenLimit);
 public sealed record UsageEvent(string Id, DateTimeOffset At, string TokenId, string Variant, string Model,
-    string Outcome, long? InputTokens, long? OutputTokens, long ChargedTokens, bool Estimated);
+    string Outcome, long? InputTokens, long? OutputTokens, long ChargedTokens, bool Estimated,
+    string CredentialKind = "unknown", string? ApiKeyId = null, string? ApiKeyName = null);
 
 // One process owns the ledger. Every mutation is durable before it becomes observable.
 public sealed class TokenLedger : IDisposable
@@ -154,7 +159,7 @@ public sealed class TokenLedger : IDisposable
             if (times.Count >= 30) throw new GatewayFailure(429, "rate_limit", "每个令牌每分钟最多30次请求。");
             var id = Guid.NewGuid().ToString("N");
             var next = _entries.ToArray(); next[index] = entry with { Reservations = new() { [id] = amount } }; Commit(next);
-            times.Enqueue(now); return new(entry.Id, id, amount);
+            times.Enqueue(now); return new(entry.Id, id, amount, access.CredentialKind, access.ApiKeyId, access.ApiKeyName);
         }
     }
     public void Settle(Reservation reservation, long? actualUsage, UsageDetails? details = null)
@@ -168,7 +173,8 @@ public sealed class TokenLedger : IDisposable
                 { Reservations = remaining, UsedTokens = checked(entry.UsedTokens + (actualUsage ?? reservation.Amount)),
                     Usage = [.. entry.Usage ?? [], new UsageEvent(reservation.Id, _clock.GetUtcNow(), entry.Id,
                         details?.Variant ?? "unknown", details?.Model ?? "unknown", details?.Outcome ?? "settled",
-                        details?.InputTokens, details?.OutputTokens, actualUsage ?? reservation.Amount, actualUsage is null)] }; Commit(next);
+                        details?.InputTokens, details?.OutputTokens, actualUsage ?? reservation.Amount, actualUsage is null,
+                        reservation.CredentialKind, reservation.ApiKeyId, reservation.ApiKeyName)] }; Commit(next);
         }
     }
     private void Commit(Entry[] next)

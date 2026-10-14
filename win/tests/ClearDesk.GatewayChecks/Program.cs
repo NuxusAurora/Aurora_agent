@@ -14,6 +14,13 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Hosting;
 
+if (args is ["--api-key-preview", var keyPreview]) { await ApiKeyChecks.RunAsync(keyPreview, (_,_)=>{}, preview:true); return; }
+if (args is ["--api-key", var keyDirectory])
+{
+    var checks = new List<string>();
+    await ApiKeyChecks.RunAsync(keyDirectory, (ok,name) => { if (!ok) throw new Exception(name); checks.Add(name); Console.WriteLine("PASS " + name); });
+    File.WriteAllText(Path.Combine(keyDirectory,"api-key-results.json"),JsonSerializer.Serialize(new {passed=checks.Count,checks})); return;
+}
 if (args is ["--settings", var settingsDirectory])
 {
     var settings = GatewaySettings.Load(settingsDirectory) ?? throw new Exception("No gateway configuration.");
@@ -75,6 +82,7 @@ await AccountChecks.RunAsync(root, Check);
 await AdminPasswordChecks.RunAsync(root, Check);
 await BrowserLoginChecks.RunAsync(root, Check);
 await RegistrationChecks.RunAsync(root, Check);
+await ApiKeyChecks.RunAsync(root, Check);
 var ledgerPath = Path.Combine(root, "ledger-unit");
 IssuedToken durable;
 using (var ledger = new TokenLedger(ledgerPath, clock))

@@ -1,5 +1,13 @@
 # 运行说明
 
+<!-- aurora-api-key-login:start -->
+## 登录账号与 API key
+
+右上角「登录」先选「登录账号」或「使用 API key」。账号走浏览器授权并直接使用额度；key在桌面输入后点「登录使用」直接连接。个人网页`/client/#keys`可创建/复制/撤销key，API Key用量分组中的账号请求显示「登录使用」。
+
+入口为`GatewayConnectionWindow`、`GatewaySettings`、Protocol的`ApiKeyProtocol`、网关`ApiKeyStore/GatewayCredentials`及`Auth/client.*`/`usage-source.mjs`。独立客户端/网关候选在`artifacts/api-key-login/app/`与`gateway/`；本次未替换运行版本或部署生产。存储、命令、证据与限制集中见[API key与登录验证](docs/api-key-login-verification.md)，其说明优先于下方旧的账号点击后自动打开网页流程。
+<!-- aurora-api-key-login:end -->
+
 ## 网页输入动效
 
 登录/注册、个人页与管理页的 Aurora 标志随输入节奏旋转，快输入加速，停输入减速后平滑回到正三角形；减少动画时静止。独立源码为 `src/Aurora.Gateway/Auth/logo-motion.js`，通过 `/auth/logo-motion.js` 加载。专项命令、浏览器证据和部署状态集中见[网页输入动效验证](docs/logo-motion-verification.md)。

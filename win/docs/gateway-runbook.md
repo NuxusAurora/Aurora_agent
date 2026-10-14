@@ -1,5 +1,9 @@
 # Aurora账号与DeepSeek网关
 
+<!-- aurora-api-key-login:start -->
+Windows客户端API key与双登录入口的当前源码、候选、验证及服务器待同步状态见[API key与登录验证](api-key-login-verification.md)。本次候选未部署生产，下面旧账号入口描述仍对应原服务器版本。
+<!-- aurora-api-key-login:end -->
+
 ## 2026-10-13 Flash思考与图片输入
 
 当前Windows客户端声明 `desktop_creation_available=true`，发布19个原生工具及自编组件动作；旧客户端维持13个工具。HTTP规划请求上限4MiB，最多4张128KiB JPEG实际缩略图；图片不放在工具文本/持久上下文中。两个档位固定 `deepseek-flash`，light=`low`、pro=`max`，当前客户端开启思考并以绑定额度身份的临时密文完成工具续接。旧provider配置保留密钥，读取路由规范化Flash，网站路由字段只读。

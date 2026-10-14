@@ -104,7 +104,7 @@ public sealed class GatewayClient(HttpClient http, Uri endpoint, string token)
         using var response = await http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellation);
         if (!response.IsSuccessStatusCode)
             throw new InvalidOperationException(response.StatusCode == HttpStatusCode.Unauthorized
-                ? "Aurora登录已失效，请重新登录。"
+                ? "登录凭据或 API key已失效，请重新连接。"
                 : "服务器暂时无法验证令牌，请稍后重试。");
         var bytes = await GatewayValidation.ReadBoundedAsync(response.Content, 8192, cancellation);
         var info = JsonSerializer.Deserialize<TokenInfo>(bytes, JsonData.Options);
@@ -127,7 +127,7 @@ public sealed class GatewayClient(HttpClient http, Uri endpoint, string token)
             // Do not reflect arbitrary server/proxy bodies into UI or persistent chat.
             throw new InvalidOperationException(response.StatusCode switch
             {
-                HttpStatusCode.Unauthorized => "Aurora登录已过期或已退出，请打开「账号」重新登录。",
+                HttpStatusCode.Unauthorized => "登录凭据或 API key已失效，请打开「登录」重新连接。",
                 HttpStatusCode.Forbidden => "当前Aurora令牌没有使用这个档位的权限。",
                 HttpStatusCode.PaymentRequired => "Aurora令牌额度不足，请在服务端调整或重新签发。",
                 HttpStatusCode.TooManyRequests => "请求过于频繁或已有请求在执行，请稍后重试。",

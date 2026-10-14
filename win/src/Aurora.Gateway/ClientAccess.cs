@@ -57,7 +57,8 @@ public sealed class ClientAccess(AccountStore accounts, TimeProvider? clock = nu
         // Quota identity comes only from the verified account; HTTP supplies no selector.
         var events = ledger.Activity(ledger.AccessById(profile.Quota.Id)).Select(e => new
         {
-            e.Id, e.At, e.Variant, e.Model, e.Outcome, e.InputTokens, e.OutputTokens, e.ChargedTokens, e.Estimated
+            e.Id, e.At, e.Variant, e.Model, e.Outcome, e.InputTokens, e.OutputTokens, e.ChargedTokens, e.Estimated,
+            e.CredentialKind, e.ApiKeyId, e.ApiKeyName
         }).ToArray();
         return new { events, retained_limit = 500, as_of = _clock.GetUtcNow() };
     }
@@ -69,6 +70,7 @@ public sealed class ClientAccess(AccountStore accounts, TimeProvider? clock = nu
         return session;
     }
     internal DesktopAccountIdentity CommandIdentity(HttpContext context) => Command(context).Identity;
+    internal DesktopAccountIdentity ReadIdentity(HttpContext context) => Read(context).Identity;
     public void Logout(HttpContext context)
     {
         _ = Command(context);

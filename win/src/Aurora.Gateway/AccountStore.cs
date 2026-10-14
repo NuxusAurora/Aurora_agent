@@ -243,7 +243,8 @@ public sealed class AccountStore
             var account = _accounts.SingleOrDefault(account => account.Enabled && account.Sessions.Any(session => session.ExpiresAt > now &&
                 CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(session.Hash), Encoding.ASCII.GetBytes(hash))));
             if (account?.TokenId is not { } id) throw Unauthorized();
-            return _ledger.AccessById(id);
+            _ = _ledger.AccessById(id);
+            return new(id, "account");
         }
     }
     public void Logout(string credential)

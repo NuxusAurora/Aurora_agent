@@ -14,7 +14,7 @@ public sealed record GatewaySettings(Uri Endpoint, string Token, string? Usernam
     public static GatewaySettings Create(string endpoint, string token, string? username = null, DateTimeOffset? expiresAt = null)
     {
         token = token.Trim();
-        if (!AccountProtocol.IsLegacyToken(token) && !AccountProtocol.IsSession(token)) throw new ArgumentException("Aurora登录凭据无效，请重新登录。");
+        if (!AccountProtocol.IsLegacyToken(token) && !AccountProtocol.IsSession(token) && !ApiKeyProtocol.IsKey(token)) throw new ArgumentException("登录凭据或 API key无效。");
         if (username is not null) username = AccountProtocol.Username(username);
         if (AccountProtocol.IsSession(token) && (username is null || expiresAt is null)) throw new ArgumentException("账号登录信息不完整。");
         return new(GatewayValidation.Endpoint(endpoint.Trim()), token, username, expiresAt);
@@ -71,7 +71,7 @@ public sealed record GatewaySettings(Uri Endpoint, string Token, string? Usernam
             finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(bytes); }
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or ArgumentException or InvalidOperationException or FormatException)
-        { throw new InvalidOperationException("Aurora连接配置无法读取，请打开「账号」重新登录。"); }
+        { throw new InvalidOperationException("Aurora连接配置无法读取，请打开「登录」重新连接。"); }
     }
     private static byte[] Transform(byte[] data, bool decrypt)
     {
