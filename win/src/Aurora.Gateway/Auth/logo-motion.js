@@ -5,32 +5,33 @@
  if (!marks.length) return;
  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
  let active = true, frame = 0, lastFrame = 0, lastInput = null;
- let rate = 0, speed = 0, angle = 0, settling = null;
+ let rate = 0, speed = 0, angle = 0, coast = null;
 
  function reset() {
   if (frame) cancelAnimationFrame(frame);
-  frame = 0; lastInput = null; rate = speed = angle = 0; settling = null;
+  frame = 0; lastInput = null; rate = speed = angle = 0; coast = null;
   for (const mark of marks) { mark.style.removeProperty("transform"); mark.style.removeProperty("will-change"); }
  }
  function tick(now) {
   frame = 0;
   if (!active || document.hidden || reduced.matches) { reset(); return; }
   const delta = Math.min(Math.max(now - lastFrame, 0), 64) / 1000; lastFrame = now;
-  if (settling) {
-   const progress = Math.min(1, (now - settling.started) / 420);
-   const eased = progress * progress * (3 - 2 * progress);
-   angle = (settling.start + (settling.target - settling.start) * eased + 360) % 360;
+  if (!coast && now - lastInput >= 180 && speed > 0) {
+   // Plan the stopping point while still moving, always ahead of this pose.
+   const target = Math.ceil((angle + speed * .35) / 120) * 120;
+   coast = {from:angle, target, speed, duration:2 * (target - angle) / speed, elapsed:0};
+  }
+  if (coast) {
+   coast.elapsed = Math.min(coast.duration, coast.elapsed + delta);
+   const progress = coast.elapsed / coast.duration;
+   // Same entry velocity, continuous clockwise braking, zero velocity at upright.
+   speed = coast.speed * (1 - progress);
+   angle = (coast.from + (coast.target - coast.from) * (2 * progress - progress * progress)) % 360;
    if (progress === 1) { reset(); return; }
   } else {
-   const idle = Math.max(0, now - lastInput - 180);
-   const target = Math.min(600, Math.max(96, rate * 48)) * Math.exp(-idle / 220);
+   const target = Math.min(600, Math.max(96, rate * 48));
    speed += (target - speed) * (1 - Math.exp(-delta / (target > speed ? .07 : .13)));
    angle = (angle + speed * delta) % 360;
-   if (target < .2 && speed < .5) {
-    speed = 0;
-    // The three outer triangles have the same upright shape every 120 degrees.
-    settling = {started:now, start:angle, target:Math.round(angle / 120) * 120};
-   }
   }
   for (const mark of marks) mark.style.transform = `rotate(${angle}deg)`;
   frame = requestAnimationFrame(tick);
@@ -46,7 +47,7 @@
   // Autofill bursts and duplicate IME commit events count as one input impulse.
   if (interval < 12) return;
   rate = interval > 1000 ? 3 : rate * .6 + (1000 / Math.max(70, interval)) * .4;
-  lastInput = now; settling = null;
+  lastInput = now; coast = null;
   if (!frame) {
    lastFrame = now;
    for (const mark of marks) mark.style.willChange = "transform";

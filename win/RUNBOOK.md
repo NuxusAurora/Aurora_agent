@@ -26,7 +26,7 @@
 
 ## 桌面打字动效
 
-Windows桌面输入条的Aurora标志随打字节奏旋转，停输入后减速并回到原始朝向；light/pro均支持，思考、模式切换和聊天点击优先。显示层入口为`src/ClearDesk.Desktop/MainWindow.TypingMotion.cs`与`MainWindow.xaml`的独立整体Transform。候选完整包和单文件在`artifacts/desktop-typing-motion/`，未覆盖其他任务正在更新的正式包；`--typing-smoke`、复验、预览及生命周期证据见[桌面打字动效验证](docs/desktop-typing-motion-verification.md)。
+Windows桌面输入条的Aurora标志随打字节奏旋转，停输后持续同向减速并直接停到正位；light/pro均支持，思考、模式切换和聊天点击优先。显示层入口为`src/ClearDesk.Desktop/MainWindow.TypingMotion.cs`与`MainWindow.xaml`的独立整体Transform。最新自然停正候选完整包和单文件在`artifacts/typing-natural-stop/`，未覆盖其他任务正在更新的正式包；`--typing-smoke`、复验、预览及生命周期证据见[桌面打字动效验证](docs/desktop-typing-motion-verification.md)。
 
 <!-- aurora-chat-restraint-selection:start -->
 ## 问候与文字选择
@@ -46,7 +46,7 @@ Windows桌面输入条的Aurora标志随打字节奏旋转，停输入后减速�
 
 ## 网页输入动效
 
-登录/注册、个人页与管理页的 Aurora 标志随输入节奏旋转，快输入加速，停输入减速后平滑回到正三角形；减少动画时静止。独立源码为 `src/Aurora.Gateway/Auth/logo-motion.js`，通过 `/auth/logo-motion.js` 加载。专项命令、浏览器证据和部署状态集中见[网页输入动效验证](docs/logo-motion-verification.md)。
+登录/注册、个人页与管理页的Aurora标志随输入节奏旋转，快输入加速，停输后在持续同向减速中直接停到正三角形；切换输入框连续衔接，减少动画时静止。独立源码为`src/Aurora.Gateway/Auth/logo-motion.js`，通过`/auth/logo-motion.js`加载。专项命令、浏览器证据和部署状态集中见[网页输入动效验证](docs/logo-motion-verification.md)。
 
 客户端控制台：`/client/`保留「用量信息 / API keys / 充值 / 账单」四栏，深蓝灰星点背景带轻微鼠标视差；未接入功能简短标注。用量读取当前账号账本最近500条记录，支持时间/档位筛选及CSV导出。消费额度以Token按天/实际模型堆叠，右上角切换模型/API Key，Key模式标记未接入；三张图可悬停查看日期和数值，无请求明细表。当前预览、图表源码和复验命令见[客户端图表验收](docs/client-charts-verification.md)，初版认证与背景证据见[客户端控制台验收](docs/client-console-verification.md)；该网页改版尚未部署生产。
 

@@ -40,6 +40,29 @@ internal static class TypingMotionProbe
                 for (var attempt = 0; !main.TypingMotionClean && attempt < 180; attempt++) await Task.Delay(20);
                 Check(main.TypingMotionClean, "stop typing returns upright and removes timer");
             }
+            async Task ObserveNaturalStop(string name)
+            {
+                var observed = Stopwatch.StartNew();
+                var previousAngle = main.TypingRotation.Angle;
+                var previousSpeed = main.TypingSpeed;
+                var interval = main.SelectedVariant == AgentVariant.Pro ? 60 : 120;
+                var forward = true; var slowing = true; var continuous = true;
+                for (var i = 0; i < 130; i++)
+                {
+                    var angle = main.TypingRotation.Angle; var speed = main.TypingSpeed;
+                    var step = (angle - previousAngle + 360 + interval / 2) % interval - interval / 2;
+                    forward &= step >= -0.00001;
+                    if (observed.Elapsed.TotalMilliseconds > 200) slowing &= speed <= previousSpeed + .001;
+                    continuous &= !(previousSpeed == 0 && Math.Abs(step) > .0001 && !main.TypingMotionClean);
+                    frames.Add(new { name, elapsed_ms = observed.Elapsed.TotalMilliseconds, angle, speed, step, previous_angle = previousAngle, focused = main.Request.IsKeyboardFocusWithin, clean = main.TypingMotionClean });
+                    previousAngle = angle; previousSpeed = speed;
+                    if (i is 0 or 9 or 25 or 50 or 75 or 100 or 125) await Render(name + "-" + i.ToString("D3"));
+                    await Task.Delay(20);
+                }
+                await Settle();
+                File.WriteAllText(Path.Combine(output, name + "-frames.json"), JsonSerializer.Serialize(new { forward, slowing, continuous, interval, frames }, JsonData.Options));
+                Check(forward && slowing && continuous, name + " brakes forwards without pause, reverse or late acceleration");
+            }
             await Render("idle");
             main.Request.Focus();
             Check(main.Request.IsKeyboardFocusWithin, "actual desktop input owns keyboard focus");
@@ -61,22 +84,18 @@ internal static class TypingMotionProbe
                 var fast = main.TypingSpeed;
                 Check(fast > slow * 1.6 && fast <= 600, "fast typing accelerates within web speed cap");
                 await Render("fast-typing");
-                var observed = Stopwatch.StartNew();
-                for (var i = 0; i < 115; i++)
-                {
-                    frames.Add(new { elapsed_ms = observed.Elapsed.TotalMilliseconds, angle = main.TypingRotation.Angle, speed = main.TypingSpeed });
-                    if (i is 0 or 9 or 25 or 50 or 75 or 100) await Render("return-" + i.ToString("D3"));
-                    await Task.Delay(20);
-                }
-                await Settle();
+                await ObserveNaturalStop("light-stop");
                 Check(main.TypingRotation.Angle == 0, "light returns to original upright triangle");
-                Type("续"); await Task.Delay(1800);
+                Type("续"); await Task.Delay(900);
                 var before = main.TypingRotation.Angle;
                 Type("输"); var after = main.TypingRotation.Angle;
                 Check(!main.TypingMotionClean && Math.Abs(after - before) < 1, "input during return continues from displayed angle");
                 await Settle();
+                main.Request.Focus();
+                Check(main.Request.IsKeyboardFocusWithin, "native deletion input owns keyboard focus");
                 main.Request.SelectAll();
                 EditingCommands.Backspace.Execute(null, main.Request); await Task.Delay(100);
+                File.WriteAllText(Path.Combine(output, "deletion.json"), JsonSerializer.Serialize(new { focus = main.Request.IsKeyboardFocusWithin, length = main.Request.Text.Length, motion_clean = main.TypingMotionClean }, JsonData.Options));
                 Check(!main.TypingMotionClean && main.Request.Text.Length == 0, "native deletion triggers input motion");
                 main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, main.MarkToggle));
                 Check(main.TypingMotionClean, "history click takes priority");
@@ -89,7 +108,7 @@ internal static class TypingMotionProbe
                 await Task.Delay(900);
                 Type("光"); await Task.Delay(120); await Render("pro-typing");
                 Check(!main.TypingMotionClean, "pro mark also responds to typing");
-                await Settle();
+                await ObserveNaturalStop("pro-stop");
                 Check(main.TypingRotation.Angle == 0, "pro returns to original sun symmetry");
                 Type("z"); await Task.Delay(80);
                 main.ProVariant.Focus();

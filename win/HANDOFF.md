@@ -1,6 +1,7 @@
 # Handoff
 
 ## Completed
+- 2026-10-13 打字旋转自然停正：网页/Windows在转动中规划前方正位并连续同向减速至零，续输保留角度/速度，取消/失焦清理保持；独立完整包和单文件各27项、网页20项及实际浏览器103次变换采样通过，WPF帧已检查，解耦复查通过。候选在artifacts/typing-natural-stop，本轮未替换正式包或部署网关；算法、证据、单文件失焦中断与独立快照边界见[网页动效](docs/logo-motion-verification.md#连续旋转自然停正2026-10-13)及[桌面动效](docs/desktop-typing-motion-verification.md#连续旋转自然停正2026-10-13)。
 
 <!-- aurora-selective-recovery:start -->
 - 2026-10-13 可选恢复：原生清单默认不勾选，支持按目标多选及「恢复所选 / 恢复所有」，统一验证当前账号密码；未选项零目标读写，同目标历史/桌面配置组整体逆序恢复。用户明确授权本次最小封存内核修改及摘要更新，原门禁保持。106恢复/账号、25实际WPF/适配器和2封存拒绝检查通过，Release独立候选与各状态PNG已检查，解耦复查通过。候选在artifacts/selective-recovery/app，未替换正式运行包；范围、命令、证据与真实Shell回放保留项集中见[恢复验证](docs/recovery-verification.md#可选恢复2026-10-13)。

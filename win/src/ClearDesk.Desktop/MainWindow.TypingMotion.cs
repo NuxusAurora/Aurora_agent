@@ -15,9 +15,9 @@ public partial class MainWindow
     private double? _typingLastInput;
     private double? _typingEditIntent;
     private double _typingLastFrame, _typingRate, _typingSpeed;
-    private (double Started, double From, double Target)? _typingSettle;
+    private (double From, double Target, double Speed, double Duration, double Elapsed)? _typingCoast;
     private bool _typingClosed;
-    internal bool TypingMotionClean => _typingTimer is null && _typingSettle is null && TypingRotation.Angle == 0;
+    internal bool TypingMotionClean => _typingTimer is null && _typingCoast is null && TypingRotation.Angle == 0;
     internal double TypingSpeed => _typingSpeed;
 
     private void InitializeTypingMotion()
@@ -75,7 +75,7 @@ public partial class MainWindow
         if (interval < 12) return;
         _typingRate = interval > 1000 ? 3 : _typingRate * .6 + 1000 / Math.Max(70, interval) * .4;
         _typingLastInput = now;
-        _typingSettle = null;
+        _typingCoast = null;
         StopMessageHint();
         if (_typingTimer is not null) return;
         _typingLastFrame = now;
@@ -90,24 +90,27 @@ public partial class MainWindow
         var now = _typingTime.Elapsed.TotalMilliseconds;
         var delta = Math.Clamp(now - _typingLastFrame, 0, 64) / 1000;
         _typingLastFrame = now;
-        if (_typingSettle is { } settle)
+        if (_typingCoast is null && now - _typingLastInput!.Value >= 180 && _typingSpeed > 0)
         {
-            var progress = Math.Min(1, (now - settle.Started) / 420);
-            var eased = progress * progress * (3 - 2 * progress);
-            TypingRotation.Angle = (settle.From + (settle.Target - settle.From) * eased + 360) % 360;
+            // Choose a forward symmetric pose while still moving. The braking
+            // curve starts at the displayed speed and ends exactly at zero.
+            var angle = TypingRotation.Angle;
+            var upright = Math.Ceiling((angle + _typingSpeed * .35) / MarkRestingInterval) * MarkRestingInterval;
+            _typingCoast = (angle, upright, _typingSpeed, 2 * (upright - angle) / _typingSpeed, 0);
+        }
+        if (_typingCoast is { } coast)
+        {
+            coast.Elapsed = Math.Min(coast.Duration, coast.Elapsed + delta);
+            var progress = coast.Elapsed / coast.Duration;
+            _typingSpeed = coast.Speed * (1 - progress);
+            TypingRotation.Angle = (coast.From + (coast.Target - coast.From) * (2 * progress - progress * progress)) % 360;
+            _typingCoast = coast;
             if (progress == 1) StopTypingMotion();
             return;
         }
-        var idle = Math.Max(0, now - _typingLastInput!.Value - 180);
-        var target = Math.Clamp(_typingRate * 48, 96, 600) * Math.Exp(-idle / 220);
+        var target = Math.Clamp(_typingRate * 48, 96, 600);
         _typingSpeed += (target - _typingSpeed) * (1 - Math.Exp(-delta / (target > _typingSpeed ? .07 : .13)));
         TypingRotation.Angle = (TypingRotation.Angle + _typingSpeed * delta) % 360;
-        if (target < .2 && _typingSpeed < .5)
-        {
-            _typingSpeed = 0;
-            var angle = TypingRotation.Angle;
-            _typingSettle = (now, angle, Math.Round(angle / MarkRestingInterval) * MarkRestingInterval);
-        }
     }
 
     private void StopTypingMotion()
@@ -116,7 +119,7 @@ public partial class MainWindow
         _typingLastInput = null;
         _typingEditIntent = null;
         _typingRate = _typingSpeed = 0;
-        _typingSettle = null;
+        _typingCoast = null;
         TypingRotation.Angle = 0;
         QueueMessageRefresh();
     }

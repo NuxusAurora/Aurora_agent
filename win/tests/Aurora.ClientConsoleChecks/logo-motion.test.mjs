@@ -43,12 +43,29 @@ test("slow and fast typing return to the upright triangle without a final jump",
   assert.equal(f.frames.size, 0); assert.equal(f.angle(), 0); assert.equal(f.marks[0].style.transform, undefined);
  }
 });
+test("stopping keeps rotating forwards with steadily falling speed until upright", () => {
+ for (const interval of [70, 120, 350, 600]) {
+  const f = fixture();
+  for (let i = 0; i < 7; i++) { f.emit("input", {target:f.input}); f.advance(interval); }
+  f.emit("input", {target:f.input}); f.advance(192);
+  let previous = f.angle(), previousStep = Infinity, travelled = 0;
+  for (let elapsed = 0; f.frames.size && elapsed < 3500; elapsed += 16) {
+   f.advance(16); const current = f.angle();
+   const step = (current - previous + 540) % 120 - 60;
+   assert.ok(step >= -1e-7, `rotated backwards: ${step}`);
+   assert.ok(step <= previousStep + 1e-7, `sped up while stopping: ${previousStep} -> ${step}`);
+   if (f.frames.size) assert.ok(step > 0, "paused before the final upright pose");
+   travelled += step; previous = current; previousStep = step;
+  }
+  assert.ok(travelled > 20); assert.equal(f.frames.size, 0); assert.equal(f.angle(), 0);
+ }
+});
 test("typing during the return continues from the current angle", () => {
- const f = fixture(); f.emit("input", {target:f.input}); f.advance(1840);
+ const f = fixture(); f.emit("input", {target:f.input}); f.advance(900);
  const before = f.angle(); assert.ok(before > 0); assert.equal(f.frames.size, 1);
  f.emit("input", {target:f.input}); assert.equal(f.angle(), before);
  f.advance(16); assert.ok(Math.abs((f.angle() - before + 540) % 360 - 180) < 5);
- f.advance(2600); assert.equal(f.frames.size, 0); assert.equal(f.angle(), 0);
+ f.advance(3500); assert.equal(f.frames.size, 0); assert.equal(f.angle(), 0);
 });
 test("moving between editable inputs preserves angle and the shared animation", () => {
  const f = fixture(); f.emit("input", {target:f.input}); f.advance(160);
@@ -62,13 +79,13 @@ test("moving between editable inputs preserves angle and the shared animation", 
 });
 test("tabbing during the return preserves easing for textarea and editable content", () => {
  for (const kind of ["textarea", "contenteditable"]) {
-  const f = fixture(); f.emit("input", {target:f.input}); f.advance(1840);
+  const f = fixture(); f.emit("input", {target:f.input}); f.advance(900);
   const next = kind === "textarea" ? new f.Textarea() : new f.Element();
   if (kind === "contenteditable") next.isContentEditable = true;
   const before = f.angle(); f.emit("focusout", {target:f.input, relatedTarget:next});
   assert.equal(f.frames.size, 1); assert.equal(f.angle(), before);
   f.advance(16); assert.ok(Math.abs((f.angle() - before + 540) % 120 - 60) < 5);
-  f.advance(1000); assert.equal(f.frames.size, 0); assert.equal(f.angle(), 0);
+  f.advance(2600); assert.equal(f.frames.size, 0); assert.equal(f.angle(), 0);
  }
 });
 test("focus leaving editable fields still cleans up for non-text, readonly and disabled destinations", () => {
