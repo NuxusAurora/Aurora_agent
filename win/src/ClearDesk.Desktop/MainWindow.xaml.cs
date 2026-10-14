@@ -57,6 +57,8 @@ public partial class MainWindow : Window
     }
     public async Task<(ActionPlan? Plan, ExecutionReport? Report)> RunRequestAsync(string text)
     {
+        CompleteStartupMotion(false);
+        DismissStartupWelcome();
         StopTypingMotion();
         text = text.Trim();
         if (text.Length == 0) return (null, null);

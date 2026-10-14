@@ -38,6 +38,8 @@ public partial class MainWindow
 
     internal void SelectAgentVariant(AgentVariant target, bool animate)
     {
+        CompleteStartupMotion(false);
+        DismissStartupWelcome();
         if (target == SelectedVariant) return;
         if (IsBusy) { RefreshAgentVariant(); return; }
         try

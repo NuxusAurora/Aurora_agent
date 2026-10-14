@@ -27,6 +27,8 @@
       </ControlTemplate></Setter.Value></Setter>
     </Style>
   </Window.Resources>
+  <Grid>
+  <Border x:Name="StartupSurface" Visibility="Collapsed" Width="32" Height="32" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="6" CornerRadius="16" Background="{StaticResource InputSurface}" BorderBrush="{StaticResource InputStroke}" BorderThickness="1" IsHitTestVisible="False"/>
   <Border x:Name="ChatSurface" Height="32" VerticalAlignment="Bottom" ClipToBounds="True" Background="{StaticResource InputSurface}" BorderBrush="{StaticResource InputStroke}" BorderThickness="1" CornerRadius="16" Margin="6" Padding="12,1">
     <Grid>
       <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition x:Name="InputRow" Height="28"/></Grid.RowDefinitions>
@@ -82,10 +84,11 @@
     <Grid Grid.Row="1">
       <Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
       <Button x:Name="MarkToggle" Width="32" Height="28" HorizontalAlignment="Left" VerticalAlignment="Top" Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand" Click="MarkToggle_OnClick" AutomationProperties.Name="展开聊天记录">
+        <Button.RenderTransform><TranslateTransform x:Name="StartupTranslation"/></Button.RenderTransform>
         <Button.ContextMenu><ContextMenu><MenuItem x:Name="TokenSettingsMenu" Header="登录…" IsEnabled="False" Click="TokenSettings_OnClick"/><MenuItem x:Name="RecoveryMenu" Header="恢复 Aurora 的修改…" IsEnabled="False" Click="Recovery_OnClick"/></ContextMenu></Button.ContextMenu>
         <Button.Template><ControlTemplate TargetType="Button"><Border Background="Transparent"><ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/></Border></ControlTemplate></Button.Template>
       <Viewbox x:Name="AgentMark" Width="28" Height="28" IsHitTestVisible="False" AutomationProperties.Name="Aurora">
-        <Viewbox.RenderTransform><RotateTransform x:Name="TypingRotation" CenterX="14" CenterY="14"/></Viewbox.RenderTransform>
+        <Viewbox.RenderTransform><TransformGroup><RotateTransform x:Name="TypingRotation" CenterX="14" CenterY="14"/><RotateTransform x:Name="StartupRotation" CenterX="14" CenterY="14"/></TransformGroup></Viewbox.RenderTransform>
         <Grid Width="32" Height="32">
           <Grid x:Name="ThinkingFeet" RenderTransformOrigin="0.5,0.5">
             <Grid.RenderTransform><TransformGroup><RotateTransform x:Name="ThinkingRotation"/><RotateTransform x:Name="VariantRotation"/></TransformGroup></Grid.RenderTransform>
@@ -120,8 +123,10 @@
         <TextBlock x:Name="Feedback" FontSize="13" LineHeight="18" MaxHeight="22" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Foreground="{StaticResource InputMuted}" VerticalAlignment="Center" IsHitTestVisible="False" AutomationProperties.LiveSetting="Polite"/>
       </ScrollViewer>
       <TextBlock x:Name="Status" Visibility="Collapsed"/>
+      <TextBlock x:Name="WelcomeText" Grid.Column="1" Visibility="Collapsed" FontSize="13" Foreground="{StaticResource InputInk}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" IsHitTestVisible="False" AutomationProperties.LiveSetting="Polite"/>
       <TextBlock x:Name="Result" Visibility="Collapsed"/>
     </Grid>
     </Grid>
   </Border>
+  </Grid>
 </Window>

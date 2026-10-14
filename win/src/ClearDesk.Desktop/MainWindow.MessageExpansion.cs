@@ -43,6 +43,7 @@ public partial class MainWindow
 
     private void SetFeedback(string text)
     {
+        DismissStartupWelcome();
         _fullFeedback = text;
         Feedback.Text = CompactText(text);
         _messageExpanded = false;
@@ -116,10 +117,13 @@ public partial class MainWindow
         RefreshChatHistory();
         UpdateChatBounds(height, inputHeight);
         RefreshMessageHint();
+        RefreshStartupWelcome();
     }
 
     private void MarkToggle_OnClick(object sender, RoutedEventArgs e)
     {
+        CompleteStartupMotion(false);
+        DismissStartupWelcome();
         StopTypingMotion();
         // Preserve the angle in the retained frame before native resize/render synchronization.
         var from = ThinkingRotation.Angle;
@@ -150,7 +154,7 @@ public partial class MainWindow
 
     private void RefreshMessageHint()
     {
-        var hint = _messageOverflow && !_historyExpanded && !IsBusy && !IsVariantTransitioning && TypingMotionClean;
+        var hint = _messageOverflow && !_historyExpanded && !IsBusy && !IsVariantTransitioning && TypingMotionClean && !IsStartupAnimating && !_welcomeVisible;
         if (!hint || !SystemParameters.ClientAreaAnimation)
         {
             StopMessageHint();

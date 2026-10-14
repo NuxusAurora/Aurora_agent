@@ -24,7 +24,20 @@ public partial class MainWindow
         var bitmap = new RenderTargetBitmap((int)Math.Ceiling(ActualWidth), (int)Math.Ceiling(ActualHeight), 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(this);
         var height = Math.Min(bitmap.PixelHeight, (int)Math.Ceiling(PresentedHeight));
-        return new CroppedBitmap(bitmap, new Int32Rect(0, bitmap.PixelHeight - height, bitmap.PixelWidth, height));
+        var crop = new CroppedBitmap(bitmap, new Int32Rect(0, bitmap.PixelHeight - height, bitmap.PixelWidth, height));
+        // Match the native rounded viewport, including the launch sphere's moving
+        // left edge. Pixels outside the visible background stay transparent.
+        var visual = new DrawingVisual();
+        using (var drawing = visual.RenderOpen())
+        {
+            drawing.PushClip(new RectangleGeometry(new Rect(bitmap.PixelWidth - PresentedWidth + 6, 6,
+                PresentedWidth - 12, height - 12), 16, 16));
+            drawing.DrawImage(crop, new Rect(0, 0, bitmap.PixelWidth, height));
+            drawing.Pop();
+        }
+        var visible = new RenderTargetBitmap(bitmap.PixelWidth, height, 96, 96, PixelFormats.Pbgra32);
+        visible.Render(visual);
+        return visible;
     }
 
     private void UpdateChatBounds(double height, double inputHeight)

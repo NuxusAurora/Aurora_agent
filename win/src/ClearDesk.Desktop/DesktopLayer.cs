@@ -17,7 +17,7 @@ public sealed partial class DesktopLayer
     private const long Child = 0x40000000, Popup = 0x80000000, Layered = 0x80000, NoRedirectionBitmap = 0x200000;
     private readonly IntPtr _parent = FindDesktopContainer();
     private readonly Dictionary<Window, Host> _hosts = [];
-    private sealed record Host(IntPtr Handle, double Inset, double Radius, double? ViewportHeight, double X, double Y, bool AvoidTaskbar, double Lift = 0);
+    private sealed record Host(IntPtr Handle, double Inset, double Radius, double? ViewportHeight, double X, double Y, bool AvoidTaskbar, double Lift = 0, double? ViewportWidth = null);
     private delegate bool EnumProc(IntPtr handle, IntPtr parameter);
     private delegate IntPtr WindowProc(IntPtr handle, uint message, IntPtr wparam, IntPtr lparam);
     private static readonly WindowProc Procedure = DefWindowProc;
@@ -125,13 +125,15 @@ public sealed partial class DesktopLayer
     public void Place(Window window, double x, double y)
         => Place(window, x, y, redraw: true);
 
-    public void Reveal(Window window, double height)
+    public void Reveal(Window window, double height, double? width = null)
     {
         if (!_hosts.TryGetValue(window, out var host) || host.ViewportHeight is null || !IsWindowVisible(host.Handle))
             throw new InvalidOperationException("组件没有可见的桌面容器。");
         if (!double.IsFinite(height) || height <= host.Inset * 2 || height > window.Height)
             throw new ArgumentOutOfRangeException(nameof(height));
-        var next = host with { ViewportHeight = height };
+        if (width is { } visibleWidth && (!double.IsFinite(visibleWidth) || visibleWidth <= host.Inset * 2 || visibleWidth > window.Width))
+            throw new ArgumentOutOfRangeException(nameof(width));
+        var next = host with { ViewportHeight = height, ViewportWidth = width };
         SetRegion(window, next, redraw: true);
         _hosts[window] = next;
     }
@@ -141,7 +143,8 @@ public sealed partial class DesktopLayer
         var bounds = ShellDesktopIcons.Bounds(new WindowInteropHelper(window).Handle);
         if (bounds is not { } rect || !_hosts.TryGetValue(window, out var host) || host.ViewportHeight is not { } height) return bounds;
         var visiblePixels = (int)Math.Round(height * GetDpiForWindow(host.Handle) / 96.0);
-        return new(rect.X, rect.Y + rect.Height - visiblePixels, rect.Width, visiblePixels);
+        var visibleWidth = host.ViewportWidth is { } width ? (int)Math.Round(width * GetDpiForWindow(host.Handle) / 96.0) : rect.Width;
+        return new(rect.X + rect.Width - visibleWidth, rect.Y + rect.Height - visiblePixels, visibleWidth, visiblePixels);
     }
 
     // Dock layout uses the anchors, so re-rendering while lifted cannot bake in
@@ -183,7 +186,8 @@ public sealed partial class DesktopLayer
         var top = host.ViewportHeight is { } visibleHeight ? height - (int)Math.Round(visibleHeight * scale) : 0;
         var inset = (int)Math.Round(host.Inset * scale);
         var diameter = (int)Math.Round(host.Radius * 2 * scale);
-        var region = CreateRoundRectRgn(inset, top + inset, width - inset + 1, height - inset + 1, diameter, diameter);
+        var left = host.ViewportWidth is { } visibleWidth ? width - (int)Math.Round(visibleWidth * scale) : 0;
+        var region = CreateRoundRectRgn(left + inset, top + inset, width - inset + 1, height - inset + 1, diameter, diameter);
         if (region == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastPInvokeError(), "桌面组件圆角区域创建失败。");
         if (SetWindowRgn(host.Handle, region, redraw) == 0)
         { var error = Marshal.GetLastPInvokeError(); DeleteObject(region); throw new Win32Exception(error, "桌面组件圆角区域设置失败。"); }

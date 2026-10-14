@@ -1,6 +1,9 @@
 # Handoff
 
 ## Completed
+<!-- aurora-startup-motion:start -->
+- 2026-10-13 启动展开与欢迎语：右端小球包住标志，旋转并将深色背景块/圆角边框同步向左展开；首次欢迎指挥官，后续使用已有Aurora账号名。独立自包含候选、真实WPF逐帧与姓名/隐藏恢复/关闭专项、原聊天/打字/模式回归和预览通过，解耦复查通过。候选与动图在artifacts/startup-motion，未覆盖统一发布占用的正式包；范围、标记、复验与限制见[启动验证](docs/startup-motion-verification.md)。
+<!-- aurora-startup-motion:end -->
 - 2026-10-13 网页输入切框修复：focusout移到另一个可编辑输入框时保留同一旋转/减速/回位，离开输入区及原生命周期继续清理。新增回归先重现后修复，19项与实际浏览器鼠标/Tab切框通过，解耦复查通过；证据及未部署状态见[网页输入动效](docs/logo-motion-verification.md#输入框切换修复2026-10-13)。
 - 2026-10-13 桌面打字图标旋转：Windows输入条沿用网页输入节奏，快打加速、停输减速并归位，light/pro及原动画优先、取消/关闭清理保持。完整包和单文件各24项专项、聊天开合/模式/活动关闭回归及WPF预览通过，解耦复查通过。独立候选在artifacts/desktop-typing-motion；未覆盖正在发布任务的正式包，入口、证据与系统减少动画真实切换限制见[桌面打字动效](docs/desktop-typing-motion-verification.md)。
 <!-- aurora-chat-restraint-selection:start -->

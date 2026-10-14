@@ -1,5 +1,11 @@
 # 运行说明
 
+<!-- aurora-startup-motion:start -->
+## 启动动画与欢迎
+
+右端小球和Aurora标志一起展开，深色背景块/圆角边框同步向左延伸。首次显示“欢迎，指挥官。”，后续使用已保存Aurora账号名；输入或操作时让位。源码为`MainWindow.StartupMotion.cs`、`StartupGreetingPreferences.cs`及`App.xaml.cs`组合；独立标记`ClearDesk/startup-welcome.txt`不保存姓名。自包含候选在`artifacts/startup-motion/exe/Aurora.exe`，未替换统一发布任务占用的正式包；动图、`--startup-smoke`及逐帧/生命周期证据见[启动验证](docs/startup-motion-verification.md)。
+<!-- aurora-startup-motion:end -->
+
 ## 桌面打字动效
 
 Windows桌面输入条的Aurora标志随打字节奏旋转，停输入后减速并回到原始朝向；light/pro均支持，思考、模式切换和聊天点击优先。显示层入口为`src/ClearDesk.Desktop/MainWindow.TypingMotion.cs`与`MainWindow.xaml`的独立整体Transform。候选完整包和单文件在`artifacts/desktop-typing-motion/`，未覆盖其他任务正在更新的正式包；`--typing-smoke`、复验、预览及生命周期证据见[桌面打字动效验证](docs/desktop-typing-motion-verification.md)。
