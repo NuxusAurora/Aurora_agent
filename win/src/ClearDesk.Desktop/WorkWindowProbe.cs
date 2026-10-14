@@ -164,6 +164,14 @@ internal static class WorkWindowProbe
             var panel = new PngBitmapEncoder(); panel.Frames.Add(BitmapFrame.Create(main.CapturePanel()));
             using var panelFile = File.Create(path); panel.Save(panelFile); return;
         }
+        if (window is PersonalizationWindow)
+        {
+            var content = (FrameworkElement)window.Content; content.UpdateLayout();
+            var render = new RenderTargetBitmap((int)Math.Ceiling(content.ActualWidth), (int)Math.Ceiling(content.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+            render.Render(content);
+            var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(render));
+            using var outputFile = File.Create(path); encoder.Save(outputFile); return;
+        }
         var handle = new System.Windows.Interop.WindowInteropHelper(window).Handle;
         GetWindowRect(handle, out var rect); var screen = GetDC(IntPtr.Zero); var memory = CreateCompatibleDC(screen);
         var bitmap = CreateCompatibleBitmap(screen, rect.Right - rect.Left, rect.Bottom - rect.Top); var previous = IntPtr.Zero;
