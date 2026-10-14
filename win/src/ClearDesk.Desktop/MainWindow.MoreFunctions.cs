@@ -23,6 +23,7 @@ public partial class MainWindow
     private void RefreshMoreFunctions()
     {
         if (MoreFunctionsMenu is null) return;
+        RefreshToolApproval();
         RecoverySettings.IsEnabled = RecoveryMenu.IsEnabled = _recovery is not null && !IsBusy && _connectionWindow is null;
         RestartApplication.IsEnabled = _restartApplication is not null && !_recoveryOpen && _updateWindow is null && !_applicationActionPending;
         UpdateApplication.IsEnabled = _createUpdateWindow is not null && !IsBusy && _connectionWindow is null;

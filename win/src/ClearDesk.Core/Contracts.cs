@@ -27,6 +27,9 @@ public sealed record ExecutionReport(ActionResult[] Results)
 public interface IPlanner
 {
     Task<ActionPlan> PlanAsync(string request, DesktopState state, ScreenArea screen, CancellationToken cancellation);
+    Task<ActionPlan> PlanAsync(string request, DesktopState state, ScreenArea screen, CancellationToken cancellation, Action<string>? progress)
+        => PlanAsync(request, state, screen, cancellation);
+    bool SteerTask(string adjustment) => false;
     // UI reports observed execution results, independently of its visual transcript.
     void RecordOutcome(string request, string outcome) { }
     void PrepareExecution(string request) { }

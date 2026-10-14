@@ -58,7 +58,7 @@ internal static class WorkWindowProbe
             window.Close(); window = null;
             Check(!Application.Current.Windows.Cast<Window>().Any(), "close disposes all result and preview windows");
             Check(Math.Abs(new WindowSizePreferences(Path.Combine(output, "data"), "work-results").For(SystemParameters.WorkArea, 440, 320).Width - 520) < 1, "user result window size survives restart");
-            await CheckProSize(output, Check);
+            await CheckProSize(output, work, Check);
             File.WriteAllText(Path.Combine(output, "work-ui.json"), JsonSerializer.Serialize(new { passed = true, checks }));
         }
         catch (Exception error) { File.WriteAllText(Path.Combine(output, "failure.txt"), error.ToString()); Environment.ExitCode = 1; }
@@ -69,7 +69,7 @@ internal static class WorkWindowProbe
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
         { var child = VisualTreeHelper.GetChild(root, i); yield return child; foreach (var descendant in Descendants(child)) yield return descendant; }
     }
-    private static async Task CheckProSize(string output, Action<bool, string> check)
+    private static async Task CheckProSize(string output, WorkWorkspace work, Action<bool, string> check)
     {
         var area = SystemParameters.WorkArea; var screen = new ClearDesk.Core.ScreenArea(area.Left, area.Top, area.Width, area.Height);
         var layer = new DesktopLayer(); using var host = new WidgetHost(new TestMusicViewSource(), layer);
@@ -79,6 +79,7 @@ internal static class WorkWindowProbe
         try
         {
             main.BindProWindowSize(new(data, "pro-chat"));
+            main.BindWorkFiles(work, (id, path, token) => { work.Export(id, path, token); return Task.CompletedTask; });
             main.Show(); layer.Attach(main, main.Left, main.Top, 6, 16, viewportHeight: main.PresentedHeight, avoidTaskbar: true);
             main.BindSurfaceResize((width, height) => layer.ResizeSurface(main, width, height));
             main.BindInputReveal(height =>
@@ -87,6 +88,7 @@ internal static class WorkWindowProbe
                     File.WriteAllText(Path.Combine(output, "invalid-bounds.json"), JsonSerializer.Serialize(new { presented_width = main.PresentedWidth, width = main.Width, height, allocation = main.Height, variant = main.SelectedVariant }));
                 layer.Reveal(main, height, main.PresentedWidth);
             });
+            await main.RunRequestAsync("查看季度报告成果");
             main.Request.Text = "保留这份草稿";
             main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(350);
             main.ProVariant.IsChecked = true; await Task.Delay(950);
@@ -123,7 +125,7 @@ internal static class WorkWindowProbe
     }
     private sealed class NoPlanner : ClearDesk.Core.IPlanner
     {
-        public Task<ClearDesk.Core.ActionPlan> PlanAsync(string text, ClearDesk.Core.DesktopState state, ClearDesk.Core.ScreenArea screen, CancellationToken cancellation) => Task.FromResult(new ClearDesk.Core.ActionPlan("验收回复", []));
+        public Task<ClearDesk.Core.ActionPlan> PlanAsync(string text, ClearDesk.Core.DesktopState state, ClearDesk.Core.ScreenArea screen, CancellationToken cancellation) => Task.FromResult(new ClearDesk.Core.ActionPlan("报告、数据表和演示稿已生成，内容已核对。", []));
     }
     private static void Capture(Window window, string path)
     {

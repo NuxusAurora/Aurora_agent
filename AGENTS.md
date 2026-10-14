@@ -8,7 +8,7 @@
 
 ## Windows 发布
 - 仅发布到 111.229.103.70，复用 SSH 隧道；5284 为回环入口，不改既有网关业务和 80/443。停止 Windows GitHub Release；源码仍推送 Aurora_agent。
-- 候选用独立目录，不覆盖 `win/artifacts/app`、`win/artifacts/exe` 或现用 Aurora.exe；不运行本地 deploy-client.ps1、不替换或重启现用客户端。发布后读回服务器清单/包并确认本机仍为旧版。
+- 候选用独立目录，不覆盖 `win/artifacts/app`、`win/artifacts/exe` 或现用 Aurora.exe；不运行本地 deploy-client.ps1、不替换或重启现用客户端。后续更新推送完成即可，无需额外回传确认；以部署命令成功回执为完成依据，具体见服务器流程。
 - 仅用户点击「更多功能→更新」检查、下载及安装；登录不自动更新，未经另行明确要求不代点安装。发布前必读[服务器流程](win/docs/server-release-workflow.md)。
 
 ## 项目入口

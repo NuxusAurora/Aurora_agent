@@ -33,7 +33,8 @@ public sealed class WorkWorkspace
             if (current is not null) Validate(current);
             if (current is not null && current.Id != id) throw new InvalidDataException("任务记录身份不匹配。");
             _current = current ?? new(id, goal, "", "planning", [], [], []);
-            if (current is not null && current.Goal != goal) Commit(current with { Goal = goal, Status = "running" });
+            if (current is not null && (current.Goal != goal || current.Status is "paused" or "waiting" or "interrupted"))
+                Commit(current with { Goal = goal, Status = "running" });
         }
     }
     public void LoadLatest()
@@ -182,6 +183,17 @@ public sealed class WorkWorkspace
         }
     }
     public string ReadSource(string source, int start, int count) => OfficeJson.Write(_office.Read(source, start, count));
+    public string InspectOperation(string id)
+    {
+        OfficeJson.Text(id, 128);
+        lock (_gate)
+        {
+            var state = Current(); var artifact = state.Artifacts.SingleOrDefault(a => a.OperationId == id);
+            if (artifact is null) return OfficeJson.Write(new { operation_id = id, status = "no_published_artifact" });
+            _ = CheckedPath(state, artifact);
+            return OfficeJson.Write(new { operation_id = id, status = "published", artifact });
+        }
+    }
     public bool IsObservation(string uncertainTool, string uncertainId, string uncertainJson, string observationTool, string observationJson)
     {
         lock (_gate)
@@ -189,6 +201,7 @@ public sealed class WorkWorkspace
             if (uncertainTool is "create_office" or "edit_office")
             {
                 using var observed = JsonDocument.Parse(observationJson);
+                if (observationTool == "inspect_operation") return observed.RootElement.GetProperty("operation_id").GetString() == uncertainId;
                 if (observationTool != "inspect_artifact") return false;
                 var artifact = Current().Artifacts.SingleOrDefault(a => a.Id == observed.RootElement.GetProperty("artifact").GetString());
                 return artifact?.OperationId == uncertainId;

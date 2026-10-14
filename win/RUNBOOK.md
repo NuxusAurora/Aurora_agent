@@ -1,5 +1,9 @@
 # 运行说明
 
+<!-- aurora-streaming-steering:start -->
+流式进度及执行中插话的源码入口、协商兼容和隔离复建命令见[流式与插话验证](docs/streaming-steering-verification.md)；实际界面验收入口为候选 `--streaming-steering-smoke <独立目录>`。现用客户端需后续发布更新才能使用。
+<!-- aurora-streaming-steering:end -->
+
 标准 Windows 安装包入口与复建、数据保留及验证证据见[安装包验证](docs/installer-verification.md)。
 
 公网更新与默认登录入口为 `https://111.229.103.70/`；1.0.5不依赖用户SSH隧道，登录不显示地址，仅「更多功能→更新」检查安装。静态片段、代理契约、部署脚本及验证状态见[公网连接验证](docs/public-https-verification.md)。现用旧版安装前仍沿用旧入口。
@@ -381,3 +385,7 @@ AI 接入采用 [Codex 官方非交互模式](https://learn.chatgpt.com/docs/non
 
 源码入口：`TaskJournal.cs`、`GatewayPlanner.cs`、`BrowserTools.cs`/`BrowserScripts.cs`、`VisualDesktopTools.cs`/`IsolatedDesktopTools.cs`、Tools的`InteractionVerification.cs`和Protocol的`InteractionToolCatalog.cs`。独立Windows候选在`artifacts/agent-loop/app/`，单文件在`artifacts/agent-loop/exe/`；配套网关在`artifacts/agent-loop/gateway/`。当前生产入口没有由本任务启用新协议。验收、重建命令和限制集中见[持续任务验收](docs/agent-loop-verification.md)。
 <!-- aurora-agent-loop:end -->
+
+## 一键批准
+
+服务器已发布一键批准1.0.6；本机保持1.0.5，手动更多功能→更新→安装并重启后，在更多功能开启一键批准。仅本次运行，普通操作告知风险并自动批准，重大破坏或无法排除重大风险的命令仍单次确认。源码、发布回执/本机保持证据及复验集中见[一键批准验证](docs/one-click-approval-verification.md)。

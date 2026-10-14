@@ -34,23 +34,19 @@ public partial class MainWindow
         ProTaskStatus.Text = string.IsNullOrWhiteSpace(Status.Text) ? "Aurora-pro" : Status.Text;
         ProTaskLabel.Text = _workFiles?.Snapshot?.Summary is { Length: > 0 } summary ? summary : "任务与成果";
         ProConversationTitle.Text = _workFiles?.Snapshot?.Summary is { Length: > 0 } title ? title : "新任务";
-        ChatSurface.Background = pro ? new SolidColorBrush(Color.FromRgb(24, 24, 24)) : (Brush)FindResource("InputSurface");
-        if (pro)
-        {
-            Resources["InputSurface"] = new SolidColorBrush(Color.FromRgb(24, 24, 24));
-            Resources["InputStroke"] = new SolidColorBrush(Color.FromRgb(48, 48, 48));
-        }
-        else
-        {
-            Resources["InputSurface"] = new SolidColorBrush(Color.FromRgb(29, 32, 38));
-            Resources["InputStroke"] = new SolidColorBrush(Color.FromRgb(55, 60, 69));
-        }
+        ChatSurface.Background = (Brush)FindResource(pro ? "ProSurface" : "InputSurface");
     }
     private async void ProSend_OnClick(object sender, RoutedEventArgs e) => await RunRequestAsync(Request.Text);
     private void ProNewTask_OnClick(object sender, RoutedEventArgs e)
     {
         _newWorkTask = true;
-        if (_request is not null) { _workSteering = null; _planner.PauseTask(); _request.Cancel(); }
+        if (_request is not null)
+        {
+            _queuedSteering.Clear();
+            try { _planner.PauseTask(); }
+            catch (Exception error) { ShowExternalError(error.Message); }
+            finally { _request.Cancel(); }
+        }
         Request.Clear(); Request.Focus();
         ShowFeedback("请输入新任务");
     }
@@ -58,6 +54,8 @@ public partial class MainWindow
         ProjectEntries.Visibility = ProjectEntries.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
     private void ProjectMore_OnClick(object sender, RoutedEventArgs e)
     {
-        MoreFunctionsMenu.PlacementTarget = ProjectMore; MoreFunctionsMenu.IsOpen = true;
+        ProjectActionsMenu.PlacementTarget = ProjectMore; ProjectActionsMenu.IsOpen = true;
     }
+    private async void ProjectCommand_OnClick(object sender, RoutedEventArgs e)
+    { if (sender is MenuItem { Tag: string command }) await RunRequestAsync(command); }
 }

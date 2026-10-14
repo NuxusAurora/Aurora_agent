@@ -8,13 +8,12 @@ public partial class MainWindow
     private WorkWorkspace? _workFiles;
     private Func<string, string, CancellationToken, Task>? _exportWork;
     private WorkWindow? _workWindow;
-    private string? _workSteering;
     private bool _newWorkTask;
     internal void BindWorkFiles(WorkWorkspace work, Func<string, string, CancellationToken, Task> export)
     {
         _workFiles = work; _exportWork = export;
         WorkResults.IsEnabled = true;
-        Closed += (_, _) => { _workWindow?.Close(); _workWindow = null; _workFiles = null; _exportWork = null; _workSteering = null; };
+        Closed += (_, _) => { _workWindow?.Close(); _workWindow = null; _workFiles = null; _exportWork = null; _queuedSteering.Clear(); };
     }
     private void WorkResults_OnClick(object sender, RoutedEventArgs e)
     {

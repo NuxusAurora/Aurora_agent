@@ -2,6 +2,7 @@
         Title="Aurora · 桌面 Agent" Width="360" Height="44" WindowStyle="None" AllowsTransparency="False" Background="{DynamicResource InputSurface}" Foreground="{DynamicResource InputInk}" ResizeMode="NoResize" ShowInTaskbar="False">
   <Window.Resources>
     <SolidColorBrush x:Key="InputSurface" Color="#1D2026"/>
+    <SolidColorBrush x:Key="ProSurface" Color="#181818"/>
     <SolidColorBrush x:Key="InputInk" Color="#F0F2F5"/>
     <SolidColorBrush x:Key="InputMuted" Color="#AFB7C3"/>
     <SolidColorBrush x:Key="InputStroke" Color="#373C45"/>
@@ -85,7 +86,16 @@
           <Grid x:Name="ProjectHeader" DockPanel.Dock="Top" Height="40" Background="Transparent" Margin="0,0,0,6">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="32"/><ColumnDefinition Width="32"/></Grid.ColumnDefinitions>
             <Button Content="项目  ﹀" HorizontalContentAlignment="Left" Style="{StaticResource MoreButton}" Click="ProjectToggle_OnClick" FontSize="16" AutomationProperties.Name="展开或收起项目"/>
-            <Button x:Name="ProjectMore" Grid.Column="1" Content="···" FontSize="20" Style="{StaticResource ProjectAction}" Click="ProjectMore_OnClick" AutomationProperties.Name="项目更多操作"/>
+            <Button x:Name="ProjectMore" Grid.Column="1" Content="···" FontSize="20" Style="{StaticResource ProjectAction}" Click="ProjectMore_OnClick" AutomationProperties.Name="项目更多操作">
+              <Button.ContextMenu><ContextMenu x:Name="ProjectActionsMenu" Style="{StaticResource MoreMenu}" Placement="Bottom">
+                <MenuItem Header="任务与成果" Click="WorkResults_OnClick"/>
+                <MenuItem Header="新任务" Click="ProNewTask_OnClick"/>
+                <Separator/>
+                <MenuItem Header="暂停任务" Tag="暂停任务" Click="ProjectCommand_OnClick"/>
+                <MenuItem Header="继续任务" Tag="继续任务" Click="ProjectCommand_OnClick"/>
+                <MenuItem Header="取消任务" Tag="取消任务" Click="ProjectCommand_OnClick"/>
+              </ContextMenu></Button.ContextMenu>
+            </Button>
             <Button x:Name="ProjectAdd" Grid.Column="2" Content="＋" FontSize="22" Style="{StaticResource ProjectAction}" Click="ProNewTask_OnClick" AutomationProperties.Name="新增任务"/>
           </Grid>
           <StackPanel x:Name="ProjectEntries" DockPanel.Dock="Top">
@@ -116,6 +126,7 @@
                 <MenuItem x:Name="TokenSettings" Header="登录" IsEnabled="False" Click="TokenSettings_OnClick" AutomationProperties.Name="Aurora登录"/>
                 <MenuItem x:Name="RecoverySettings" Header="恢复" IsEnabled="False" Click="Recovery_OnClick"/>
                 <MenuItem x:Name="WorkResults" Header="任务与成果" IsEnabled="False" Click="WorkResults_OnClick"/>
+                <MenuItem x:Name="OneClickApproval" Header="一键批准：已关闭" IsEnabled="False" Click="OneClickApproval_OnClick" AutomationProperties.Name="一键批准"/>
                 <Separator/>
                 <MenuItem x:Name="UpdateApplication" Header="更新" IsEnabled="False" Click="UpdateApplication_OnClick"/>
                 <MenuItem x:Name="RestartApplication" Header="重启" IsEnabled="False" Click="RestartApplication_OnClick"/>

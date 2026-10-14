@@ -20,7 +20,7 @@ public sealed class DesktopController
         _state = Actions.ValidateStored(initial, screen); _host.Apply(_state.Copy());
     }
 
-    public async Task<ExecutionReport> ExecuteAsync(ActionPlan plan, int expectedRevision, CancellationToken cancellation = default, string? userRequest = null)
+    public async Task<ExecutionReport> ExecuteAsync(ActionPlan plan, int expectedRevision, CancellationToken cancellation = default, string? userRequest = null, Action<string>? progress = null)
     {
         if (expectedRevision != _state.Revision) throw new InvalidOperationException("桌面刚刚发生了变化，请重新发送这句话。");
         if (plan.Actions is null || plan.Actions.Length > 12) throw new ArgumentException("一次最多提交 12 个操作。");
@@ -37,6 +37,8 @@ public sealed class DesktopController
         var remembered = false;
         foreach (var action in plan.Actions)
         {
+            cancellation.ThrowIfCancellationRequested();
+            progress?.Invoke(action.Kind);
             cancellation.ThrowIfCancellationRequested();
             try
             {

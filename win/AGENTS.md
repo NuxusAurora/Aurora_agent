@@ -4,13 +4,13 @@
 
 ## 当前约束
 - 正式 App 使用 GatewayPlanner + Aurora.Tools.NativeToolRuntime，不依赖或回退 Codex CLI。Core 不依赖 WPF/Win32/Codex；Protocol 不拥有执行器；Controller 对受约束动作整批预检。工具操作不进入组件撤销栈，取消不代表系统操作已回滚。
-- Aurora 工作区内文件操作直接执行；外部文件、终端、网络、桌面按次展示原话与完整操作确认，实际图片上传单独确认。不得声称具有 Codex 自动审核、OS 沙箱或提权。
+- Aurora 工作区内文件操作直接执行；默认外部文件、终端、网络、桌面和图片上传逐次确认。用户在「更多功能→一键批准」开启后，本次运行的普通操作告知风险并自动批准；重大破坏、关键系统写入及无法排除重大风险的命令仍展示原话与完整操作单次确认。关闭开关/程序恢复默认；模式不由模型控制，不绕过路径、参数和执行验证。不得声称具有 Codex 自动审核、OS 沙箱或提权。
 - 「登录」先选账号或 API key；账号走浏览器单次码/S256，key 校验后直接使用。注册普通账号独立 0 Token，不接受客户端角色/额度身份；key 不增加额度。连接采用候选→DPAPI 原子保存→发布，失败保留原连接，晚结果不发布。凭据不进聊天、模型、工具或浏览器持久存储；Engine/工具不读网站状态。
 - 恢复内核 `src/Aurora.Recovery/` 封存：未经用户明确授权，不改源码、项目、Frozen.targets、内核 AGENTS 或绕过摘要校验。恢复须复验当前客户端账号密码，安全适配器及 AccountStore 契约不得降级为专用/离线密码、旧令牌或 UI 标志；备份/日志不开放给 Aurora 文件工具。
 - 对话不设人工轮数/字符/工具窗口/固定输出 Token 上限，窗口与输出依据供应商 /models；额度、工具身份/审批/参数和操作超时仍保留。显示历史、规划上下文、长期记忆独立；新对话先原子归档，长期记忆仅接受本句用户原话中的长期指令/喜好及明确更正/遗忘，拒绝代码、工具输出、凭据，保存失败不发布。
 - 整桌整理先询问风格；确认后默认风格壁纸、真实最近至多 8 个软件底栏、隐藏图标、习惯组件及任务栏自动隐藏，附加要求优先，结束报告实际结果。近期入口经本机完整目标确认，路径不进模型；不移动/删除桌面文件，不足 8 个不凑数。
 - 自编组件允许离线 HTML/CSS/JS；WebView2 来源/存储隔离，不接宿主账号/工具。布局避开主体及聊天/底栏实际可见区，溢出整批拒绝。网关由管理员配置模型接入与 light/pro 推理等级，旧配置默认 deepseek-flash / low / max；兼容旧客户端能力字段，图片/思考不持久化。
-- 聊天保持紧凑单输入框；标志展开历史，显示记录不充当规划上下文。开合只改 WPF 内容和原生裁剪，不改 HWND 尺寸/位置/样式、不暂停重绘；避让用 VisibleBounds。关闭/取消清理资源，旧回调不得复活结束状态。
+- Light聊天保持紧凑单输入框；标志展开历史，显示记录不充当规划上下文。Pro按用户要求默认占满桌面可用区，使用项目侧栏/多行输入，可手动缩放并独立保存主窗口和成果窗口尺寸；模式切换及明确缩放允许更新原生分配，其余开合只改WPF内容和原生裁剪，不暂停重绘。避让用VisibleBounds；关闭/取消清理资源，旧回调不得复活结束状态。
 - 不伪造歌词或组件实时数据；无歌曲隐藏歌词，暂停保留，缺歌词源提示导入。
 
 ## 按任务读取（路径相对 win/）
@@ -21,8 +21,9 @@
 | 登录、注册、个人 key | [API key/双入口](docs/api-key-login-verification.md) → [浏览器授权](docs/browser-login-verification.md)、[个人入口](docs/client-entry-verification.md) |
 | 多模型接入、推理等级 | [多模型配置与验证](docs/model-routing-verification.md) |
 | 管理员、网关、额度、密钥 | [网关运维](docs/gateway-runbook.md)、[管理员密码](docs/admin-password-login-verification.md) |
-| 原生工具、进程与审批 | [原生工具](docs/native-tools-verification.md)；图片/搜索新增能力见下一行 |
+| 原生工具、进程与审批 | [原生工具](docs/native-tools-verification.md)、[一键批准](docs/one-click-approval-verification.md)；图片/搜索新增能力见下一行 |
 | 自编组件、图片、壁纸、模型档位 | [桌面创作](docs/desktop-create-verification.md) |
+| Pro完整任务、Office成果、全屏与项目侧栏 | [工作能力验证与运行入口](docs/pro-work-verification.md) |
 | 整桌整理、最近软件 | [整理契约](docs/desktop-organization-verification.md) |
 | 记忆、归档、模型窗口 | [记忆库](docs/memory-library-verification.md) |
 | 恢复相关（先核授权） | [恢复验证](docs/recovery-verification.md)、[内核规则](src/Aurora.Recovery/AGENTS.md) |

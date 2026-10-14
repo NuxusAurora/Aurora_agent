@@ -89,7 +89,7 @@ public partial class WorkWindow : Window
             var dialog = new SaveFileDialog { FileName = System.IO.Path.GetFileName(path), Filter = "Office 文件|*" + extension, DefaultExt = extension, AddExtension = true, OverwritePrompt = true };
             if (dialog.ShowDialog(this) != true) return;
             _saving = true; Enable(); await _export(id, dialog.FileName, _lifetime.Token);
-            if (!_lifetime.IsCancellationRequested) Notice.Text = "另存操作已结束";
+            if (!_lifetime.IsCancellationRequested) Notice.Text = "已另存";
         }
         catch (OperationCanceledException) { }
         catch (Exception error) { if (!_lifetime.IsCancellationRequested) Notice.Text = error.Message; }

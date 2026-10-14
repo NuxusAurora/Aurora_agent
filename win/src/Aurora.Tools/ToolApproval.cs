@@ -3,7 +3,7 @@ using ClearDesk.GatewayProtocol;
 
 namespace Aurora.Tools;
 
-public sealed record ToolApproval(string UserRequest, string Tool, string Details);
+public sealed record ToolApproval(string UserRequest, string Tool, string Details, string Risk = "");
 
 public sealed record ImageInformation(int Width, int Height, string Format);
 // The platform owns actual decoding and OS wallpaper changes; tools own file/network policy.

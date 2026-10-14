@@ -1,5 +1,9 @@
 # Handoff
 
+<!-- aurora-streaming-steering:start -->
+- 2026-10-14 Windows 流式当前动作和插话已实现：进度只更新一条短状态，执行中输入新要求并按 Enter 可调整原任务方向；等待旧请求/工具清理后继续，保留实际结果，拒绝旧回调。行为、入口、复验及解耦结论见[流式与插话验证](docs/streaming-steering-verification.md)。未部署网关或替换现用客户端。
+<!-- aurora-streaming-steering:end -->
+
 - 2026-10-14 标准 Windows 1.0.5 安装包已生成；隔离安装/升级/重装/卸载 40 项通过，保留用户数据。产物、复建、客户端检查、现用版本外部变化和未验证项集中见[安装包验证](docs/installer-verification.md)。未发布服务器。
 
 - 2026-10-14 公网更新与默认登录：更新改为独立HTTPS入口，登录隐藏服务器地址并默认发布地址；网关424项、登录46项及预览通过。发布1.0.5与公网登录部署状态集中见[公网连接验证](docs/public-https-verification.md)，本机保持旧版供手动验收。
@@ -155,3 +159,7 @@
 <!-- aurora-agent-loop:start -->
 - 2026-10-13 持续任务、浏览器与视觉闭环：持久检查点/暂停恢复、64轮滚动工具窗口、旧回执和未知操作保护、独立WebView2标签/DOM/iframe/上传下载、窗口输入租约及操作后验证已接入。30项专项、跨进程恢复、35项真实交互、Core137/Tools55/Gateway316和旧原生27项通过；实际浏览器/窗口PNG已检查，解耦复查通过。独立候选及证据在artifacts/agent-loop，不替换运行包、不部署生产；现用网关只读health为ok且已配置供应商，新协议真实模型全链路仍待匹配网关验收。命令、范围、交付和限制见[持续任务验收](docs/agent-loop-verification.md)。
 <!-- aurora-agent-loop:end -->
+
+## 一键批准（2026-10-14）
+
+Windows 一键批准1.0.6已从4cf70ab发布自有服务器，部署回执/摘要及服务健康通过；9项审批、34项菜单及23项隔离安装助手通过。本机仍1.0.5/PID11088，文件摘要保持；用户要求免除回读，已停止下载，实际安装待用户手动验收。回执、下载中断记录和下一步见[一键批准验证](docs/one-click-approval-verification.md)。

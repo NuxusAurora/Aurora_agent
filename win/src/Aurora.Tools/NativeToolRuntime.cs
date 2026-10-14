@@ -8,6 +8,7 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
 {
     private readonly ToolPaths _paths;
     private readonly Func<ToolApproval, CancellationToken, Task<bool>>? _approve;
+    private readonly ToolApprovalPolicy? _approvalPolicy;
     private readonly IDesktopToolAdapter? _desktop;
     private readonly IBrowserToolAdapter? _browser;
     private readonly InteractionVerification _verification = new();
@@ -62,13 +63,14 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
         }
     }
     public NativeToolRuntime(string dataRoot, Func<ToolApproval, CancellationToken, Task<bool>>? approve = null,
-        IDesktopToolAdapter? desktop = null, IEnumerable<string>? protectedRoots = null, HttpMessageHandler? webHandler = null, IWallpaperAdapter? wallpaper = null, RecoveryJournal? recovery = null, IBrowserToolAdapter? browser = null, IDesktopOrganizationAdapter? organization = null, Aurora.Work.WorkWorkspace? work = null)
+        IDesktopToolAdapter? desktop = null, IEnumerable<string>? protectedRoots = null, HttpMessageHandler? webHandler = null, IWallpaperAdapter? wallpaper = null, RecoveryJournal? recovery = null, IBrowserToolAdapter? browser = null, IDesktopOrganizationAdapter? organization = null, ToolApprovalPolicy? approvalPolicy = null, Aurora.Work.WorkWorkspace? work = null)
     {
         _paths = new(dataRoot, protectedRoots); _approve = approve; _desktop = desktop; _wallpaper = wallpaper; _recovery = recovery; _browser = browser;
         _organization = organization;
         _work = work;
         if (work is not null && !string.Equals(work.WorkspaceRoot, _paths.Workspace, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
             throw new ArgumentException("工作成果存储必须与本机工具工作区一致。");
+        _approvalPolicy = approvalPolicy;
         _http = new(webHandler ?? WebTool.CreateHandler())
             { Timeout = TimeSpan.FromSeconds(20) };
         // Only the fixed trusted wallpaper service uses the user's system proxy.
@@ -103,7 +105,14 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
                 else if (NativeToolCatalog.IsBrowser(call.Name)) details = await _browser!.DescribeAsync(call.Name, arguments, token) + details;
                 else if (NativeToolCatalog.IsOrganization(call.Name)) details = _organization!.Describe(call.Name, arguments) + details;
                 else if (_desktop is not null && !NativeToolCatalog.IsWork(call.Name) && !NativeToolCatalog.DesktopCreationTools.Contains(call.Name)) details = await _desktop.DescribeAsync(call.Name, arguments, token) + details;
-                if (_approve is null || !await _approve(new(userRequest, call.Name, details), token))
+                var risk = _approvalPolicy is not null ? ToolApprovalPolicy.SevereRisk(call.Name, arguments, details, path) : "";
+                if (_approvalPolicy?.Enabled == true && call.Name == "run_shell" && risk.Length == 0)
+                    risk = await ShellRiskInspection.InspectAsync(path!, arguments.GetProperty("script").GetString()!, token);
+                var operation = new ToolApproval(userRequest, call.Name, details, risk);
+                var allowed = _approvalPolicy is not null
+                    ? await _approvalPolicy.ApproveAsync(operation, needsApproval, _approve, token)
+                    : _approve is not null && await _approve(operation, token);
+                if (!allowed)
                     return new(call.Id, false, "用户未批准本次Aurora工具操作，未执行。后续工具和组件修改已停止。", FailureKind: "denied");
             }
             token.ThrowIfCancellationRequested();
@@ -184,6 +193,7 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
             "edit_office" => _work!.Produce(Text("name"), Text("file_name"), Text("content"), path, token, _workRunId + "_" + callId),
             "list_artifacts" => _work!.Context(),
             "inspect_artifact" => _work!.ReadSource(_work.ArtifactPath(Text("artifact")), args.GetProperty("start").GetInt32(), args.GetProperty("count").GetInt32()),
+            "inspect_operation" => _work!.InspectOperation(Text("operation_id")),
             "review_artifact" => _work!.Review(Text("artifact"), token),
             "export_artifact" => ExportArtifact(Text("artifact"), path!, token),
             _ => throw new InvalidDataException("没有注册工作工具。")
@@ -195,7 +205,8 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
     {
         var path = _paths.Resolve(destination);
         var goal = _work?.Snapshot?.Goal ?? throw new InvalidOperationException("没有工作成果。");
-        if (_approve is null || !await _approve(new(goal, "另存成果", "实际路径：" + path + "\n成果：" + id + "\n不覆盖已有文件。"), token)) return;
+        if (_approve is null || !await _approve(new(goal, "另存成果", "实际路径：" + path + "\n成果：" + id + "\n不覆盖已有文件。"), token))
+            throw new InvalidOperationException("未批准另存，未写入文件。");
         _work.Export(id, _paths.Resolve(path), token);
     }
     public void Dispose()

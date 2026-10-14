@@ -98,6 +98,17 @@ runtime.BindWork(taskId, restoredGoal + "\n用户补充要求：请调整报告�
 Reject(work.RequireCompletion, "actual user steering requires updated acceptance");
 Check((await Run("work_define", new { definition = Json(definition) })).Success && work.Snapshot!.Artifacts.All(a => !a.Reviewed), "actual user supplement permits plan revision and invalidates old reviews");
 Check(work.Snapshot!.Artifacts.Length == before, "plan revision retains all old file versions");
+work.SetStatus("paused"); runtime.BindWork(taskId, work.Snapshot!.Goal, true);
+Check(work.Snapshot!.Status == "running", "resume reactivates paused work without redefining goal");
+var absentOperation = "run_absent";
+Check(work.InspectOperation(expectedOperation).Contains("\"status\":\"published\"") &&
+    work.InspectOperation(absentOperation).Contains("no_published_artifact"), "operation observation distinguishes published and absent deliverable");
+Check(work.IsObservation("create_office", absentOperation, "{}", "inspect_operation", Json(new { operation_id = absentOperation })) &&
+    !work.IsObservation("create_office", absentOperation, "{}", "inspect_operation", Json(new { operation_id = expectedOperation })), "absent operation observation matches exact interrupted identity");
+approved = false;
+try { await runtime.ExportFromWindowAsync(modified.Id, Path.Combine(outside, "denied-ui.docx"), default); Check(false, "UI export denial"); }
+catch (InvalidOperationException) { Check(!File.Exists(Path.Combine(outside, "denied-ui.docx")), "UI export denial cannot report saved or write a file"); }
+approved = true;
 using (var sourcePdf = new UglyToad.PdfPig.Writer.PdfDocumentBuilder())
 {
     var font = sourcePdf.AddStandard14Font(UglyToad.PdfPig.Fonts.Standard14Fonts.Standard14Font.Helvetica);

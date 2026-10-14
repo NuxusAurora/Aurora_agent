@@ -58,6 +58,8 @@ public partial class MainWindow : Window
         await RunRequestAsync(Request.Text);
     }
     public async Task<(ActionPlan? Plan, ExecutionReport? Report)> RunRequestAsync(string text)
+        => await RunRequestAsync(text, true);
+    private async Task<(ActionPlan? Plan, ExecutionReport? Report)> RunRequestAsync(string text, bool recordUser)
     {
         RecordIdleHintActivity();
         CompleteStartupMotion(false);
@@ -67,25 +69,21 @@ public partial class MainWindow : Window
         if (text.Length == 0) return (null, null);
         if (_recoveryOpen) { ShowExternalError("请先关闭恢复窗口，再执行新的操作。"); return (null, null); }
         if (text is "恢复全部" or "恢复所有修改" or "恢复Aurora的修改" or "恢复 Aurora 的修改") { Request.Clear(); OpenRecovery(); return (null, null); }
-        RecordChat("你", text);
+        if (recordUser) RecordChat("你", text);
         if (_request is not null)
         {
             if (text is "任务状态" or "查看任务") { Request.Clear(); ShowFeedback(_planner.TaskStatus); }
-            else if (text is "暂停" or "暂停任务") { Request.Clear(); try { _planner.PauseTask(); } catch (Exception error) { ShowExternalError(error.Message); } finally { _request.Cancel(); } Status.Text = "正在暂停…"; }
-            else if (text is "取消" or "停止" or "算了" or "取消任务") { Request.Clear(); try { _planner.CancelTask(); } catch (Exception error) { ShowExternalError(error.Message); } finally { _request.Cancel(); } Status.Text = "正在停止…"; }
-            else if (_planner is GatewayPlanner { CanSteerWork: true })
-            {
-                Request.Clear();
-                if (_newWorkTask || text.StartsWith("新任务：", StringComparison.Ordinal)) { _workSteering = text.StartsWith("新任务：", StringComparison.Ordinal) ? text : "新任务：" + text; _newWorkTask = false; }
-                else _workSteering = (_workSteering is null ? "" : _workSteering + "\n") + text;
-                _planner.PauseTask(); _request.Cancel(); Status.Text = "正在接收补充…";
-            }
-            else { Request.Clear(); ShowExternalError("正在处理上一句，可以说「取消」。"); }
+            else if (text is "暂停" or "暂停任务") { _queuedSteering.Clear(); Request.Clear(); try { _planner.PauseTask(); } catch (Exception error) { ShowExternalError(error.Message); } finally { _request.Cancel(); } Status.Text = "正在暂停…"; }
+            else if (text is "取消" or "停止" or "算了" or "取消任务") { _queuedSteering.Clear(); Request.Clear(); try { _planner.CancelTask(); } catch (Exception error) { ShowExternalError(error.Message); } finally { _request.Cancel(); } Status.Text = "正在停止…"; }
+            else { Request.Clear();
+                if (_newWorkTask || text.StartsWith("新任务：", StringComparison.Ordinal)) { _queuedSteering.Clear(); _queuedSteering.Add(text.StartsWith("新任务：", StringComparison.Ordinal) ? text : "新任务：" + text); _newWorkTask = false; }
+                else _queuedSteering.Add(text);
+                _request.Cancel(); ShowActivity("正在按新要求调整方向…"); }
             return (null, null);
         }
         Request.Clear();
         if (text is "新对话" or "开始新对话") _newWorkTask = true;
-        if (!IsTaskCommand(text) && !text.StartsWith("补充任务：", StringComparison.Ordinal))
+        if (recordUser && !IsTaskCommand(text) && !text.StartsWith("补充任务：", StringComparison.Ordinal))
         {
             if (text.StartsWith("新任务：", StringComparison.Ordinal)) text = text["新任务：".Length..].Trim();
             else if (_newWorkTask) _newWorkTask = false;
@@ -94,20 +92,29 @@ public partial class MainWindow : Window
         ClearFeedback();
         using var request = new CancellationTokenSource();
         var quitting = false;
+        var acceptingProgress = true;
         _request = request;
         Status.Text = "正在理解…";
         Result.Text = text;
         try
         {
             StartThinking();
+            ShowActivity("正在理解你的要求…");
             var snapshot = _controller.Snapshot;
-            var plan = await _planner.PlanAsync(text, snapshot, _screen, request.Token);
+            var plan = await _planner.PlanAsync(text, snapshot, _screen, request.Token, activity =>
+            {
+                void Update() { if (acceptingProgress && ReferenceEquals(_request, request) && !request.IsCancellationRequested && !_closeAfterRequest) ShowActivity(activity); }
+                if (Dispatcher.CheckAccess()) Update(); else Dispatcher.BeginInvoke(new Action(Update));
+            });
+            acceptingProgress = false;
             request.Token.ThrowIfCancellationRequested();
             quitting = plan.Actions is [{ Kind: "quit" }];
             if (plan.Actions.Length == 0) { var reply = WithToolResults(plan.Reply); ShowFeedback(reply); RecordChat("Aurora", reply); _planner.ReportExecution(text, true, string.IsNullOrWhiteSpace(reply) ? "工具轮正常结束，没有本地动作。" : reply); Status.Text = _planner is GatewayPlanner { CanSteerWork: true } ? "等你补充" : "好了"; return (plan, null); }
             Status.Text = "正在调整…";
+            ShowActivity("正在调整桌面…");
             _planner.PrepareExecution(text);
-            var report = await _controller.ExecuteAsync(plan, snapshot.Revision, request.Token, text);
+            var report = await _controller.ExecuteAsync(plan, snapshot.Revision, request.Token, text, kind =>
+            { if (!request.IsCancellationRequested && !_closeAfterRequest) ShowActivity(DesktopActivity(kind)); });
             _planner.ReportExecution(text, report.Success, WithToolResults(report.Message));
             Result.Text = report.Success && plan.Actions.Any(action => action.Kind == "apply_template") ?
                 string.Join(" ", report.Results.Where(result => result.Kind is "apply_template" or "configure_dock" or "save_template").Select(result => result.Message)) :
@@ -120,14 +127,29 @@ public partial class MainWindow : Window
             else ClearFeedback();
             return (plan, report);
         }
-        catch (OperationCanceledException) { Status.Text = "已停止"; ClearFeedback(); Result.Text = WithToolResults("已停止剩余操作。已完成的组件调整可以说「撤销」。"); _planner.RecordOutcome(text, Result.Text); RecordChat("Aurora", Result.Text); }
+        catch (OperationCanceledException) { Status.Text = "已停止"; Result.Text = WithToolResults("已停止剩余操作。已完成的组件调整可以说「撤销」。"); _planner.RecordOutcome(text, Result.Text); if (_queuedSteering.Count == 0) { ClearFeedback(); RecordChat("Aurora", Result.Text); } }
         catch (Exception error) { Status.Text = "暂未完成"; var outcome = WithToolResults(error.Message); _planner.RecordOutcome(text, "执行未完成：" + outcome); ShowExternalError(outcome); }
         finally
         {
+            acceptingProgress = false;
             IsThinking = false;
             try { if (!_closeAfterRequest && !quitting) await SettleMarkAsync(); }
-            finally { ResetMark(); _request = null; if (_closeAfterRequest) Close(); else { ShowConversationWarning(); QueueMessageRefresh(); _ = RefreshTokenReminderAsync(); } }
-            if (!_closeAfterRequest && _workSteering is { } steering) { _workSteering = null; await RunRequestAsync(steering.StartsWith("新任务：", StringComparison.Ordinal) ? steering : "补充任务：" + steering); }
+            finally
+            {
+                ResetMark(); _request = null; EndActivity();
+                if (_closeAfterRequest) { _queuedSteering.Clear(); Close(); }
+                else if (_queuedSteering.Count > 0 && !quitting)
+                {
+                    var adjustment = string.Join("\n", _queuedSteering); _queuedSteering.Clear();
+                    try
+                    {
+                        if (adjustment.StartsWith("新任务：", StringComparison.Ordinal)) await RunRequestAsync(adjustment["新任务：".Length..], false);
+                        else { _planner.SteerTask(adjustment); await RunRequestAsync(adjustment, false); }
+                    }
+                    catch (Exception error) { ShowExternalError(error.Message); }
+                }
+                else { ShowConversationWarning(); QueueMessageRefresh(); _ = RefreshTokenReminderAsync(); }
+            }
         }
         return (null, null);
     }
