@@ -1,7 +1,7 @@
 # Handoff
 
 <!-- aurora-pro-work:start -->
-- Windows Pro阶段1–3、Codex参考界面/默认全屏、项目操作悬停、昵称和主题色已实现。能力边界、验证、解耦和未部署状态集中见[工作能力验证](docs/pro-work-verification.md)。
+- 2026-10-14 Windows Aurora Pro阶段1–3已随1.0.8发布到111.229.103.70，配套网关和客户端固定部署入口均成功；源码`c3b5c46`，服务器保留1.0.7客户端及上一版共享身份网关作为回退。本机仍运行1.0.5/PID11088，未替换或重启；用户自行点击「更多功能→更新」安装。能力、验证、部署回执和保留项见[工作能力验证](docs/pro-work-verification.md)。
 <!-- aurora-pro-work:end -->
 
 <!-- aurora-streaming-steering:start -->
