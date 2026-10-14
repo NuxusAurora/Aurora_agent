@@ -1,5 +1,9 @@
 # Aurora 双平台工作区
 
+<!-- aurora-small-fix-scope:start -->
+- 以后小修复只查相关代码、做必要验证，不扩大范围，也不要重复构建和重复检查。
+<!-- aurora-small-fix-scope:end -->
+
 <!-- aurora-server-release-workflow:start -->
 - 用户最新要求 Windows 新版本默认仅发布到自有服务器，本机保留旧版用于测试「更多功能→更新」。候选构建必须使用独立目录，不覆盖 win/artifacts/app、win/artifacts/exe 或任何现用 Aurora.exe，不运行本地 deploy-client.ps1、不替换或重启现用客户端。发布后只读回服务器清单/包并记录本机仍为旧版；真实安装由用户手动点击，未经另行明确要求不代点更新。完整操作与验收见 win/docs/server-release-workflow.md；此条优先于历史直接更新本机正式包的发布流程，Mac保持独立。
 <!-- aurora-server-release-workflow:end -->
