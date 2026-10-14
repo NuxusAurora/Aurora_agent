@@ -33,3 +33,7 @@ rtk proxy dotnet build win/src/ClearDesk.Desktop/ClearDesk.Desktop.csproj -c Rel
 证据：`win/artifacts/evidence/one-click-approval/`（生成物不入Git）；工具/主分支回归JSON、WPF检查与菜单/聊天/确认PNG集中保存。未发布或安装，本机现用客户端保持；后续发布需按服务器流程制作独立候选，用户手动更新后验收。
 
 解耦复查通过，范围为 Tools 审批策略→运行时→App组合→WPF及直接测试调用方。状态由策略实例拥有，UI只调用开关，通知与批准委托可以替换，模型不能修改模式；Protocol/Core无新反向依赖，恢复内核未改动。Windows PowerShell解析和平台适配器是必要依赖；旧运行时构造保持兼容。
+
+## 1.0.6 服务器发布准备
+
+用户要求只发布服务器、本机保留旧版自行安装。基线为服务器1.0.5、本机运行1.0.5/PID11088；源码版本递增为1.0.6，Release编译通过。候选及证据保存到`artifacts/client-updates/1-0-6-approval-20261014-6a21/`，构建缓存独立；需完成已提交源码的单文件构建、审批/菜单/安装助手检查和服务器读回后记录实际发布结果，当前准备记录不表示已发布。
