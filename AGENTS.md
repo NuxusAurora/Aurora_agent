@@ -1,5 +1,9 @@
 # Aurora 双平台工作区
 
+<!-- aurora-release-repository:start -->
+- 用户指定更新发布仓库为 `https://github.com/NuxusAurora/Aurora_release.git`：`main` 发布 Windows 更新，`mac` 发布 Mac 更新。每次更新完成并通过对应平台验收后，向该仓库对应分支发布更新产物与版本说明；平台标签、产物和发布检查见根目录 `RUNBOOK.md` 的「更新发布仓库」。源码仍保存在 `Aurora_agent`，两平台独立构建与发布。
+<!-- aurora-release-repository:end -->
+
 <!-- aurora-memory-library:start -->
 - Windows 用户最新要求对话记忆不设轮数/字符上限，单次对话以当前模型规格为准。PlannerConversation保存完整活动对话，开始新对话先原子归档；独立UserMemoryStore仅保存本句用户原话中的长期指令/喜好，不收录生成代码/工具结果/凭据。Protocol只传候选，GatewayPlanner校验及本机原子保存，Engine不读本机记忆文件；模型规格从供应商/models获取，账户额度/工具权限及操作超时保持。此条优先于旧12轮/32768字符/16384输出及滚动工具窗口说明；Windows候选、数据路径与验证见win/docs/memory-library-verification.md。Mac未修改。
 <!-- aurora-memory-library:end -->

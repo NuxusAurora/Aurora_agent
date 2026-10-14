@@ -1,6 +1,7 @@
 # Handoff
 
 ## Completed
+- 2026-10-13 更新发布仓库：按用户要求初始化Aurora_release的发布说明和main/mac分支，main发布Windows、mac发布Mac；发布流程与更新器候选接续事项统一见根RUNBOOK.md「更新发布仓库」。本次未上传更新包，源码origin保持Aurora_agent。
 - 工作区已按用户要求分成平级 win/ 与 mac/。原 Windows 项目、脚本、文档、启动入口和生成产物整体移入 win/，历史记录见 win/HANDOFF.md。独立 Mac 开发与验收状态见 mac/HANDOFF.md。
 
 ## Next
