@@ -2,7 +2,7 @@
 <!-- aurora-more-functions:start -->
 ## 更多功能与更新
 
-展开聊天→右上角「更多功能」：登录、恢复、更新、重启、关闭。更新检查Aurora_release的正式Windows发布，发现新版本后可「安装并重启」；下载可取消。入口、1.0.1产物、验证命令、回退与发布状态见[更多功能验证](docs/more-functions-verification.md)。
+展开聊天→右上角「更多功能」：登录、恢复、更新、重启、关闭。只有点击更新才检查自有服务器的新版本；发现新版后可「安装并重启」，下载可取消。登录时不自动检查或下载。入口、1.0.2产物、服务器部署、验证与回退见[更多功能验证](docs/more-functions-verification.md)。
 <!-- aurora-more-functions:end -->
 <!-- aurora-token-reminder:start -->
 ## Token提醒与整圈展开

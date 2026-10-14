@@ -1,7 +1,7 @@
 # Aurora 双平台工作区
 
 <!-- aurora-release-repository:start -->
-- 用户指定更新发布仓库为 `https://github.com/NuxusAurora/Aurora_release.git`：`main` 发布 Windows 更新，`mac` 发布 Mac 更新。每次更新完成并通过对应平台验收后，向该仓库对应分支发布更新产物与版本说明；平台标签、产物和发布检查见根目录 `RUNBOOK.md` 的「更新发布仓库」。源码仍保存在 `Aurora_agent`，两平台独立构建与发布。
+- 用户最新要求Windows release放在自有服务器111.229.103.70，经现有SSH隧道下载；只有点击「更多功能→更新」才检查、下载和安装，不在登录时自动更新。Windows版本包/清单在服务器独立目录，5284保持外部回环入口，网关业务和80/443配置不改；部署/回退见根RUNBOOK及win/docs/more-functions-verification.md。停止后续Windows GitHub Release发布；源码仍正常提交、合并和推送Aurora_agent。Mac本轮不修改。
 <!-- aurora-release-repository:end -->
 
 <!-- aurora-memory-library:start -->

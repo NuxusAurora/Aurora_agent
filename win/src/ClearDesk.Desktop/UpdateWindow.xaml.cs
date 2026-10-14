@@ -15,13 +15,13 @@ public partial class UpdateWindow : Window
     internal bool OperationClean => _operation is null;
     internal UpdateWindow(Action<PreparedClientUpdate> install, ClientUpdates? updates = null)
         : this((update, _) => { install(update); return Task.CompletedTask; }, updates) { }
-    internal UpdateWindow(Func<PreparedClientUpdate, CancellationToken, Task> install, ClientUpdates? updates = null)
+    internal UpdateWindow(Func<PreparedClientUpdate, CancellationToken, Task> install, ClientUpdates? updates = null, Uri? server = null)
     {
         InitializeComponent(); _install = install;
         if (updates is null)
         {
-            _ownedHttp = new(new SocketsHttpHandler { UseCookies = false }) { Timeout = Timeout.InfiniteTimeSpan };
-            _updates = new(_ownedHttp);
+            _ownedHttp = new(new SocketsHttpHandler { UseCookies = false, AllowAutoRedirect = false }) { Timeout = Timeout.InfiniteTimeSpan };
+            _updates = new(_ownedHttp, server);
         }
         else _updates = updates;
         var version = ClientUpdates.CurrentVersion;

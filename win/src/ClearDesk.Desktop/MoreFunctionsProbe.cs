@@ -83,9 +83,10 @@ internal static class MoreFunctionsProbe
             string Metadata(string version, string? digest = null, string? url = null) => JsonSerializer.Serialize(new
             {
                 tag_name = "v" + version, draft = false, prerelease = false,
-                assets = new[] { new { name = ClientUpdates.AssetName, size = 1024, digest = digest ?? "sha256:" + new string('a', 64), browser_download_url = url ?? $"https://github.com/{ClientUpdates.Repository}/releases/download/v{version}/{ClientUpdates.AssetName}" } }
+                assets = new[] { new { name = ClientUpdates.AssetName, size = 1024, digest = digest ?? "sha256:" + new string('a', 64), download_path = url ?? $"updates/windows/{version}/{ClientUpdates.AssetName}" } }
             });
             using (var doc = JsonDocument.Parse(Metadata("2.0.0"))) Check(ClientUpdates.ParseRelease(doc.RootElement, new(1, 0, 0))?.Version == new Version(2, 0, 0), "new stable release is selected");
+            using (var doc = JsonDocument.Parse(Metadata("2.0.0"))) Check(ClientUpdates.ParseRelease(doc.RootElement, new(1, 0, 0), new Uri("http://127.0.0.1:5599/"))?.Download == new Uri("http://127.0.0.1:5599/updates/windows/2.0.0/Aurora-win-x64.exe"), "download remains on configured tunnel origin");
             using (var doc = JsonDocument.Parse(Metadata("1.0.0"))) Check(ClientUpdates.ParseRelease(doc.RootElement, new(1, 0, 0)) is null, "same version is current");
             using (var doc = JsonDocument.Parse(Metadata("0.9.0"))) Check(ClientUpdates.ParseRelease(doc.RootElement, new(1, 0, 0)) is null, "older release cannot downgrade");
             foreach (var invalid in new[] { Metadata("2.0.0", ""), Metadata("2.0.0", url: "http://github.com/evil"), Metadata("2.0.0", url: "https://github.com/other/releases/download/v2.0.0/" + ClientUpdates.AssetName) })
@@ -93,7 +94,7 @@ internal static class MoreFunctionsProbe
             await Reject(() => updates.CheckAsync(default), "404 is unavailable release, never up to date");
             handler.Reply = (request, _) =>
             {
-                Check(request.RequestUri == ClientUpdates.LatestRelease && request.Headers.Authorization is null, "update uses fixed public source without Aurora credentials");
+                Check(request.RequestUri == updates.LatestRelease && request.Headers.Authorization is null, "update uses server tunnel source without Aurora credentials");
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Metadata("2.0.0")) });
             };
             Check((await updates.CheckAsync(default))?.Version == new Version(2, 0, 0), "HTTP metadata contract works");
@@ -105,7 +106,7 @@ internal static class MoreFunctionsProbe
             handler.Reply = async (_, cancellation) => { await Task.Delay(Timeout.InfiniteTimeSpan, cancellation); return new(HttpStatusCode.OK); };
             updateView = new(_ => { }, updates); updateView.Show(); await Task.Delay(80); updateView.Close(); await Task.Delay(80);
             Check(updateView.OperationClean, "closing check cancels HTTP and clears operation");
-            handler.Reply = (request, cancellation) => request.RequestUri == ClientUpdates.LatestRelease
+            handler.Reply = (request, cancellation) => request.RequestUri == updates.LatestRelease
                 ? Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Metadata("2.0.0")) })
                 : WaitDownload(cancellation);
             static async Task<HttpResponseMessage> WaitDownload(CancellationToken cancellation) { await Task.Delay(Timeout.InfiniteTimeSpan, cancellation); return new(HttpStatusCode.OK); }
@@ -118,7 +119,7 @@ internal static class MoreFunctionsProbe
             if (!File.Exists(bundle)) throw new IOException("Provide the published single-file package as download-fixture.exe.");
             var bytes = File.ReadAllBytes(bundle);
             var current = ClientUpdates.CurrentVersion;
-            var release = new ClientRelease(new(current.Major, current.Minor, current.Build), new($"https://github.com/{ClientUpdates.Repository}/releases/download/v{current.Major}.{current.Minor}.{current.Build}/{ClientUpdates.AssetName}"), bytes.Length, Convert.ToHexString(SHA256.HashData(bytes)));
+            var release = new ClientRelease(new(current.Major, current.Minor, current.Build), new(ClientUpdates.DefaultServer, $"updates/windows/{current.Major}.{current.Minor}.{current.Build}/{ClientUpdates.AssetName}"), bytes.Length, Convert.ToHexString(SHA256.HashData(bytes)));
             handler.Reply = (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) });
             string stage;
             using (var download = await updates.DownloadAsync(release, null, default)) { stage = download.DirectoryPath; Check(File.Exists(download.Executable), "verified x64 Aurora download is staged"); }

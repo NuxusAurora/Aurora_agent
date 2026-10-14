@@ -2,7 +2,7 @@
 
 ## Completed
 <!-- aurora-more-functions:start -->
-- 2026-10-13 右上角入口改为「更多功能」，收纳登录/恢复并增加更新/重启/关闭。1.0.1更新器使用Aurora_release/main正式Windows单文件，具备取消、校验、正常退出交接、备份及启动失败回退。33项WPF/HTTP、23项真实助手、40项登录及原恢复/聊天回归通过，实际预览与解耦复查通过；发布产物及状态集中见[更多功能验证](docs/more-functions-verification.md)。
+- 2026-10-13 右上角入口改为「更多功能」，收纳登录/恢复并增加更新/重启/关闭。1.0.2按用户最新要求使用自有服务器和SSH隧道，只有点击更新才检查/下载/安装；具备取消、校验、备份及失败回退。双包WPF/HTTP、23项真实助手、40项登录/25项恢复及聊天回归通过，实际预览与解耦复查通过；发布产物、部署和当前验证状态集中见[更多功能验证](docs/more-functions-verification.md)。
 <!-- aurora-more-functions:end -->
 <!-- aurora-token-reminder:start -->
 - 2026-10-13 低Token限制改提醒：正余额允许请求/真实用量结算，个人网页保存提醒数额（默认10000，0关闭），Aurora上方可隐藏气泡与桌面层级绑定；图标点击展开light/pro均转完整一圈。396网关、36网页、24实际WPF及原聊天/96帧裁剪回归通过，1360/390浏览器预览已检查，解耦复查通过。独立完整客户端/配套网关候选在artifacts/token-reminder，未替换运行版或部署生产；接口、复验、估算/最后一笔超额结算等边界集中见[Token提醒验证](docs/token-reminder-verification.md)。

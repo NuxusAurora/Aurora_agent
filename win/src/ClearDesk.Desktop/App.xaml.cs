@@ -139,7 +139,7 @@ public partial class App : Application
                 await ApplicationLifecycle.InstallAsync(update, cancellation);
                 cancellation.ThrowIfCancellationRequested();
                 _ = Dispatcher.BeginInvoke(new Action(window.Close));
-            }));
+            }, server: GatewaySettings.Load(dataRoot)?.Endpoint ?? ClientUpdates.DefaultServer));
             window.BindRecovery(_recovery, dataRoot, () =>
             {
                 var start = new System.Diagnostics.ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "Aurora.exe")) { UseShellExecute = false, CreateNoWindow = true };

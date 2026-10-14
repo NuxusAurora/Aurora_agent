@@ -12,11 +12,19 @@ namespace ClearDesk.Desktop;
 internal sealed record ClientRelease(Version Version, Uri Download, long Size, string Sha256);
 
 // Public release data only; never sends the user's Aurora credentials.
-internal sealed class ClientUpdates(HttpClient http)
+internal sealed class ClientUpdates(HttpClient http, Uri? server = null)
 {
-    internal const string Repository = "NuxusAurora/Aurora_release";
     internal const string AssetName = "Aurora-win-x64.exe";
-    internal static readonly Uri LatestRelease = new($"https://api.github.com/repos/{Repository}/releases/latest");
+    internal static readonly Uri DefaultServer = new("http://127.0.0.1:5284/");
+    private readonly Uri _server = ValidateServer(server ?? DefaultServer);
+    internal Uri LatestRelease => new(_server, "updates/windows/latest.json");
+    private static Uri ValidateServer(Uri endpoint)
+    {
+        if (!endpoint.IsAbsoluteUri || endpoint.UserInfo.Length != 0 || endpoint.Query.Length != 0 || endpoint.Fragment.Length != 0 || endpoint.AbsolutePath != "/"
+            || endpoint.Scheme != "https" && !(endpoint.Scheme == "http" && (endpoint.Host == "localhost" || System.Net.IPAddress.TryParse(endpoint.Host, out var ip) && System.Net.IPAddress.IsLoopback(ip))))
+            throw new ArgumentException("更新服务器需要HTTPS或本机SSH隧道地址");
+        return endpoint;
+    }
     internal static Version CurrentVersion => typeof(ClientUpdates).Assembly.GetName().Version ?? new(1, 0, 0);
     internal const long MaximumBytes = 512L * 1024 * 1024;
 
@@ -24,7 +32,7 @@ internal sealed class ClientUpdates(HttpClient http)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, LatestRelease);
         request.Headers.UserAgent.ParseAdd("Aurora/" + CurrentVersion);
-        request.Headers.Accept.ParseAdd("application/vnd.github+json");
+        request.Headers.Accept.ParseAdd("application/json");
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellation);
         if (response.StatusCode == HttpStatusCode.NotFound) throw new InvalidOperationException("暂无可用发布版本");
         response.EnsureSuccessStatusCode();
@@ -32,9 +40,9 @@ internal sealed class ClientUpdates(HttpClient http)
         using var data = new MemoryStream();
         await CopyBoundedAsync(await response.Content.ReadAsStreamAsync(cancellation), data, 1024 * 1024, null, cancellation);
         using var document = JsonDocument.Parse(data.ToArray());
-        return ParseRelease(document.RootElement, CurrentVersion);
+        return ParseRelease(document.RootElement, CurrentVersion, _server);
     }
-    internal static ClientRelease? ParseRelease(JsonElement release, Version current)
+    internal static ClientRelease? ParseRelease(JsonElement release, Version current, Uri? server = null)
     {
         var tag = release.GetProperty("tag_name").GetString() ?? "";
         if (!Regex.IsMatch(tag, @"^v?\d+\.\d+\.\d+$") || !Version.TryParse(tag.TrimStart('v'), out var version)
@@ -46,12 +54,11 @@ internal sealed class ClientUpdates(HttpClient http)
         var asset = matches[0];
         var size = asset.GetProperty("size").GetInt64();
         var digest = asset.TryGetProperty("digest", out var value) ? value.GetString() ?? "" : "";
-        var download = new Uri(asset.GetProperty("browser_download_url").GetString() ?? "", UriKind.Absolute);
+        var path = asset.GetProperty("download_path").GetString() ?? "";
         if (size is <= 0 or > MaximumBytes || !Regex.IsMatch(digest, "^sha256:[0-9a-fA-F]{64}$")
-            || download.Scheme != "https" || download.Host != "github.com" || !download.IsDefaultPort
-            || download.UserInfo.Length != 0 || download.Query.Length != 0 || download.Fragment.Length != 0
-            || download.AbsolutePath != $"/{Repository}/releases/download/{tag}/{AssetName}")
+            || path != $"updates/windows/{version}/{AssetName}")
             throw new InvalidDataException("更新包校验信息无效");
+        var download = new Uri(ValidateServer(server ?? DefaultServer), path);
         return new(version, download, size, digest[7..].ToUpperInvariant());
     }
     internal async Task<PreparedClientUpdate> DownloadAsync(ClientRelease release, IProgress<double>? progress, CancellationToken cancellation)
