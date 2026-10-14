@@ -32,13 +32,21 @@ macOS13+，arm64/x64。1.1.0包位于artifacts/1.1.0-sync，解压后运行「�
 
 应用菜单可启用 Music/Spotify 读取、打开工作区、取消请求和退出。工具默认按次原生确认；本人在「更多功能→一键批准」确认后，仅本次会话普通操作自动批准并记录风险；敏感/破坏性/不透明终端操作及图片上传仍须逐次确认；所有外部文件、终端、网络、桌面都显示原话和完整参数。辅助功能操作需在系统「隐私与安全性」允许 Aurora 的辅助功能与自动化；截图需屏幕录制。拒绝时报告失败，不尝试另一目标绕过。zsh 不提供 OS 沙箱或提权，取消不回滚已完成效果。Finder显隐会重新加载Finder，不能仅以配置读回证明桌面像素。
 
-## 独立 Mac 网关
+## Mac 网关（已部署共享身份模式）
 
-需要 .NET 10。`server/start.sh` 默认回环 `127.0.0.1:5285`、数据 `~/.local/share/AuroraMacGateway`；不会连接或覆盖 Windows 服务。先在当前终端设置随机维护密钥，例如 `export AURORA_GATEWAY_ADMIN_KEY="$(openssl rand -base64 32)"`，再 `sh server/start.sh`。供应商 Key 仅在服务端配置，可以安全环境变量 `DEEPSEEK_API_KEY` 或管理员网页输入；客户端没有供应商密钥。
+源码独立开发模式需要 .NET 10。未设置共享身份变量时，`server/start.sh`默认回环`127.0.0.1:5285`、数据`~/.local/share/AuroraMacGateway`，不连接或覆盖Windows服务。先设置随机维护密钥，例如`export AURORA_GATEWAY_ADMIN_KEY="$(openssl rand -base64 32)"`，再`sh server/start.sh`。供应商Key仅在服务端配置，客户端没有供应商密钥。
 
-首次管理员设置沿用此独立服务的维护票据流程：`POST /admin/login-ticket`，Authorization 为维护 Bearer，取返回 `ticket` 后打开 `/admin/#setup=<ticket>`，票据30秒内有效。已有管理员后直接在 `/admin/` 用用户名密码登录。具体路由见 `server/src/Aurora.Gateway/AdminSite.cs`。注册账号初始0 Token，管理员调整额度后才可运行付费模型。
+独立开发模式首次管理员设置沿用此服务的维护票据流程：`POST /admin/login-ticket`，Authorization为维护Bearer，取返回`ticket`后打开`/admin/#setup=<ticket>`，票据30秒内有效。已有管理员后用用户名密码登录。共享服务器直接沿用已有Windows管理员账号，不重新设置。注册账号初始0 Token，管理员调整额度后才可运行付费模型。
 
-部署到单独 Linux 服务时，可执行 `dotnet publish server/src/Aurora.Gateway/Aurora.Gateway.csproj -c Release -r linux-x64 --self-contained true -o artifacts/gateway-linux`。只监听回环并用独立SSH隧道，例 `ssh -N -L 5285:127.0.0.1:5285 <自己的服务器>`；不同HTTPS公开入口须限制管理员路由。生产部署未执行。Windows 的5284服务不支持本客户端的 Mac 服务身份检查。
+部署到单独 Linux 服务时，可执行 `dotnet publish server/src/Aurora.Gateway/Aurora.Gateway.csproj -c Release -r linux-x64 --self-contained true -o artifacts/gateway-linux`。只监听回环并用独立SSH隧道，例 `ssh -N -L 5285:127.0.0.1:5285 <自己的服务器>`；不同HTTPS公开入口须限制管理员路由。2026-10-14服务器已部署共享模式，具体入口与回执见下段；独立模式是源码开发可选模式。Windows 的5284服务不支持本客户端的 Mac 平台身份检查。
+
+服务器模式：`aurora-mac-gateway.service`位于111.229.103.70，监听`127.0.0.1:5285`，版本目录`/opt/aurora-mac-gateway/current`，模型/本服务数据为`/var/lib/aurora-mac-gateway`。`AURORA_IDENTITY_URL=http://127.0.0.1:5286/`和服务器内维护凭据启用共享身份。账号、key、额度由Windows进程单独拥有；Mac不读其文件、没有第二套账号/账本。服务器候选自包含，不要求安装额外.NET运行时。
+
+Mac上建立SSH通道：`ssh -N -o ExitOnForwardFailure=yes -i ~/.ssh/nuxusaurora.pem -L 5285:127.0.0.1:5285 ubuntu@111.229.103.70`。私钥必须是本机已授权的SSH身份；不把私钥放进安装包。客户端仍填`http://127.0.0.1:5285/`。端口为服务器回环入口，不提供公网明文5285登录。
+
+共同管理员可从`http://127.0.0.1:5285/admin/`管理共享账号/令牌/额度；原Windows的5284管理页操作同一份额度。Mac页模型编辑只写Mac副本，Windows页模型编辑仍写Windows配置。5284/5285的网页会话由共同身份服务拥有；后端重启后网页可能需要重新登录，既有桌面凭据/个人key保持。
+
+部署源码为`server/deploy-shared.sh`、`server/deploy-shared.py`及`server/aurora-mac-gateway.service`；这是首次部署入口，不能直接重复运行到已有资源。部署持有`/var/lock/aurora-release.lock`，生产基线/摘要、验证和回退边界集中在[共享部署验证](docs/shared-account-verification.md)。未发布Mac更新清单，1.1.0客户端协议兼容；安装入口修复见客户端章节。
 
 ## 检查与打包
 

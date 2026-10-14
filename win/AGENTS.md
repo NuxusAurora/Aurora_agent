@@ -21,6 +21,7 @@
 | 登录、注册、个人 key | [API key/双入口](docs/api-key-login-verification.md) → [浏览器授权](docs/browser-login-verification.md)、[个人入口](docs/client-entry-verification.md) |
 | 多模型接入、推理等级 | [多模型配置与验证](docs/model-routing-verification.md) |
 | 管理员、网关、额度、密钥 | [网关运维](docs/gateway-runbook.md)、[管理员密码](docs/admin-password-login-verification.md) |
+| Mac/Windows共用账号、key和额度 | [共享身份部署](docs/mac-shared-account-deployment.md)：Windows独占账本，Mac仅用受保护回环契约；不共用文件 |
 | 原生工具、进程与审批 | [原生工具](docs/native-tools-verification.md)、[一键批准](docs/one-click-approval-verification.md)；图片/搜索新增能力见下一行 |
 | 自编组件、图片、壁纸、模型档位 | [桌面创作](docs/desktop-create-verification.md) |
 | Pro完整任务、Office成果、全屏与项目侧栏 | [工作能力验证与运行入口](docs/pro-work-verification.md) |
