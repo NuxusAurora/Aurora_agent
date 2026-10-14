@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls.Primitives;
+using System.Windows.Interop;
 using System.Windows.Threading;
 
 namespace ClearDesk.Desktop;
@@ -11,6 +12,7 @@ public partial class MainWindow
     private bool _proSizeApplied;
     private DispatcherTimer? _variantSizeTimer;
     private Action<bool>? _setStandalone;
+    private HwndSource? _variantWindowSource;
     private int _variantSizeGeneration;
     internal bool IsVariantSizeTransitioning => _variantSizeTimer is not null;
     internal string VariantSizePhase { get; private set; } = "idle";
@@ -24,7 +26,18 @@ public partial class MainWindow
     internal void BindVariantHost(Action<bool> setStandalone)
     {
         _setStandalone = setStandalone;
+        _variantWindowSource ??= HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);
+        _variantWindowSource?.AddHook(VariantWindowHook);
+        Closed += (_, _) => { _variantWindowSource?.RemoveHook(VariantWindowHook); _variantWindowSource = null; };
         if (IsLoaded) _setStandalone(SelectedVariant == AgentVariant.Pro);
+    }
+    private IntPtr VariantWindowHook(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        const int systemCommand = 0x0112, close = 0xF060;
+        if (message != systemCommand || (wParam.ToInt64() & 0xFFF0) != close || SelectedVariant != AgentVariant.Pro || IsBusy) return IntPtr.Zero;
+        handled = true;
+        SelectAgentVariant(AgentVariant.Light, false);
+        return IntPtr.Zero;
     }
     private void ApplyVariantWindowSize(bool animate = false)
     {

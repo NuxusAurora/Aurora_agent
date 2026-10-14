@@ -49,7 +49,9 @@ public partial class MainWindow
             StopMessageMotion();
             ResetMark();
             StartVariantMotion(animate);
-            ApplyVariantWindowSize(animate);
+            // Reparenting the same HWND is a native ownership change. Commit the
+            // host and size together; only the lightweight mark keeps animating.
+            ApplyVariantWindowSize(false);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         { ShowExternalError("暂时无法保存模式选择，请稍后再试。"); }

@@ -19,8 +19,9 @@ public partial class MainWindow
         var sidebar = pro && Width >= 720;
         SidebarColumn.Width = new(sidebar ? 284 : 0);
         ProSidebar.Visibility = sidebar ? Visibility.Visible : Visibility.Collapsed;
-        VariantPicker.Width = pro ? 340 : double.NaN;
+        VariantPicker.Width = pro ? 380 : double.NaN;
         VariantPicker.HorizontalAlignment = pro ? HorizontalAlignment.Right : HorizontalAlignment.Stretch;
+        ProExit.Visibility = pro ? Visibility.Visible : Visibility.Collapsed;
         ProConversationTitle.Visibility = pro && Width >= 1000 ? Visibility.Visible : Visibility.Collapsed;
         ChatSurface.Padding = pro ? new Thickness(12, 8, 18, 16) : new Thickness(12, 1, 12, 1);
         HistoryPane.BorderThickness = pro ? new Thickness(0) : new Thickness(0, 0, 0, 1);
@@ -55,6 +56,7 @@ public partial class MainWindow
         ChatSurface.Background = (Brush)FindResource(pro ? "ProSurface" : "InputSurface");
     }
     private async void ProSend_OnClick(object sender, RoutedEventArgs e) => await RunRequestAsync(Request.Text);
+    private void ProExit_OnClick(object sender, RoutedEventArgs e) => SelectAgentVariant(AgentVariant.Light, false);
     private void ProNewTask_OnClick(object sender, RoutedEventArgs e)
         => BeginNewTask();
     private void ProjectToggle_OnClick(object sender, RoutedEventArgs e) =>

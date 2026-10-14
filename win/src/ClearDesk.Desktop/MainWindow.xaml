@@ -144,7 +144,7 @@
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
           <TextBlock x:Name="ProConversationTitle" Text="新任务" Visibility="Collapsed" FontSize="16" VerticalAlignment="Top" Margin="0,8,350,0" TextTrimming="CharacterEllipsis"/>
           <Grid x:Name="VariantPicker" Margin="0,0,0,14" AutomationProperties.Name="Aurora 模式">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="74"/></Grid.ColumnDefinitions>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="74"/><ColumnDefinition Width="36"/></Grid.ColumnDefinitions>
             <RadioButton x:Name="LightVariant" GroupName="AuroraVariant" Style="{StaticResource VariantChoice}" Margin="0,0,3,0" Checked="Variant_OnChecked" AutomationProperties.Name="Aurora-light" AutomationProperties.HelpText="使用三角标志。">
               <StackPanel Orientation="Horizontal"><Viewbox Width="18" Height="18" Margin="0,0,5,0"><Grid Width="32" Height="32"><Path Data="{StaticResource LightMarkGeometry}" Fill="{DynamicResource AgentAccent}"/></Grid></Viewbox><TextBlock Text="Aurora-light" VerticalAlignment="Center"/></StackPanel>
             </RadioButton>
@@ -168,6 +168,7 @@
                 <MenuItem x:Name="CloseApplication" Header="退出Aurora" Click="CloseApplication_OnClick"/>
               </ContextMenu></Button.ContextMenu>
             </Button>
+            <Button x:Name="ProExit" Grid.Column="3" Content="×" Visibility="Collapsed" Margin="4,0,0,0" Height="36" Style="{StaticResource MoreButton}" FontSize="18" Click="ProExit_OnClick" AutomationProperties.Name="退出 Pro" AutomationProperties.HelpText="返回 Aurora-light"/>
           </Grid>
           <ScrollViewer x:Name="HistoryScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="聊天记录">
             <ScrollViewer.Resources>

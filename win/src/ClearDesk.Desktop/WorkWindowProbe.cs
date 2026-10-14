@@ -186,13 +186,28 @@ internal static class WorkWindowProbe
             check(Math.Abs(new WindowSizePreferences(data, "pro-chat").For(area).Width - width) < 1, "Pro resized dimensions persist independently of results window");
             check(layer.IsStandalone(main) && DesktopLayer.VerifyStandalone(main), "resized Pro remains an independent native window"); Capture(main, Path.Combine(output, "pro-resized.png"));
             check(main.ProSidebar.Visibility == Visibility.Collapsed, "narrow Pro hides sidebar and retains composer space");
-            main.LightVariant.IsChecked = true; await Task.Delay(950);
+            var switchToLight = System.Diagnostics.Stopwatch.StartNew();
+            main.LightVariant.IsChecked = true;
+            check(main.Width == 360 && main.PresentedHeight == 44 && !layer.IsStandalone(main) && switchToLight.ElapsedMilliseconds < 200,
+                "Light switch atomically restores the compact desktop host without a long resize transition");
+            await Task.Delay(950);
             check(main.Width == 360 && main.PresentedHeight == 44 && main.ProResizeGrip.Visibility == Visibility.Collapsed && main.Request.Text == "保留这份草稿", "Light restores compact window and keeps draft");
             _ = DesktopLayer.Verify(main); check(!layer.IsStandalone(main), "Light returns to the desktop layer after flattening and shortening");
             check(layer.VisibleBounds(main) is not null, "Light reserves its compact desktop footprint again");
             _ = DesktopLayer.Verify(main);
-            main.ProVariant.IsChecked = true; await Task.Delay(950);
+            var switchToPro = System.Diagnostics.Stopwatch.StartNew();
+            main.ProVariant.IsChecked = true;
+            check(Math.Abs(main.Width - width) < 1 && Math.Abs(main.PresentedHeight - height) < 1 && layer.IsStandalone(main) && switchToPro.ElapsedMilliseconds < 200,
+                "Pro switch atomically restores the independent app host without a long resize transition");
+            await Task.Delay(950);
             check(Math.Abs(main.Width - width) < 1 && Math.Abs(main.PresentedHeight - height) < 1, "returning to Pro restores saved size");
+            SendMessage(new System.Windows.Interop.WindowInteropHelper(main).Handle, 0x0112, new IntPtr(0xF060), IntPtr.Zero);
+            check(main.SelectedVariant == AgentVariant.Light && main.Width == 360 && main.PresentedHeight == 44 && !layer.IsStandalone(main),
+                "system close exits the normal Pro app surface to Light instead of closing Aurora");
+            main.ProVariant.IsChecked = true;
+            main.ProExit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            check(main.SelectedVariant == AgentVariant.Light && main.Width == 360 && main.PresentedHeight == 44 && !layer.IsStandalone(main),
+                "exiting Pro returns to Light instead of closing Aurora");
         }
         finally { main.Close(); }
     }
@@ -244,6 +259,7 @@ internal static class WorkWindowProbe
     }
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] private struct Rect { public int Left, Top, Right, Bottom; }
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr handle, out Rect rect);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr handle, int message, IntPtr wParam, IntPtr lParam);
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr handle);
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr handle, IntPtr dc);
     [System.Runtime.InteropServices.DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleDC(IntPtr dc);

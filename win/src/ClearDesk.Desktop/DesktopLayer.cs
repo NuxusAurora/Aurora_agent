@@ -15,6 +15,7 @@ public sealed partial class DesktopLayer
 {
     private const string HostClass = "ClearDesk.DesktopHost";
     private const long Child = 0x40000000, Popup = 0x80000000, Layered = 0x80000, NoRedirectionBitmap = 0x200000;
+    private const long AppWindow = 0x40000, ToolWindow = 0x80;
     private readonly IntPtr _parent = FindDesktopContainer();
     private readonly Dictionary<Window, Host> _hosts = [];
     private sealed record Host(IntPtr Handle, double Inset, double Radius, double? ViewportHeight, double X, double Y, bool AvoidTaskbar,
@@ -137,7 +138,7 @@ public sealed partial class DesktopLayer
         {
             SetParent(handle, host.PreviousParent);
             SetStyle(handle, -16, new IntPtr((host.WindowStyle & ~Child) | Popup));
-            SetStyle(handle, -20, new IntPtr(host.ExtendedStyle & ~0x80L));
+            SetStyle(handle, -20, new IntPtr((host.ExtendedStyle & ~ToolWindow) | AppWindow));
             ShowWindow(host.Handle, 0);
             _hosts[window] = host with { Standalone = true, Lift = 0 };
         }
@@ -145,11 +146,11 @@ public sealed partial class DesktopLayer
         {
             SetStyle(handle, -16, new IntPtr((host.WindowStyle & ~Popup) | Child));
             SetParent(handle, host.Handle);
-            SetStyle(handle, -20, new IntPtr((host.ExtendedStyle & ~0x40000L & ~0x8L) | 0x80L));
-            ShowWindow(host.Handle, 4);
+            SetStyle(handle, -20, new IntPtr((host.ExtendedStyle & ~AppWindow & ~0x8L) | ToolWindow));
             _hosts[window] = host with { Standalone = false };
         }
         Place(window, window.Left, window.Top);
+        if (!standalone) ShowWindow(host.Handle, 4);
     }
 
     public void Reveal(Window window, double height, double? width = null)
@@ -267,7 +268,9 @@ public sealed partial class DesktopLayer
         var handle = new WindowInteropHelper(window).Handle;
         var style = GetStyle(handle, -16).ToInt64();
         var parent = GetParent(handle);
-        return ClassName(parent) != HostClass && (style & Popup) != 0 && (style & Child) == 0 && IsWindowVisible(handle);
+        var extended = GetStyle(handle, -20).ToInt64();
+        return ClassName(parent) != HostClass && (style & Popup) != 0 && (style & Child) == 0 &&
+            (extended & AppWindow) != 0 && (extended & ToolWindow) == 0 && IsWindowVisible(handle);
     }
     internal static string StandaloneDiagnostic(Window window)
     {
