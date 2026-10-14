@@ -48,7 +48,25 @@ public sealed class ClientAccess(AccountStore accounts, TimeProvider? clock = nu
     public object Profile(HttpContext context)
     {
         var session = Read(context); var profile = accounts.Profile(session.Identity);
-        return new { username = profile.Username, quota = profile.Quota, csrf = session.Csrf, expires_at = session.ExpiresAt };
+        return new { username = profile.Username, quota = profile.Quota, reminder_threshold = profile.Quota.ReminderThreshold, csrf = session.Csrf, expires_at = session.ExpiresAt };
+    }
+    public object Usage(HttpContext context, TokenLedger ledger)
+    {
+        var session = Read(context);
+        var profile = accounts.Profile(session.Identity);
+        // Quota identity comes only from the verified account; HTTP supplies no selector.
+        var events = ledger.Activity(ledger.AccessById(profile.Quota.Id)).Select(e => new
+        {
+            e.Id, e.At, e.Variant, e.Model, e.Outcome, e.InputTokens, e.OutputTokens, e.ChargedTokens, e.Estimated,
+            e.CredentialKind, e.ApiKeyId, e.ApiKeyName
+        }).ToArray();
+        return new { events, retained_limit = 500, as_of = _clock.GetUtcNow() };
+    }
+    public TokenReminderSnapshot UpdateReminder(HttpContext context, TokenLedger ledger, ReminderUpdate request)
+    {
+        var profile = accounts.Profile(Command(context).Identity);
+        var quota = ledger.UpdateReminder(ledger.AccessById(profile.Quota.Id), request.ReminderThreshold);
+        return new(quota, quota.ReminderThreshold);
     }
     private Session Command(HttpContext context)
     {
@@ -58,6 +76,7 @@ public sealed class ClientAccess(AccountStore accounts, TimeProvider? clock = nu
         return session;
     }
     internal DesktopAccountIdentity CommandIdentity(HttpContext context) => Command(context).Identity;
+    internal DesktopAccountIdentity ReadIdentity(HttpContext context) => Read(context).Identity;
     public void Logout(HttpContext context)
     {
         _ = Command(context);

@@ -1,7 +1,7 @@
 # 运行说明
 
 <!-- aurora-streaming-steering:start -->
-流式进度及执行中插话的源码入口、协商兼容和隔离复建命令见[流式与插话验证](docs/streaming-steering-verification.md)；实际界面验收入口为候选 `--streaming-steering-smoke <独立目录>`。现用客户端需后续发布更新才能使用。
+客户端1.0.7与配套流式网关已发布；本机1.0.5保持，用户通过「更多功能→更新」手动安装。源码入口、兼容、复建、成功回执与回退见[流式与插话验证](docs/streaming-steering-verification.md)；候选验收入口为 `--streaming-steering-smoke <独立目录>`。
 <!-- aurora-streaming-steering:end -->
 
 标准 Windows 安装包入口与复建、数据保留及验证证据见[安装包验证](docs/installer-verification.md)。

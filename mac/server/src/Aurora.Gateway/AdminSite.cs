@@ -26,10 +26,17 @@ public static class AdminSite
         app.MapPut("/admin/accounts/{id}", (string id, AccountUpdate request, AccountStore accounts) => Results.Json(accounts.Update(id, request), JsonData.Options));
         app.MapPost("/admin/logout", (HttpContext context, AdminAccess access) => { access.Logout(context); return Results.NoContent(); });
         app.MapGet("/admin/provider", (ProviderSettings provider) => provider.Status());
-        app.MapPut("/admin/provider", (ProviderUpdate update, ProviderSettings provider) => { provider.Update(update); return provider.Status(); });
+        app.MapPut("/admin/provider", (ProviderUpdate update, ProviderSettings provider) => ProviderCommand(() => { provider.Update(update); return provider.Status(); }));
+        app.MapPost("/admin/provider/models", async (ProviderConnectionUpdate candidate, ProviderSettings provider, ProviderModels models, HttpContext context) =>
+            Results.Json(await models.ListAsync(ProviderCommand(() => provider.Candidate(candidate)), context.RequestAborted), JsonData.Options));
         app.MapGet("/admin/overview", (TokenLedger ledger, ProviderSettings provider) => Results.Json(new
         {
             provider = provider.Status(), tokens = ledger.List(), activity = ledger.Activity(), at = DateTimeOffset.UtcNow
         }, JsonData.Options));
+    }
+    private static T ProviderCommand<T>(Func<T> command)
+    {
+        try { return command(); }
+        catch (ArgumentException error) { throw new GatewayFailure(400, "invalid_provider", error.Message); }
     }
 }

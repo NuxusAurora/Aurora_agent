@@ -3,8 +3,8 @@ using ClearDesk.GatewayProtocol;
 namespace Aurora.Gateway;
 
 public sealed record GatewayOptions(string DataDirectory, string AdminKey, string? DeepSeekKey, Uri Upstream,
-    string LightModel = "deepseek-flash", string ProModel = "deepseek-v4-pro", int MaxOutputTokens = 4096,
-    int TimeoutSeconds = 90)
+    string LightModel = "deepseek-flash", string ProModel = "deepseek-flash",
+    int TimeoutSeconds = 90, int MaxThinkingTimeoutSeconds = 300)
 {
     public static GatewayOptions FromEnvironment()
     {
@@ -15,7 +15,7 @@ public sealed record GatewayOptions(string DataDirectory, string AdminKey, strin
         var options = new GatewayOptions(Path.GetFullPath(directory), admin, Environment.GetEnvironmentVariable("DEEPSEEK_API_KEY"),
             GatewayValidation.Endpoint(Environment.GetEnvironmentVariable("AURORA_DEEPSEEK_URL") ?? "https://api.deepseek.com/"),
             Environment.GetEnvironmentVariable("AURORA_LIGHT_MODEL") ?? "deepseek-flash",
-            Environment.GetEnvironmentVariable("AURORA_PRO_MODEL") ?? "deepseek-v4-pro");
+            Environment.GetEnvironmentVariable("AURORA_PRO_MODEL") ?? "deepseek-flash");
         if (options.LightModel.Length is < 1 or > 100 || options.ProModel.Length is < 1 or > 100)
             throw new InvalidOperationException("服务端模型配置无效。");
         return options;

@@ -6,23 +6,28 @@ public sealed class DesktopController
     private readonly IWidgetHost _host;
     private readonly IExternalActions _external;
     private readonly ScreenArea _screen;
+    private readonly Func<ScreenArea[]> _reserved;
+    private readonly Func<WidgetLayoutMap?> _layoutMap;
     private readonly Stack<DesktopState> _history = new();
     private DesktopState _state;
     public DesktopState Snapshot => _state.Copy();
     public bool CanUndo => _history.Count > 0;
 
-    public DesktopController(DesktopState initial, ScreenArea screen, IStateStore store, IWidgetHost host, IExternalActions external)
+    public DesktopController(DesktopState initial, ScreenArea screen, IStateStore store, IWidgetHost host, IExternalActions external, Func<ScreenArea[]>? reservedAreas = null, Func<WidgetLayoutMap?>? layoutMap = null)
     {
-        _screen = screen; _store = store; _host = host; _external = external;
+        _screen = screen; _store = store; _host = host; _external = external; _reserved = reservedAreas ?? (() => []);
+        _layoutMap = layoutMap ?? (() => null);
         _state = Actions.ValidateStored(initial, screen); _host.Apply(_state.Copy());
     }
 
-    public async Task<ExecutionReport> ExecuteAsync(ActionPlan plan, int expectedRevision, CancellationToken cancellation = default, string? userRequest = null)
+    public async Task<ExecutionReport> ExecuteAsync(ActionPlan plan, int expectedRevision, CancellationToken cancellation = default, string? userRequest = null, Action<string>? progress = null)
     {
         if (expectedRevision != _state.Revision) throw new InvalidOperationException("桌面刚刚发生了变化，请重新发送这句话。");
         if (plan.Actions is null || plan.Actions.Length > 12) throw new ArgumentException("一次最多提交 12 个操作。");
         plan = _external.ExpandPlan(plan, _state.Copy(), _screen);
-        Actions.ValidateAndProject(_state, plan, _screen);
+        var reserved = _reserved();
+        var map = plan.Actions.Any(action => Actions.CreationKinds.Contains(action.Kind)) ? _layoutMap() : null;
+        Actions.ValidateAndProject(_state, plan, _screen, reserved, map);
         _external.ValidatePlan(plan);
         foreach (var import in plan.Actions.Where(x => x.Kind == "import_lrc"))
             if (userRequest is null || !userRequest.Contains(import.LrcPath!, StringComparison.OrdinalIgnoreCase))
@@ -32,6 +37,8 @@ public sealed class DesktopController
         var remembered = false;
         foreach (var action in plan.Actions)
         {
+            cancellation.ThrowIfCancellationRequested();
+            progress?.Invoke(action.Kind);
             cancellation.ThrowIfCancellationRequested();
             try
             {
@@ -47,7 +54,7 @@ public sealed class DesktopController
                 }
                 else
                 {
-                    var next = Actions.Apply(_state, action, _screen);
+                    var next = Actions.Apply(_state, action, _screen, reserved, map);
                     Commit(next);
                     if (!remembered) { _history.Push(before); remembered = true; }
                     results.Add(new(action.Kind, true, Describe(action, next)));
@@ -95,6 +102,9 @@ public sealed class DesktopController
         "set_color" => $"已调整{TargetName(action.Target)}的颜色。",
         "set_appearance" => "已调整组件的浅深外观。",
         "remove_widget" => "已移除所选组件。",
+        "create_widget" => "已创建并排列自编组件：" + state.Widgets.Last(widget => widget.Kind == "custom").Document!.Title + "。",
+        "update_widget" => "已更新自编组件并重新排列。",
+        "arrange_widgets" => "已排列组件，避开聊天入口和底栏。",
         _ => "操作已完成。"
     };
     private static string TargetName(string? target) => target switch

@@ -11,23 +11,29 @@ public sealed class GatewayFailure(int status, string code, string message) : Ex
     public int Status { get; } = status;
     public string Code { get; } = code;
 }
-public sealed record Reservation(string TokenId, string Id, long Amount);
+public sealed record Reservation(string TokenId, string Id, long Amount, string CredentialKind = "unknown", string? ApiKeyId = null, string? ApiKeyName = null);
 // Only an authenticated legacy token or the account service can create this identity.
 public sealed class LedgerAccess
 {
     internal string Id { get; }
-    internal LedgerAccess(string id) => Id = id;
+    internal string CredentialKind { get; }
+    internal string? ApiKeyId { get; }
+    internal string? ApiKeyName { get; }
+    internal LedgerAccess(string id, string credentialKind = "legacy", string? apiKeyId = null, string? apiKeyName = null)
+    { Id = id; CredentialKind = credentialKind; ApiKeyId = apiKeyId; ApiKeyName = apiKeyName; }
 }
 public sealed record UsageDetails(string Variant, string Model, string Outcome, long? InputTokens, long? OutputTokens);
 public sealed record QuotaUpdate(long TokenLimit);
+public sealed record ReminderUpdate([property: System.Text.Json.Serialization.JsonRequired] long ReminderThreshold);
 public sealed record UsageEvent(string Id, DateTimeOffset At, string TokenId, string Variant, string Model,
-    string Outcome, long? InputTokens, long? OutputTokens, long ChargedTokens, bool Estimated);
+    string Outcome, long? InputTokens, long? OutputTokens, long ChargedTokens, bool Estimated,
+    string CredentialKind = "unknown", string? ApiKeyId = null, string? ApiKeyName = null);
 
 // One process owns the ledger. Every mutation is durable before it becomes observable.
 public sealed class TokenLedger : IDisposable
 {
     private sealed record Entry(string Id, string Label, string Hash, DateTimeOffset ExpiresAt,
-        string[] Variants, long TokenLimit, long UsedTokens, Dictionary<string, long> Reservations, bool Revoked, UsageEvent[]? Usage = null);
+        string[] Variants, long TokenLimit, long UsedTokens, Dictionary<string, long> Reservations, bool Revoked, UsageEvent[]? Usage = null, long ReminderThreshold = 10000);
     private readonly string _path;
     private readonly FileStream _lease;
     private readonly object _gate = new();
@@ -46,7 +52,7 @@ public sealed class TokenLedger : IDisposable
             _entries = File.Exists(_path) ? JsonSerializer.Deserialize<Entry[]>(File.ReadAllBytes(_path), JsonData.Options)
                 ?? throw new InvalidDataException("令牌账本为空。") : [];
             if (_entries.Length > 1000 || _entries.Any(e => e is null || e.Id is not { Length: 32 } || e.Hash is not { Length: 64 } ||
-                e.Label is not { Length: >= 1 and <= 80 } || e.TokenLimit < 0 || e.UsedTokens < 0 ||
+                e.Label is not { Length: >= 1 and <= 80 } || e.TokenLimit < 0 || e.UsedTokens < 0 || e.ReminderThreshold is < 0 or > 1_000_000_000_000 ||
                 e.Variants is not { Length: >= 1 and <= 2 } || e.Variants.Any(v => v is not ("light" or "pro")) ||
                 e.Reservations is null || e.Reservations.Values.Any(v => v <= 0)) ||
                 _entries.Select(e => e.Id).Distinct().Count() != _entries.Length || _entries.Select(e => e.Hash).Distinct().Count() != _entries.Length)
@@ -62,7 +68,16 @@ public sealed class TokenLedger : IDisposable
     }
     private static string Hash(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
     public static string Secret() => Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-    private static TokenInfo Info(Entry e) => new(e.Id, e.Label, e.ExpiresAt, e.Variants.ToArray(), e.TokenLimit, e.UsedTokens, e.Reservations.Values.Sum(), e.Revoked);
+    private static TokenInfo Info(Entry e) => new(e.Id, e.Label, e.ExpiresAt, e.Variants.ToArray(), e.TokenLimit, e.UsedTokens, e.Reservations.Values.Sum(), e.Revoked, e.ReminderThreshold);
+    public TokenInfo UpdateReminder(LedgerAccess access, long threshold)
+    {
+        if (threshold is < 0 or > 1_000_000_000_000) throw new GatewayFailure(400, "invalid_reminder", "提醒数额需为0至1000000000000的整数。");
+        lock (_gate)
+        {
+            var index = FindId(access.Id); var next = _entries.ToArray();
+            next[index] = next[index] with { ReminderThreshold = threshold }; Commit(next); return Info(next[index]);
+        }
+    }
     public IssuedToken Issue(IssueTokenRequest request)
     {
         if (request.Label is not { Length: >= 1 and <= 80 } || string.IsNullOrWhiteSpace(request.Label) ||
@@ -105,6 +120,10 @@ public sealed class TokenLedger : IDisposable
         }
     }
     public UsageEvent[] Activity() { lock (_gate) return _entries.SelectMany(e => e.Usage ?? []).OrderByDescending(e => e.At).ToArray(); }
+    public UsageEvent[] Activity(LedgerAccess access)
+    {
+        lock (_gate) return (_entries[FindId(access.Id)].Usage ?? []).OrderByDescending(e => e.At).ToArray();
+    }
     private int Find(string token)
     {
         if (token.Length != 50 || !token.StartsWith("aurora_", StringComparison.Ordinal)) throw Unauthorized();
@@ -136,6 +155,11 @@ public sealed class TokenLedger : IDisposable
     public Reservation Reserve(string token, string variant, long amount)
         => Reserve(Resolve(token), variant, amount);
     public Reservation Reserve(LedgerAccess access, string variant, long amount)
+        => Reserve(access, variant, amount, false);
+    // A positive balance admits one request; estimation is no longer a minimum quota.
+    public Reservation ReserveRequest(LedgerAccess access, string variant, long estimatedMaximum)
+        => Reserve(access, variant, estimatedMaximum, true);
+    private Reservation Reserve(LedgerAccess access, string variant, long amount, bool admitPositiveBalance)
     {
         if (amount <= 0) throw new ArgumentOutOfRangeException(nameof(amount));
         lock (_gate)
@@ -143,14 +167,17 @@ public sealed class TokenLedger : IDisposable
             var index = FindId(access.Id); var entry = _entries[index];
             if (!entry.Variants.Contains(variant)) throw new GatewayFailure(403, "variant_forbidden", "令牌没有该档位权限。");
             if (entry.Reservations.Count != 0) throw new GatewayFailure(429, "busy", "该令牌已有请求在执行。");
-            if (amount > entry.TokenLimit - entry.UsedTokens) throw new GatewayFailure(402, "quota", "令牌剩余额度不足以覆盖本次请求的最大用量。");
+            var available = entry.TokenLimit - entry.UsedTokens;
+            if (available <= 0) throw new GatewayFailure(402, "quota", "Token额度已用尽。");
+            if (admitPositiveBalance) amount = Math.Min(amount, available);
+            else if (amount > available) throw new GatewayFailure(402, "quota", "令牌剩余额度不足以覆盖本次请求的最大用量。");
             if (!_recent.TryGetValue(entry.Id, out var times)) _recent[entry.Id] = times = new();
             var now = _clock.GetUtcNow();
             while (times.TryPeek(out var time) && now - time >= TimeSpan.FromMinutes(1)) times.Dequeue();
             if (times.Count >= 30) throw new GatewayFailure(429, "rate_limit", "每个令牌每分钟最多30次请求。");
             var id = Guid.NewGuid().ToString("N");
             var next = _entries.ToArray(); next[index] = entry with { Reservations = new() { [id] = amount } }; Commit(next);
-            times.Enqueue(now); return new(entry.Id, id, amount);
+            times.Enqueue(now); return new(entry.Id, id, amount, access.CredentialKind, access.ApiKeyId, access.ApiKeyName);
         }
     }
     public void Settle(Reservation reservation, long? actualUsage, UsageDetails? details = null)
@@ -164,7 +191,8 @@ public sealed class TokenLedger : IDisposable
                 { Reservations = remaining, UsedTokens = checked(entry.UsedTokens + (actualUsage ?? reservation.Amount)),
                     Usage = [.. entry.Usage ?? [], new UsageEvent(reservation.Id, _clock.GetUtcNow(), entry.Id,
                         details?.Variant ?? "unknown", details?.Model ?? "unknown", details?.Outcome ?? "settled",
-                        details?.InputTokens, details?.OutputTokens, actualUsage ?? reservation.Amount, actualUsage is null)] }; Commit(next);
+                        details?.InputTokens, details?.OutputTokens, actualUsage ?? reservation.Amount, actualUsage is null,
+                        reservation.CredentialKind, reservation.ApiKeyId, reservation.ApiKeyName)] }; Commit(next);
         }
     }
     private void Commit(Entry[] next)

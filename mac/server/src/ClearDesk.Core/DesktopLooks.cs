@@ -7,7 +7,9 @@ public sealed record DockSettings(bool Enabled, string Style, double IconSize, s
     public static DockSettings Initial => new(true, "light", 44, ["codex", "bilibili", "word", "vscode", "cloudmusic"]);
     public DockSettings Copy() => this with { Items = [.. Items] };
     public static readonly string[] AllowedItems = ["codex", "bilibili", "word", "vscode", "cloudmusic"];
-    public static bool IsItemId(string? item) => item is not null && (AllowedItems.Contains(item) || item.Length == 24 && item.StartsWith("desktop-", StringComparison.Ordinal) && item[8..].All(character => character is >= '0' and <= '9' or >= 'a' and <= 'f'));
+    public static bool IsItemId(string? item) => item is not null && (AllowedItems.Contains(item) ||
+        item.Length == 24 && item.StartsWith("desktop-", StringComparison.Ordinal) && item[8..].All(character => character is >= '0' and <= '9' or >= 'a' and <= 'f') ||
+        item.Length == 23 && item.StartsWith("recent-", StringComparison.Ordinal) && item[7..].All(character => character is >= '0' and <= '9' or >= 'a' and <= 'f'));
     public DockSettings Validate()
     {
         if (Style is not ("light" or "dark") || !double.IsFinite(IconSize) || IconSize is < 32 or > 64 ||
@@ -18,7 +20,8 @@ public sealed record DockSettings(bool Enabled, string Style, double IconSize, s
     public DockSettings Patch(DesktopAction action) => new DockSettings(action.Enabled ?? Enabled, action.Anchor ?? Style, action.FontSize ?? IconSize, action.Items ?? (action.Enabled == true && Items.Length == 0 ? Initial.Items : Items)).Validate();
 }
 
-public sealed record TemplateWidget(string Kind, double X, double Y, double FontSize, string Color, string Appearance);
+public sealed record TemplateWidget(string Kind, double X, double Y, double FontSize, string Color, string Appearance,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] WidgetDocument? Document = null);
 public sealed record DesktopTemplate(string Id, string Name, string Description, string[] Tags, DockSettings Dock, string IconSide, string IconDensity, string[] Sources, TemplateWidget[]? Widgets = null)
 {
     public DesktopTemplate Copy() => this with { Tags = [.. Tags], Dock = Dock.Copy(), Sources = [.. Sources], Widgets = Widgets is null ? null : [.. Widgets] };
@@ -31,9 +34,9 @@ public sealed record DesktopTemplate(string Id, string Name, string Description,
             throw new ArgumentException("桌面模板配置不可用。");
         if (Widgets is not null)
         {
-            if (Widgets.Length > 8 || Widgets.Any(widget => widget is null || !double.IsFinite(widget.X) || !double.IsFinite(widget.Y) || widget.X is < 0 or > 1 || widget.Y is < 0 or > 1)) throw new ArgumentException("模板组件位置无效。");
+            if (Widgets.Length > WidgetLayout.MaximumWidgets || Widgets.Any(widget => widget is null || !double.IsFinite(widget.X) || !double.IsFinite(widget.Y) || widget.X is < 0 or > 1 || widget.Y is < 0 or > 1)) throw new ArgumentException("模板组件位置无效。");
             var counts = new Dictionary<string, int>();
-            var records = Widgets.Select(widget => { counts.TryGetValue(widget.Kind, out var n); counts[widget.Kind] = ++n; return new Widget(widget.Kind + "-" + n, widget.Kind, widget.X, widget.Y, widget.FontSize, widget.Color, Appearance: widget.Appearance); }).ToArray();
+            var records = Widgets.Select(widget => { counts.TryGetValue(widget.Kind, out var n); counts[widget.Kind] = ++n; return new Widget(widget.Kind + "-" + n, widget.Kind, widget.X, widget.Y, widget.FontSize, widget.Color, Appearance: widget.Appearance, Document: widget.Document); }).ToArray();
             Actions.ValidateStored(new(1, 0, records), new(0, 0, 1920, 1040));
         }
         var dock = (Dock ?? throw new ArgumentException("模板缺少底栏配置。")).Validate();
@@ -48,14 +51,16 @@ public static class DesktopLooks
     public static TemplateWidget[] CaptureWidgets(DesktopState state, ScreenArea screen) => state.Widgets.Select(widget =>
     {
         var (width, height) = Actions.Size(widget);
-        return new TemplateWidget(widget.Kind, Math.Clamp((widget.X - screen.X) / Math.Max(1, screen.Width - width), 0, 1), Math.Clamp((widget.Y - screen.Y) / Math.Max(1, screen.Height - height), 0, 1), widget.FontSize, widget.Color, widget.Appearance);
+        return new TemplateWidget(widget.Kind, Math.Clamp((widget.X - screen.X) / Math.Max(1, screen.Width - width), 0, 1), Math.Clamp((widget.Y - screen.Y) / Math.Max(1, screen.Height - height), 0, 1), widget.FontSize, widget.Color, widget.Appearance, widget.Document);
     }).ToArray();
     public static DesktopAction[] WidgetActions(DesktopTemplate template, DesktopState state, ScreenArea screen)
     {
         if (template.Widgets is null) return [];
         var actions = new List<DesktopAction>(); var projected = state.Copy();
         void Add(DesktopAction action) { projected = Actions.Apply(projected, action, screen); actions.Add(action); }
+        foreach (var custom in state.Widgets.Where(widget => widget.Kind == "custom")) Add(new("remove_widget", Target: custom.Id));
         foreach (var kind in new[] { "clock", "lyrics", "cat" }) Add(new("set_" + kind + "_count", Count: template.Widgets.Count(widget => widget.Kind == kind)));
+        foreach (var custom in template.Widgets.Where(widget => widget.Kind == "custom")) Add(new("create_widget", Document: custom.Document));
         foreach (var group in template.Widgets.GroupBy(widget => widget.Kind))
         {
             var live = projected.Widgets.Where(widget => widget.Kind == group.Key).ToArray(); var index = 0;

@@ -1,0 +1,302 @@
+{
+  "commit": "ed6589555761196f2ee4e563eab17e8ec65244f6",
+  "files": [
+    {
+      "source": "win/src/Aurora.Gateway/AccountStore.cs",
+      "sha256": "e41e0a7988b7f6f3f959f65e0f1d6bb9f8b0c4e23486e08c4d76b9952a367fce",
+      "target": "mac/server/src/Aurora.Gateway/AccountStore.cs"
+    },
+    {
+      "source": "win/src/Aurora.Gateway/Admin/logo.svg",
+      "sha256": "6c94a1380b458aafa1e5970c799d02df7edb39a2e15856513fc995b7317e2cd7",
+      "target": "mac/server/src/Aurora.Gateway/Admin/logo.svg"
+    },
+    {
+      "source": "win/src/Aurora.Gateway/ApiKeyStore.cs",
+      "sha256": "d48013e88a77a054986c4b80eff1964f2536630aaf9c6bb10ef5a31748e21164",
+      "target": "mac/server/src/Aurora.Gateway/ApiKeyStore.cs"
+    },
+    {
+      "source": "win/src/Aurora.Gateway/Aurora.Gateway.csproj",
+      "sha256": "9a725ba70e81e9c29371087ef3130649d0331c3bddd7027c90acc99dd0e5ba9a",
+      "target": "mac/server/src/Aurora.Gateway/Aurora.Gateway.csproj"
+    },
+    {
+      "source": "win/src/Aurora.Gateway/Auth/app.js",
+      "sha256": "fc313d5eb9627b04bd28038c41cf7dcb19e3d24ca976a0942b6ea9ad207a5b7b",
+      "target": "mac/server/src/Aurora.Gateway/Auth/app.js"
+    },
+    {
+      "source": "win/src/Aurora.Gateway/Auth/charts.mjs",
+      "sha256": "da6e82e8f55d6e76334232503afe16d8eb8b1c135f1b7f95a789185d6d28a9b1",
+      "target": "mac/server/src/Aurora.Gateway/Auth/charts.mjs"
+    },
+    {
+      "source": "win/src/Aurora.Gateway/Auth/client.css",
+      "sha256": "ecbdbae83391490688647b995b43aa0e2246e3d01def437379bec8d36481fbcf",
+      "target": "mac/server/src/Aurora.Gateway/Auth/client.css"
+    },
+    {
+      "source": "win/src/Aurora.Gateway/Auth/client.html",
+      "sha256": "40c098e2a8acf92b956cbb7c9e40870fde7d58fc588a95c13f97f919b357c72b",
+      "target": "mac/server/src/Aurora.Gateway/Auth/client.html"
+    },
+    {
+      "source": "win/src/Aurora.Gateway/Auth/client.js",
+      "sha256": "75e2c89331fd36dbabe13cf6a39ad2b066d58817c5e876edf80fa5ac174c0ebb",
+      "target": "mac/server/src/Aurora.Gateway/Auth/client.js"
+    },
+    {
+      "source": "win/src/Aurora.Gateway/Auth/expired.html",
+      "sha256": "15707e9639ecfbe23ed5ef8d0202a80d4655f51f3e23e0110c4acf9545f720c5",
+      "target": "mac/server/src/Aurora.Gateway/Auth/expired.html"
+    },
+    {
+      "source": "win/src/Aurora.Gateway/Auth/index.html",
+      "sha256": "a152ab58659600f6aada5fb477e8c5b00197c9eadf8eea84fcaedb86704bccc2",
+      "target": "mac/server/src/Aurora.Gateway/Auth/index.html"
+    },
+    {
+      "source": "win/src/Aurora.Gateway/Auth/logo-motion.js",
+      "sha256": "9f92a4457c2e8642c54ba4de11f8389f745f3ef9384403574ee01a8679324c54",
+      "target": "mac/server/src/Aurora.Gateway/Auth/logo-motion.js"
+    },
+    {
+      "source": "win/src/Aurora.Gateway/Auth/stars.js",
+      "sha256": "539f1e54edc2738c04aeff32f804953ae51cd306c67993e5d69d1b292b525f2a",
+      "target": "mac/server/src/Aurora.Gateway/Auth/stars.js"
+    },
+    {
+      "source": "win/src/Aurora.Gateway/Auth/style.css",
+      "sha256": "90a81f363ff09e242321d9da48b9ba3ee9e3a97aa969a22dc160a9d9787ea981",
+      "target": "mac/server/src/Aurora.Gateway/Auth/style.css"
+    },
+    {
+      "source": "win/src/Aurora.Gateway/Auth/usage-source.mjs",
+      "sha256": "b566dc9bc30699d122e8511c3cece84c82a04ff4a12caba03a4f7e6ac50955fc",
+      "target": "mac/server/src/Aurora.Gateway/Auth/usage-source.mjs"
+    },
+    {
+      "source": "win/src/Aurora.Gateway/BrowserLoginSite.cs",
+      "sha256": "b823d0eef648ac8203e070de058d882c335c5f91503cae0eb8d9fee127560ee0",
+      "target": "mac/server/src/Aurora.Gateway/BrowserLoginSite.cs"
+    },
+    {
+      "source": "win/src/Aurora.Gateway/BrowserLoginStore.cs",
+      "sha256": "efc9ec9c6163f3e28a5b5394bb65d6aec91278b66beaf94aab94f74834dea618",
+      "target": "mac/server/src/Aurora.Gateway/BrowserLoginStore.cs"
+    },
+    {
+      "source": "win/src/Aurora.Gateway/ClientAccess.cs",
+      "sha256": "78293db4a1243f9c77061700f18ef6281016ccc1ffbccee12f41950288e54423",
+      "target": "mac/server/src/Aurora.Gateway/ClientAccess.cs"
+    },
+    {
+      "source": "win/src/Aurora.Gateway/GatewayOptions.cs",
+      "sha256": "36c1944873aff6100560665d76e259c73ae4c6d35b426e4a57d2e94baaafedb9",
+      "target": "mac/server/src/Aurora.Gateway/GatewayOptions.cs"
+    },
+    {
+      "source": "win/src/Aurora.Gateway/GatewayPrompt.cs",
+      "sha256": "e2512cd4e0aed6e04474484ac2455afff255ecc51d9636cca973f73bb502802b",
+      "target": "mac/server/src/Aurora.Gateway/GatewayPrompt.cs"
+    },
+    {
+      "source": "win/src/Aurora.Gateway/Prompts/execution.md",
+      "sha256": "45e64c7df83cfb05cabc3e3a901decf6d551f8a0a5f70869d5ed9a7c748a0f2e",
+      "target": "mac/server/src/Aurora.Gateway/Prompts/execution.md"
+    },
+    {
+      "source": "win/src/Aurora.Gateway/TokenLedger.cs",
+      "sha256": "d840d04bb3bf0dfa4332094c2229c793defb1f7699ee2e5ea4736b72a3ed6c25",
+      "target": "mac/server/src/Aurora.Gateway/TokenLedger.cs"
+    },
+    {
+      "source": "win/src/ClearDesk.GatewayProtocol/AccountProtocol.cs",
+      "sha256": "6e832e39f1258466a5f10c1fca6bc57b35cbf8cfba855ca3dd00605fbe2e9a65",
+      "target": "mac/server/src/ClearDesk.GatewayProtocol/AccountProtocol.cs"
+    },
+    {
+      "source": "win/src/ClearDesk.GatewayProtocol/ApiKeyProtocol.cs",
+      "sha256": "9ece2d0e1766c6baeba195c354fc07c80abec86aafdbeac4f7c12750fc1ab43f",
+      "target": "mac/server/src/ClearDesk.GatewayProtocol/ApiKeyProtocol.cs"
+    },
+    {
+      "source": "win/src/ClearDesk.GatewayProtocol/BrowserLoginProtocol.cs",
+      "sha256": "16a70155edc382c433370717ca9fdadbbd0513da731816352c7a305dc1f6c345",
+      "target": "mac/server/src/ClearDesk.GatewayProtocol/BrowserLoginProtocol.cs"
+    },
+    {
+      "source": "win/src/ClearDesk.GatewayProtocol/ClearDesk.GatewayProtocol.csproj",
+      "sha256": "7ca24068dcf7e5d59f543004ac84744dc294cff21437ad7e3556c0c832613a00",
+      "target": "mac/server/src/ClearDesk.GatewayProtocol/ClearDesk.GatewayProtocol.csproj"
+    },
+    {
+      "source": "win/src/ClearDesk.GatewayProtocol/InteractionToolCatalog.cs",
+      "sha256": "09ae636e3a6a840d8346537f61d973e0ad1c7a0c087c3232b30b32a6f681cf5c",
+      "target": "mac/server/src/ClearDesk.GatewayProtocol/InteractionToolCatalog.cs"
+    },
+    {
+      "source": "win/src/ClearDesk.GatewayProtocol/LocalTools.cs",
+      "sha256": "67ba9f9ef968979353ed549fcffd46bd5cddf66dd6285be375d3a1e4d0c3eb3a",
+      "target": "mac/server/src/ClearDesk.GatewayProtocol/LocalTools.cs"
+    },
+    {
+      "source": "win/src/ClearDesk.GatewayProtocol/NativeToolCatalog.cs",
+      "sha256": "dc0d6cb0613097be7949a5d655fbac91138ee23c576e4e7404abffd9d9f4eda0",
+      "target": "mac/server/src/ClearDesk.GatewayProtocol/NativeToolCatalog.cs"
+    },
+    {
+      "source": "win/src/ClearDesk.GatewayProtocol/OrganizationToolCatalog.cs",
+      "sha256": "e4fe690e94d295bcca3db55a342eebcbf7e53dabd9dd71d3abb05a538ef1dd3f",
+      "target": "mac/server/src/ClearDesk.GatewayProtocol/OrganizationToolCatalog.cs"
+    },
+    {
+      "source": "win/src/ClearDesk.GatewayProtocol/RecoveryPasswordProtocol.cs",
+      "sha256": "c5ba8ae80979e11b2d77b83678a328359014269bb2b6281adf9fd5db89334a2b",
+      "target": "mac/server/src/ClearDesk.GatewayProtocol/RecoveryPasswordProtocol.cs"
+    },
+    {
+      "source": "win/src/ClearDesk.GatewayProtocol/ToolOutcomeSummary.cs",
+      "sha256": "1159d83fe1bc505b8d85744711d3066663cee78637840f735fe1aa7406de6880",
+      "target": "mac/server/src/ClearDesk.GatewayProtocol/ToolOutcomeSummary.cs"
+    },
+    {
+      "source": "win/src/ClearDesk.GatewayProtocol/UserMemory.cs",
+      "sha256": "5c0bfbbee7ee64145f8bed0f5dce3ffdfb88ce1f9f313fba3eccd026472c6a77",
+      "target": "mac/server/src/ClearDesk.GatewayProtocol/UserMemory.cs"
+    },
+    {
+      "source": "win/src/ClearDesk.Core/Actions.cs",
+      "sha256": "fe2f519317d1aa2406565b695fbcf1feaf770e9ef8ad8f7b89fbfee9c0d78520",
+      "target": "mac/server/src/ClearDesk.Core/Actions.cs"
+    },
+    {
+      "source": "win/src/ClearDesk.Core/ClearDesk.Core.csproj",
+      "sha256": "d2b8aff51ebc859e5af52ce76e3914671afa8cd7cb2d6ffc971fa3fb7a31f461",
+      "target": "mac/server/src/ClearDesk.Core/ClearDesk.Core.csproj"
+    },
+    {
+      "source": "win/src/ClearDesk.Core/DesktopLooks.cs",
+      "sha256": "823380045399cbf5157ede05b50a4066a11521f62b780d266c8a6f0707b8c05e",
+      "target": "mac/server/src/ClearDesk.Core/DesktopLooks.cs"
+    },
+    {
+      "source": "win/src/ClearDesk.Core/IconGrid.cs",
+      "sha256": "c3694ec2b87fa49ceb4992ac9ca3a60607515c3cd102dd9fb87743443497e38b",
+      "target": "mac/server/src/ClearDesk.Core/IconGrid.cs"
+    },
+    {
+      "source": "win/src/ClearDesk.Core/Lyrics.cs",
+      "sha256": "ce3aa859a407d11761d20af96bcadeb48a974954927acd4031f3976b4e836cb0",
+      "target": "mac/server/src/ClearDesk.Core/Lyrics.cs"
+    },
+    {
+      "source": "win/src/ClearDesk.Core/PlanSchema.cs",
+      "sha256": "5ae92794654e63252b47bb1855cc0ce28e54f127879d6e1e9ffd3c18e5cabf6a",
+      "target": "mac/server/src/ClearDesk.Core/PlanSchema.cs"
+    },
+    {
+      "source": "win/src/ClearDesk.Core/Templates/builtin.json",
+      "sha256": "a4ff883cd2e0f394c3bae3ebf1c21d1e633ff63196bc3fbca2edf3b94e6e8b19",
+      "target": "mac/server/src/ClearDesk.Core/Templates/builtin.json"
+    },
+    {
+      "source": "win/src/ClearDesk.Core/WidgetLayout.cs",
+      "sha256": "856e146be727405c482e069747c461f29f8fa67ab764f5c7b1165fa021609875",
+      "target": "mac/server/src/ClearDesk.Core/WidgetLayout.cs"
+    },
+    {
+      "source": "win/src/Aurora.Gateway/Admin/app.js",
+      "commit": "b08e284",
+      "sha256": "f40bbb5767866c27c00af36b2d18b0ff532f34105ed6ed725f4c52241de41b8e",
+      "target": "mac/server/src/Aurora.Gateway/Admin/app.js"
+    },
+    {
+      "source": "win/src/Aurora.Gateway/Admin/index.html",
+      "commit": "b08e284",
+      "sha256": "4770cd4952f327a9c2240a454c3b01dd128786b0e1684639621f32d28f195617",
+      "target": "mac/server/src/Aurora.Gateway/Admin/index.html"
+    },
+    {
+      "source": "win/src/Aurora.Gateway/Admin/style.css",
+      "commit": "b08e284",
+      "sha256": "002f6cd20c139e3e660f029bf547bd349eae56128bdaf4ed18aee1cb8bdeedd7",
+      "target": "mac/server/src/Aurora.Gateway/Admin/style.css"
+    },
+    {
+      "source": "win/src/Aurora.Gateway/AdminAccess.cs",
+      "commit": "b08e284",
+      "sha256": "e479be710cc80b36e01079f6946a5b79418af8f0911b4a83dce16dcc2e9ff386",
+      "target": "mac/server/src/Aurora.Gateway/AdminAccess.cs"
+    },
+    {
+      "source": "win/src/Aurora.Gateway/AdminSite.cs",
+      "commit": "b08e284",
+      "sha256": "2659de1d0bb3fe576a940a702f59ea42d077089e00990312b357ef622cd59706",
+      "target": "mac/server/src/Aurora.Gateway/AdminSite.cs"
+    },
+    {
+      "source": "win/src/Aurora.Gateway/ProviderContinuation.cs",
+      "commit": "b08e284",
+      "sha256": "ced8ea03b6853f48ab4d38c2a4057dc0c6fc440659c496a9c0f7adcd75a8e2c3",
+      "target": "mac/server/src/Aurora.Gateway/ProviderContinuation.cs"
+    },
+    {
+      "source": "win/src/Aurora.Gateway/ProviderModels.cs",
+      "commit": "b08e284",
+      "sha256": "303d9edf8df32374c18f865435c54cff492784da661772dfb6013ed329a84e89",
+      "target": "mac/server/src/Aurora.Gateway/ProviderModels.cs"
+    },
+    {
+      "source": "win/src/Aurora.Gateway/ProviderSettings.cs",
+      "commit": "b08e284",
+      "sha256": "5c4dba4a086a574202993fcc4cd1694946bd35495eefd115f67fbff1ef623b32",
+      "target": "mac/server/src/Aurora.Gateway/ProviderSettings.cs"
+    },
+    {
+      "source": "win/src/Aurora.Gateway/GatewayEngine.cs",
+      "commit": "76bdede",
+      "sha256": "bc8fde9f6452c669db8da7f37b0d1928a63868a2b90b9a250314310a40e55128",
+      "target": "mac/server/src/Aurora.Gateway/GatewayEngine.cs"
+    },
+    {
+      "source": "win/src/Aurora.Gateway/Program.cs",
+      "commit": "76bdede",
+      "sha256": "cf5971353faaa8860d450430a1ebd6f0862de64c1762335ebbe5a3764c254835",
+      "target": "mac/server/src/Aurora.Gateway/Program.cs"
+    },
+    {
+      "source": "win/src/Aurora.Gateway/ProviderStream.cs",
+      "commit": "76bdede",
+      "sha256": "fa2e879505617232a7f76b0f369c4b533e3bd203f5e232f7e545e3d66e0e2b70",
+      "target": "mac/server/src/Aurora.Gateway/ProviderStream.cs"
+    },
+    {
+      "source": "win/src/ClearDesk.GatewayProtocol/GatewayProtocol.cs",
+      "commit": "76bdede",
+      "sha256": "6278468e2475772380f0dc90bda8055ddabdb31a6b29ea83b2c7dcec1b872e0f",
+      "target": "mac/server/src/ClearDesk.GatewayProtocol/GatewayProtocol.cs"
+    },
+    {
+      "source": "win/src/ClearDesk.GatewayProtocol/GatewayStreaming.cs",
+      "commit": "76bdede",
+      "sha256": "8f592df5aad0d23303c86369ec4e91e3fb69df3b8288b9a8a96a7bc984e59822",
+      "target": "mac/server/src/ClearDesk.GatewayProtocol/GatewayStreaming.cs"
+    },
+    {
+      "source": "win/src/ClearDesk.Core/Contracts.cs",
+      "commit": "76bdede",
+      "sha256": "e0710bd302ceb186407d0838098030dc70743517fb8b0cf752fab233a479b0f4",
+      "target": "mac/server/src/ClearDesk.Core/Contracts.cs"
+    },
+    {
+      "source": "win/src/ClearDesk.Core/DesktopController.cs",
+      "commit": "76bdede",
+      "sha256": "367b23f0dc1cebe0990053705fb2dbbe5f834dadd28d89e82128f5893f6a329b",
+      "target": "mac/server/src/ClearDesk.Core/DesktopController.cs"
+    }
+  ],
+  "latest_gateway_commit": "b08e2849ae65709d7c6f86702a8ee9ee50cdf181",
+  "latest_feature_commit": "76bdede582ae2d70a63ee117c99096059dfc9c6b"
+}

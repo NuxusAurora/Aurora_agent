@@ -243,7 +243,8 @@ public sealed class AccountStore
             var account = _accounts.SingleOrDefault(account => account.Enabled && account.Sessions.Any(session => session.ExpiresAt > now &&
                 CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(session.Hash), Encoding.ASCII.GetBytes(hash))));
             if (account?.TokenId is not { } id) throw Unauthorized();
-            return _ledger.AccessById(id);
+            _ = _ledger.AccessById(id);
+            return new(id, "account");
         }
     }
     public void Logout(string credential)
@@ -254,6 +255,23 @@ public sealed class AccountStore
         {
             var next = _accounts.Select(account => account with { Sessions = account.Sessions.Where(session => session.Hash != hash).ToArray() }).ToArray();
             if (next.Zip(_accounts).Any(pair => pair.First.Sessions.Length != pair.Second.Sessions.Length)) Commit(next);
+        }
+    }
+    public void VerifyRecoveryPassword(string credential, string password, string source)
+    {
+        if (!AccountProtocol.IsSession(credential)) throw Unauthorized();
+        AccountProtocol.Password(password);
+        lock (_gate)
+        {
+            var hash = Hash(credential); var now = _clock.GetUtcNow();
+            var account = _accounts.SingleOrDefault(a => a.Enabled && a.Sessions.Any(s => s.ExpiresAt > now &&
+                CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(s.Hash), Encoding.ASCII.GetBytes(hash))));
+            if (account is null) throw Unauthorized();
+            // Resolve also checks current quota validity. Reuse lockout/rate limits and
+            // password verification, without minting or evicting any desktop session.
+            _ = Resolve(credential);
+            var identity = AuthenticateDesktop(new(account.Username, password), source);
+            if (identity.Id != account.Id || identity.Revision != account.Revision) throw Unauthorized();
         }
     }
     private void Commit(Account[] next)
