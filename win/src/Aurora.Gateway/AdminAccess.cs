@@ -30,7 +30,7 @@ public sealed class AdminAccess(string key, AccountStore accounts, TimeProvider?
         if (context.Connection.RemoteIpAddress is not { } remote || !IPAddress.IsLoopback(remote) ||
             !(host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || IPAddress.TryParse(host, out var address) && IPAddress.IsLoopback(address)))
             throw Unauthorized();
-        context.Features.Get<IHttpMaxRequestBodySizeFeature>()!.MaxRequestBodySize = 4096;
+        context.Features.Get<IHttpMaxRequestBodySizeFeature>()!.MaxRequestBodySize = context.Request.Path.StartsWithSegments("/admin/provider") ? ProviderSettings.MaximumBytes : 4096;
         context.Response.Headers.ContentSecurityPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
         context.Response.Headers.XContentTypeOptions = "nosniff";
         context.Response.Headers["Referrer-Policy"] = "no-referrer";

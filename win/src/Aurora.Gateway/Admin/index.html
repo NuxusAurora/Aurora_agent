@@ -25,14 +25,13 @@
       <div class="section-heading"><h2>最近请求</h2><button data-go="activity" class="text-button">查看记录</button></div><div id="recent" class="table-wrap"></div>
     </section>
     <section id="provider" class="page" hidden>
-      <p class="intro">将 DeepSeek 密钥保存在你的服务器，Aurora 使用独立访问令牌调用。</p>
-      <form id="provider-form" class="settings">
-        <div class="setting-row"><div><label for="provider-key">DeepSeek API Key</label><p id="key-status" class="subtle">正在读取配置…</p></div><div><input id="provider-key" name="key" type="password" autocomplete="new-password" spellcheck="false" maxlength="256" placeholder="输入新密钥"><p class="hint">留空保留现有密钥，保存后不再显示。</p></div></div>
-        <div class="setting-row"><div><label for="light-model">Aurora-light</label><p class="subtle">Flash · low 思考 · 支持看图</p></div><input id="light-model" value="deepseek-flash" readonly></div>
-        <div class="setting-row"><div><label for="pro-model">Aurora-pro</label><p class="subtle">Flash · max 思考 · 支持看图</p></div><input id="pro-model" value="deepseek-flash" readonly></div>
-        <div class="form-actions"><button id="clear-key" type="button" class="danger text-button">清除密钥</button><button type="submit" class="primary">保存配置</button></div>
+      <div class="section-heading first"><h2>模型接入</h2><button id="new-model" type="button">添加模型</button></div>
+      <div id="model-table" class="table-wrap"></div>
+      <form id="provider-form" class="settings model-routes">
+        <div class="setting-row"><label for="light-model">Aurora-light</label><div class="route-fields"><select id="light-model" aria-label="轻量模型"></select><select id="light-effort" aria-label="轻量推理等级"></select></div></div>
+        <div class="setting-row"><label for="pro-model">Aurora-pro</label><div class="route-fields"><select id="pro-model" aria-label="专业模型"></select><select id="pro-effort" aria-label="专业推理等级"></select></div></div>
+        <div class="form-actions"><span id="provider-state" class="subtle" role="status"></span><button id="reset-provider" type="button" class="text-button">还原</button><button id="save-provider" type="submit" class="primary">保存配置</button></div>
       </form>
-      <p class="footnote">配置保存后立即用于新请求。保存成功表示已写入服务器；实际调用还取决于密钥权限、账户余额和模型可用性。</p>
     </section>
     <section id="tokens" class="page" hidden>
       <div class="section-heading first"><p class="intro">独立设置每个令牌的额度、有效期与档位。</p><button id="new-token" class="primary">创建令牌</button></div>
@@ -62,5 +61,19 @@
 <dialog id="quota-dialog"><form id="quota-form"><div class="dialog-title"><h2 id="quota-title">关联桌面额度</h2><button type="button" class="text-button" data-close="quota-dialog" aria-label="关闭">关闭</button></div><label for="quota-select">关联额度</label><select id="quota-select" required></select><p>关联后，可使用同一用户名和密码登录客户端。原额度、有效期和历史用量保持。</p><p id="quota-error" class="danger" role="alert" hidden></p><div class="form-actions"><button id="quota-save" type="submit" class="primary">关联额度</button></div></form></dialog>
 <dialog id="limit-dialog"><form id="limit-form"><div class="dialog-title"><h2 id="limit-title">调整额度</h2><button type="button" class="text-button" data-close="limit-dialog" aria-label="关闭">关闭</button></div><label for="limit-value">总 Token 额度</label><input id="limit-value" type="number" min="0" max="1000000000000" step="1" required><p id="limit-note"></p><p id="limit-error" class="danger" role="alert" hidden></p><div class="form-actions"><button type="submit" class="primary">保存额度</button></div></form></dialog>
 <dialog id="secret-dialog"><div class="dialog-title"><h2>令牌已创建</h2><button type="button" class="text-button" data-close="secret-dialog">关闭</button></div><p>请立即复制保存。关闭后无法再次查看。</p><label for="issued-secret">访问令牌</label><textarea id="issued-secret" readonly rows="3" spellcheck="false"></textarea><div class="form-actions"><button id="copy-token" class="primary">复制令牌</button></div></dialog>
+<dialog id="model-dialog"><form id="model-form">
+  <div class="dialog-title"><h2 id="model-title">添加模型</h2><button type="button" class="text-button" data-close="model-dialog">关闭</button></div>
+  <label for="model-name">接入名称</label><input id="model-name" required maxlength="80" autocomplete="off">
+  <label for="model-url">API 地址</label><input id="model-url" type="url" required maxlength="2048" placeholder="https://api.example.com/v1/" autocomplete="off" spellcheck="false">
+  <label for="provider-key">API Key</label><input id="provider-key" type="password" maxlength="512" autocomplete="new-password" spellcheck="false" placeholder="留空保留已保存密钥">
+  <label class="check"><input id="model-clear-key" type="checkbox">清除密钥</label>
+  <label for="model-id">模型</label><div class="model-picker"><input id="model-id" list="model-options" required maxlength="200" placeholder="模型 ID" autocomplete="off" spellcheck="false"><button id="load-models" type="button">读取模型</button></div><datalist id="model-options"></datalist>
+  <p id="model-list-state" class="subtle" role="status" hidden></p>
+  <label for="model-format">请求格式</label><select id="model-format"><option value="compatible">OpenAI 兼容</option><option value="openai">OpenAI 推理</option><option value="deepseek">DeepSeek 思考</option></select>
+  <label for="model-efforts">支持的推理等级</label><input id="model-efforts" required value="default,none,low,medium,high" placeholder="default,none,low,medium,high" autocomplete="off" spellcheck="false">
+  <div class="form-grid"><div><label for="model-context">上下文 Token</label><input id="model-context" type="number" min="1" step="1" placeholder="从模型规格读取"></div><div><label for="model-output">最大输出 Token</label><input id="model-output" type="number" min="1" step="1" placeholder="从模型规格读取"></div></div>
+  <p id="model-error" class="danger" role="alert" hidden></p>
+  <div class="form-actions"><button type="button" class="text-button" data-close="model-dialog">取消</button><button id="apply-model" type="submit" class="primary">应用</button></div>
+</form></dialog>
 <dialog id="confirm-dialog"><form id="confirm-form"><h2 id="confirm-title"></h2><p id="confirm-message"></p><p id="confirm-error" class="danger" role="alert" hidden></p><div class="form-actions"><button type="button" class="text-button" data-close="confirm-dialog">取消</button><button type="submit" class="danger-button">确认</button></div></form></dialog>
 </body></html>

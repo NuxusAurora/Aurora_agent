@@ -8,7 +8,7 @@ function node(tag,text,cls) {const n=document.createElement(tag);if(text!=null)n
 function authNotice(text,error=false){$('login-message').textContent=text;$('login-message').classList.toggle('danger',error);$('login-message').setAttribute('role',error?'alert':'status');$('login-message').hidden=!text;}
 function notice(text,error=false){if(!$('login').hidden){authNotice(text,error);return;}$('notice').textContent=text;$('notice').classList.toggle('error',error);$('notice').hidden=!text;}
 function loginView(setup=false,message=''){setupMode=setup;$('login-title').textContent=setup?'设置首位管理员':'登录 Aurora 管理';$('login-description').textContent=setup?'本机 SSH 已授权首次设置，请创建你的用户名和密码。':'使用有管理员权限的账号登录。';$('login-submit').textContent=setup?'创建管理员并登录':'登录';$('login-password').autocomplete=setup?'new-password':'current-password';$('login-footnote').textContent=setup?'设置授权有效期 10 分钟；不会创建默认密码。':'会话有效期 8 小时；密码不在此页面保存。';$('login-message').textContent=message;$('login-message').hidden=!message;$('login-password').value='';$('shell').hidden=true;$('login').hidden=false;}
-function locked(){csrf='';data=null;accounts=[];passwordAccount=null;quotaAccount=null;$('issued-secret').value='';$('provider-key').value='';$('account-password').value='';$('account-new-password').value='';document.querySelectorAll('dialog[open]').forEach(d=>d.close());loginView();}
+function locked(){providerDraft=null;providerDirty=false;csrf='';data=null;accounts=[];passwordAccount=null;quotaAccount=null;$('issued-secret').value='';$('provider-key').value='';$('account-password').value='';$('account-new-password').value='';document.querySelectorAll('dialog[open]').forEach(d=>d.close());loginView();}
 async function api(path,method='GET',body){
   const headers={};if(method!=='GET'){headers['Content-Type']='application/json';headers['X-Aurora-CSRF']=csrf;}
   const response=await fetch('/admin/'+path,{method,headers,credentials:'same-origin',cache:'no-store',body:body===undefined?undefined:JSON.stringify(body)});
@@ -25,8 +25,8 @@ function render(){
   $('total').textContent=nf.format(data.tokens.reduce((s,t)=>s+t.used_tokens,0));$('active').textContent=nf.format(active.length);
   $('remaining').textContent=nf.format(active.reduce((s,t)=>s+Math.max(0,t.token_limit-t.used_tokens-t.reserved_tokens),0));$('reserved').textContent=nf.format(data.tokens.reduce((s,t)=>s+t.reserved_tokens,0));
   const p=data.provider;$('provider-status').textContent=p.configured?'密钥已配置':'尚未配置密钥';$('provider-status').className='status'+(p.configured?' good':'');
-  $('model-summary').textContent='Light · '+p.light_model+'   /   Pro · '+p.pro_model;$('key-status').textContent=p.configured?'服务器已保存密钥'+(p.updated_at?' · '+time(p.updated_at):''):'尚未保存密钥';$('clear-key').disabled=!p.configured;
-  if(!document.querySelector('#provider-form:focus-within')){$('light-model').value=p.light_model;$('pro-model').value=p.pro_model;}
+  $('model-summary').textContent='Light · '+p.light_model+' · '+p.light_effort+' / Pro · '+p.pro_model+' · '+p.pro_effort;
+  if(!providerDirty&&!$('model-dialog').open)loadProviderDraft(p);
   $('updated').textContent='更新于 '+new Date(data.at).toLocaleTimeString('zh-CN',{hour12:false});
   const dates=Array.from({length:7},(_,i)=>new Date(Date.now()-(6-i)*86400000).toISOString().slice(0,10));
   const sums=dates.map(day=>data.activity.filter(a=>a.at.slice(0,10)===day).reduce((s,a)=>s+a.charged_tokens,0));const maximum=Math.max(...sums,1);$('chart').replaceChildren();
@@ -92,12 +92,121 @@ $('password-form').addEventListener('submit',async event=>{
 });
 $('refresh').addEventListener('click',()=>action($('refresh'),async()=>{await refresh();notice('已更新最新数据。');}));
 $('logout').addEventListener('click',()=>action($('logout'),async()=>{await api('logout','POST');locked();authNotice('已退出登录。');}));
-$('provider-form').addEventListener('submit',event=>{event.preventDefault();action(event.submitter,async()=>{await api('provider','PUT',{key:$('provider-key').value||null,light_model:$('light-model').value,pro_model:$('pro-model').value});$('provider-key').value='';await refresh();notice('配置已保存，新请求将使用此配置。');});});
-$('clear-key').addEventListener('click',()=>confirmAction('清除 DeepSeek 密钥','清除后，新请求将提示尚未配置密钥。访问令牌及用量记录会保留。',async()=>{await api('provider','PUT',{key:null,light_model:data.provider.light_model,pro_model:data.provider.pro_model,clear_key:true});$('provider-key').value='';await refresh();notice('密钥已清除。');}));
 $('confirm-form').addEventListener('submit',async event=>{event.preventDefault();event.submitter.disabled=true;try{await pendingConfirm();$('confirm-dialog').close();pendingConfirm=null;}catch(e){$('confirm-error').textContent=e.message;$('confirm-error').hidden=false;}finally{event.submitter.disabled=false;}});
 $('new-token').addEventListener('click',()=>{$('issue-error').hidden=true;$('issue-dialog').showModal();});
 $('issue-form').addEventListener('submit',async event=>{event.preventDefault();const variants=[$('allow-light').checked?'light':null,$('allow-pro').checked?'pro':null].filter(Boolean);if(!variants.length){$('issue-error').textContent='至少选择一个档位。';$('issue-error').hidden=false;return;}event.submitter.disabled=true;try{const issued=await api('tokens','POST',{label:$('token-label').value,token_limit:Number($('token-quota').value),valid_days:Number($('token-days').value),variants});$('issued-secret').value=issued.token;$('issue-dialog').close();$('secret-dialog').showModal();$('issue-form').reset();await refresh();}catch(e){$('issue-error').textContent=e.message;$('issue-error').hidden=false;}finally{event.submitter.disabled=false;}});
 $('copy-token').addEventListener('click',()=>action($('copy-token'),async()=>{try{await navigator.clipboard.writeText($('issued-secret').value);$('copy-token').textContent='已复制';}catch{$('issued-secret').focus();$('issued-secret').select();$('copy-token').textContent='请手动复制选中文字';}}));
 $('variant-filter').addEventListener('change',()=>{if(data)renderActivity();});
 setInterval(()=>{if(csrf&&!setupMode&&!document.hidden&&!document.querySelector('dialog[open]'))refresh().catch(e=>notice(e.message,true));},20000);
+// The draft lives only in memory; credentials never enter browser storage.
+let providerDraft = null, providerDirty = false, providerBusy = false, editingModel = null, modelListGeneration = 0;
+const effortLabel = value => value === 'default' ? '默认' : value === 'none' ? 'none · 关闭' : value;
+function loadProviderDraft(provider) {
+  providerDraft = {connections:provider.connections.map(c=>({...c,key:null,clear_key:false})),light:{...provider.light},pro:{...provider.pro},expected_revision:provider.revision};
+  providerDirty = false; renderProvider();
+}
+function renderProvider() {
+  if (!providerDraft) return;
+  const d=providerDraft;
+  table('model-table',['名称 / 模型','API 地址','密钥','操作'],d.connections.map(c=>{
+    const name=node('div',c.name);name.append(node('small',c.model));
+    const actions=node('div',null,'account-actions');
+    const edit=node('button','编辑','text-button');edit.addEventListener('click',()=>editModel(c.id));
+    const remove=node('button','删除','text-button danger');remove.addEventListener('click',()=>{
+      if([d.light.connection_id,d.pro.connection_id].includes(c.id)){notice('请先切换使用此接入的档位。',true);return;}
+      confirmAction('删除模型接入','删除「'+c.name+'」？',async()=>{d.connections=d.connections.filter(x=>x.id!==c.id);providerDirty=true;renderProvider();});
+    });
+    actions.append(edit,remove);
+    return [name,c.upstream,c.clear_key?'待清除':c.key?'待保存':c.configured?'已配置':'未配置',actions];
+  }));
+  for(const variant of ['light','pro']){
+    const select=$(variant+'-model'),route=d[variant];select.replaceChildren();
+    d.connections.forEach(c=>{const option=node('option',c.name+' · '+c.model);option.value=c.id;select.append(option);});
+    select.value=route.connection_id;renderEfforts(variant);
+  }
+  $('provider-state').textContent=providerDirty?'未保存':'已保存';
+  $('save-provider').disabled=!providerDirty;$('reset-provider').disabled=!providerDirty;
+  $('new-model').disabled=d.connections.length>=32;
+  if(providerBusy)document.querySelectorAll('#provider button, #provider select').forEach(c=>c.disabled=true);
+}
+function renderEfforts(variant){
+  const route=providerDraft[variant],c=providerDraft.connections.find(c=>c.id===route.connection_id);
+  const select=$(variant+'-effort');select.replaceChildren();
+  if(!c)return;
+  c.efforts.forEach(e=>{const option=node('option',effortLabel(e));option.value=e;select.append(option);});
+  if(!c.efforts.includes(route.effort))route.effort=c.efforts[0];select.value=route.effort;
+}
+function providerPayload(){
+  return {...providerDraft,connections:providerDraft.connections.map(({configured,...c})=>c)};
+}
+function editModel(id=null){
+  editingModel=id;
+  const c=providerDraft.connections.find(c=>c.id===id);
+  $('model-form').reset();$('model-title').textContent=c?'编辑模型':'添加模型';
+  $('model-name').value=c?.name||'';$('model-url').value=c?.upstream||'';$('provider-key').value=c?.key||'';
+  $('provider-key').placeholder=c?.configured?'留空保留已保存密钥':'输入 API 密钥';
+  $('model-clear-key').checked=c?.clear_key||false;
+  $('model-id').value=c?.model||'';$('model-format').value=c?.format||'compatible';
+  $('model-efforts').value=(c?.efforts||['default','none','low','medium','high']).join(',');
+  $('model-context').value=c?.context_window||'';$('model-output').value=c?.max_output_tokens||'';
+  $('model-options').replaceChildren();$('model-list-state').hidden=true;$('model-error').hidden=true;
+  $('model-dialog').showModal();
+}
+function modelCandidate(){
+  const old=providerDraft.connections.find(c=>c.id===editingModel);
+  return {id:editingModel||'model-'+crypto.randomUUID(),name:$('model-name').value.trim()||'模型',
+    upstream:$('model-url').value.trim(),key:$('provider-key').value||null,model:$('model-id').value.trim()||'pending',
+    format:$('model-format').value,efforts:$('model-efforts').value.split(',').map(e=>e.trim()).filter(Boolean),
+    context_window:$('model-context').value?Number($('model-context').value):null,
+    max_output_tokens:$('model-output').value?Number($('model-output').value):null,
+    clear_key:$('model-clear-key').checked,configured:old?.configured||false};
+}
+$('new-model').addEventListener('click',()=>editModel());
+$('model-format').addEventListener('change',()=>{$('model-efforts').value=$('model-format').value==='deepseek'?'none,low,high,max':'default,none,low,medium,high,xhigh';});
+$('model-dialog').addEventListener('close',()=>{modelListGeneration++;$('provider-key').value='';$('model-options').replaceChildren();editingModel=null;});
+for(const field of ['model-url','provider-key'])$(field).addEventListener('input',()=>{modelListGeneration++;$('model-options').replaceChildren();$('model-list-state').hidden=true;});
+$('model-id').addEventListener('change',()=>{
+  const option=Array.from($('model-options').options).find(o=>o.value===$('model-id').value);
+  if(option){$('model-context').value=option.dataset.context||'';$('model-output').value=option.dataset.output||'';}
+});
+$('model-form').addEventListener('submit',event=>{
+  event.preventDefault();const candidate=modelCandidate();
+  const allowed=['default','none','minimal','low','medium','high','xhigh','max'];
+  if(!candidate.efforts.length||candidate.efforts.some(e=>!allowed.includes(e))||new Set(candidate.efforts).size!==candidate.efforts.length){
+    $('model-error').textContent='推理等级可选 default、none、minimal、low、medium、high、xhigh、max。';$('model-error').hidden=false;return;
+  }
+  if(candidate.clear_key&&candidate.key){$('model-error').textContent='不能同时输入和清除密钥。';$('model-error').hidden=false;return;}
+  if((candidate.context_window===null)!==(candidate.max_output_tokens===null)||candidate.max_output_tokens>candidate.context_window){
+    $('model-error').textContent='请同时填写上下文与最大输出 Token，输出不可大于上下文。';$('model-error').hidden=false;return;
+  }
+  const index=providerDraft.connections.findIndex(c=>c.id===editingModel);
+  if(index<0)providerDraft.connections.push(candidate);else providerDraft.connections[index]=candidate;
+  providerDirty=true;$('provider-key').value='';$('model-dialog').close();renderProvider();
+});
+$('load-models').addEventListener('click',async()=>{
+  const button=$('load-models'),generation=++modelListGeneration,session=csrf;
+  const {configured,...candidate}=modelCandidate();
+  button.disabled=true;$('model-list-state').textContent='正在读取…';$('model-list-state').hidden=false;
+  try{
+    const models=await api('provider/models','POST',candidate);
+    if(generation!==modelListGeneration||session!==csrf||!$('model-dialog').open)return;
+    $('model-options').replaceChildren();
+    models.forEach(m=>{const option=node('option',m.id);option.value=m.id;option.dataset.context=m.context_window||'';option.dataset.output=m.max_output_tokens||'';$('model-options').append(option);});
+    $('model-list-state').textContent=models.length?'已读取 '+models.length+' 个模型':'暂无模型';
+  }catch(e){if(generation===modelListGeneration&&$('model-dialog').open)$('model-list-state').textContent=e.message;}
+  finally{button.disabled=false;}
+});
+for(const variant of ['light','pro']){
+  $(variant+'-model').addEventListener('change',()=>{providerDraft[variant].connection_id=$(variant+'-model').value;providerDirty=true;renderProvider();});
+  $(variant+'-effort').addEventListener('change',()=>{providerDraft[variant].effort=$(variant+'-effort').value;providerDirty=true;renderProvider();});
+}
+$('reset-provider').addEventListener('click',()=>loadProviderDraft(data.provider));
+$('provider-form').addEventListener('submit',event=>{
+  event.preventDefault();if(providerBusy)return;providerBusy=true;renderProvider();
+  const session=csrf;
+  api('provider','PUT',providerPayload()).then(async saved=>{
+    if(csrf!==session)return;data.provider=saved;loadProviderDraft(saved);notice('模型配置已保存。');await refresh();
+  }).catch(e=>{if(csrf===session)notice(e.message,true);}).finally(()=>{providerBusy=false;renderProvider();});
+});
+
 initialize();

@@ -2,6 +2,7 @@
 
 Windows 与 Mac 是独立版本，文件夹平级：
 
+- [Windows 多模型后台配置](win/docs/model-routing-verification.md)：源码使用入口、兼容契约与隔离复验命令（待部署）。
 - [win/RUNBOOK.md](win/RUNBOOK.md)：原 Windows WPF项目，源码/脚本/构建/启动都移入 win/。
 - [mac/RUNBOOK.md](mac/RUNBOOK.md)：独立 Mac 客户端、Mac 网关、检查与双架构打包。
 

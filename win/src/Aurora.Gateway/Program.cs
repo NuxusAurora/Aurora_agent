@@ -34,7 +34,8 @@ public static class Program
         builder.Services.AddSingleton(sp => new AdminAccess(options.AdminKey, sp.GetRequiredService<AccountStore>(), clock));
         builder.Services.AddSingleton(_ => new HttpClient(upstream ?? new SocketsHttpHandler
             { AllowAutoRedirect = false, UseCookies = false }, true) { Timeout = Timeout.InfiniteTimeSpan });
-        builder.Services.AddSingleton(sp => new GatewayEngine(sp.GetRequiredService<HttpClient>(), options, sp.GetRequiredService<TokenLedger>(), sp.GetRequiredService<ProviderSettings>()));
+        builder.Services.AddSingleton(sp => new ProviderModels(sp.GetRequiredService<HttpClient>()));
+        builder.Services.AddSingleton(sp => new GatewayEngine(sp.GetRequiredService<HttpClient>(), options, sp.GetRequiredService<TokenLedger>(), sp.GetRequiredService<ProviderSettings>(), sp.GetRequiredService<ProviderModels>()));
         var app = builder.Build();
         // Only trust the immediate loopback reverse proxy. Nginx replaces both
         // headers; public clients cannot claim loopback identity or HTTP origin.
@@ -88,7 +89,7 @@ public static class Program
         });
         AdminSite.Map(app);
         BrowserLoginSite.Map(app);
-        app.MapGet("/health", (ProviderSettings provider) => new { status = "ok", provider_configured = provider.Snapshot().Key is not null });
+        app.MapGet("/health", (ProviderSettings provider) => new { status = "ok", provider_configured = provider.Snapshot() is var snapshot && snapshot.Connection("light").Key is not null && snapshot.Connection("pro").Key is not null });
         app.MapPost("/admin/tokens", (IssueTokenRequest request, TokenLedger ledger) => Results.Json(ledger.Issue(request), JsonData.Options));
         app.MapGet("/admin/tokens", (TokenLedger ledger) => Results.Json(ledger.List(), JsonData.Options));
         app.MapPut("/admin/tokens/{id}", (string id, QuotaUpdate request, TokenLedger ledger) => Results.Json(ledger.UpdateLimit(id, request.TokenLimit), JsonData.Options));
