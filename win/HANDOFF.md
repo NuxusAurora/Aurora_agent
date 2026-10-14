@@ -9,9 +9,9 @@
 <!-- aurora-thinking-forward-stop:end -->
 
 <!-- aurora-desktop-organization:start -->
-## 整理桌面（2026-10-13）
+## 整理桌面配套发布（2026-10-14）
 
-已实现先问风格、真实近期软件底栏、任务栏自动隐藏及工具/组件结果合并汇报，用户附加要求优先。Core137、工具70、AgentLoop84、网关422项及Windows20项检查通过，实际WPF汇报已预览；结构复查通过，有近期记录覆盖/真实模型端到端保留项。完整候选和证据位于artifacts/desktop-organization/，未替换运行客户端或部署生产；下一步为配套版本部署后的真实模型整桌验收。入口和限制集中见[整理桌面验证](docs/desktop-organization-verification.md)，保留其他活动任务改动。
+1.0.4客户端及配套网关已从main ca1d247完整发布自有服务器，422项网关、两包各20项整理及34/33项菜单检查通过；隔离真实供应商4个样本验证旧协议、light/pro风格澄清及明确风格后工具规划，生产数据配置摘要保持。现有隧道完整下载与旧版识别、摘要和单文件校验通过。本机1.0.2及原运行进程未替换/重启，用户手动点击更多功能→更新验收。生产账号已用125369/上限120000、预留0，未改额度；完整实桌整理仍待补充额度及用户验收。发布精确提交、回退与证据见[配套发布验证](docs/desktop-organization-release-verification.md)，原功能及解耦见[整理桌面验证](docs/desktop-organization-verification.md)。后续运行时提示精简改动不在此发布包。
 <!-- aurora-desktop-organization:end -->
 
 <!-- aurora-chat-click-slower:start -->

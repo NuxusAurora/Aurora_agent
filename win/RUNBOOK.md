@@ -7,7 +7,7 @@ AI回复结束后，角块沿原方向停到前方120°/60°对称正位。服�
 <!-- aurora-desktop-organization:start -->
 ## 整理桌面
 
-输入“整理桌面”先询问风格。明确风格后，默认选择壁纸、最近8个可用软件底栏、隐藏图标、习惯组件和任务栏自动隐藏；附加要求优先，完成后在聊天汇报实际结果。Windows配套候选为artifacts/desktop-organization/app/与gateway/，未替换正式运行版本；能力入口、记录范围、独立复验命令及实际预览见[整理桌面验证](docs/desktop-organization-verification.md)。
+服务器已发布Windows 1.0.4及配套网关。本机保留1.0.2，展开聊天→更多功能→更新，确认1.0.4后手动“安装并重启”。当前生产账号Token耗尽，AI整理需管理员补充额度。输入“整理桌面”先询问风格，明确后默认壁纸、最近8个可用软件底栏、隐藏图标、习惯组件及任务栏自动隐藏，附加要求优先并汇报实际结果。发布/完整下载证据与回退见[配套发布验证](docs/desktop-organization-release-verification.md)，能力范围见[整理桌面验证](docs/desktop-organization-verification.md)。实际整桌操作由用户更新后验收。
 <!-- aurora-desktop-organization:end -->
 <!-- aurora-more-functions:start -->
 ## 更多功能与更新

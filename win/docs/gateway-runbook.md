@@ -1,3 +1,8 @@
+<!-- aurora-desktop-organization-release:start -->
+## 当前配套整理版本（2026-10-14）
+
+网关current为`/opt/aurora-gateway/releases/aurora-gateway-upload-desktop-organize-20261013-6b17-v104`，源码main ca1d247，与已发布Windows 1.0.4配套。服务/health及原5284→5286入口正常，账号/账本/provider及配置摘要保持；422项回归和隔离真实供应商协议/风格流程验证通过。本机仍1.0.2，生产账号额度耗尽未调整。精确发布、备份、真实验证限制与新旧协议配套回退见[配套发布验证](desktop-organization-release-verification.md)。此记录优先于下方历史部署路径；后续提示精简未部署。
+<!-- aurora-desktop-organization-release:end -->
 # Aurora账号与DeepSeek网关
 
 <!-- aurora-gateway-invalid-request:start -->
