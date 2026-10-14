@@ -11,6 +11,7 @@ public sealed class GatewayPlanner : IPlanner
     private readonly Func<AgentVariant> _variant;
     private readonly PlannerConversation _conversation;
     private readonly UserMemoryStore _memory;
+    private readonly SoulStore _soul;
     private readonly Func<string>? _icons;
     private readonly Func<string>? _looks;
     private readonly Func<string[]>? _dockIds;
@@ -30,11 +31,12 @@ public sealed class GatewayPlanner : IPlanner
         _client = client; _variant = variant; _icons = icons; _looks = looks; _dockIds = dockIds;
         _conversation = new(Path.Combine(dataRoot, "gateway-context"));
         _memory = new(dataRoot);
+        _soul = new(dataRoot);
         _tools = tools;
         _tasks = new(dataRoot);
         _timeout = timeout ?? (tools is null ? TimeSpan.FromSeconds(105) : TimeSpan.FromMinutes(45));
     }
-    public string ConversationWarning => string.Join("\n", new[] { _conversation.Warning, _memory.Warning, _tasks.Warning, _checkpointWarning }.Where(value => value.Length != 0));
+    public string ConversationWarning => string.Join("\n", new[] { _conversation.Warning, _memory.Warning, _soul.Warning, _tasks.Warning, _checkpointWarning }.Where(value => value.Length != 0));
     public string TaskStatus => _tasks.Describe();
     public void PauseTask() { _stopReason = "paused"; _tasks.Set("paused", "任务已暂停，已完成的外部操作可能保留。"); }
     public void CancelTask() { _stopReason = "cancelled"; _tasks.Set("cancelled", "任务已取消，不自动回滚已完成的外部操作。"); }
@@ -62,6 +64,7 @@ public sealed class GatewayPlanner : IPlanner
         if (request.Trim() is "任务状态" or "查看任务") return new(TaskStatus, []);
         if (request.Trim() is "取消任务") { CancelTask(); return new("任务已取消；已完成的外部操作可能保留。", []); }
         if (request.Trim() is "暂停" or "暂停任务") { PauseTask(); return new(TaskStatus, []); }
+        var memory = _memory.Snapshot(); var soul = _soul.Snapshot();
         _submittedRequest = request;
         var checkpoint = request.Trim() is "继续任务" or "继续上次任务" or "恢复任务" ? _tasks.Resume() : _tasks.Start(request);
         request = checkpoint.Request; _activeRequest = request; _stopReason = null; _reportEnabled = true; _goalComplete = false; _runId = Guid.NewGuid().ToString("N")[..8];
@@ -76,7 +79,7 @@ public sealed class GatewayPlanner : IPlanner
             TaskExecutionAvailable: true,
             BrowserToolsAvailable: _tools is INativeLocalToolRuntime { BrowserToolsAvailable: true },
             VisualToolsAvailable: _tools is INativeLocalToolRuntime { VisualToolsAvailable: true },
-            UserMemoryAvailable: true, UserMemory: _memory.Snapshot());
+            UserMemoryAvailable: true, UserMemory: memory, Soul: soul);
         GatewayValidation.Request(input);
         await using var toolScope = _tools is INativeLocalToolRuntime native ? await native.OpenRequestAsync(timeout.Token) : null;
         if (_tools is INativeLocalToolRuntime restoredRuntime) restoredRuntime.RestoreVerification(checkpoint.Verification);

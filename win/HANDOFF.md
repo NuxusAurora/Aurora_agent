@@ -9,6 +9,10 @@
 - 2026-10-13 无人工上限对话与独立记忆库：完整活动对话/显示记录持久化，新对话先归档，指令/喜好只引用用户原话，去重/更正/明确遗忘及代码/工具/凭据排除接入。模型输出从供应商/models获取，额度/认证/审批及操作超时保持。55专项、369替换供应商网关、15修复及8持久化检查通过，真实WPF5万字符/5MiB HTTP/15万字回复及预览已验收，解耦复查通过。Windows x64自包含客户端/配套网关候选在artifacts/memory-library；未替换现用包或部署生产，真实模型提取质量待配套部署后采样。数据/命令/费用及旧历史不可恢复等限制集中见[记忆库验证](docs/memory-library-verification.md)。
 <!-- aurora-memory-library:end -->
 
+<!-- aurora-soul-memory-md:start -->
+- 2026-10-13 人格与长期记忆Markdown：Windows数据根新增soul.md（手工人格、每请求读取）与memory.md（原话记忆、JSON保留迁移/更正/遗忘/手工修改）；独立Protocol人格字段和网关表达区，工具/认证/账本及取消门禁保持。82本机/377替换供应商网关检查、桌面Release和配套完整候选通过，解耦复查通过。候选及证据在artifacts/soul-memory-md；未更新运行包/生产，真实模型表达质量未采样。格式、恢复、旧版回退限制及复验集中见[人格与记忆Markdown](docs/soul-memory-md-verification.md)。
+<!-- aurora-soul-memory-md:end -->
+
 - 2026-10-13 打字旋转自然停正：网页/Windows在转动中规划前方正位并连续同向减速至零，续输保留角度/速度，取消/失焦清理保持；独立完整包和单文件各27项、网页20项及实际浏览器103次变换采样通过，WPF帧已检查，解耦复查通过。候选在artifacts/typing-natural-stop，本轮未替换正式包或部署网关；算法、证据、单文件失焦中断与独立快照边界见[网页动效](docs/logo-motion-verification.md#连续旋转自然停正2026-10-13)及[桌面动效](docs/desktop-typing-motion-verification.md#连续旋转自然停正2026-10-13)。
 
 <!-- aurora-selective-recovery:start -->

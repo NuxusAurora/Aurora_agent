@@ -15,7 +15,8 @@ public sealed record GatewayRequest(string Request, string Variant, DesktopState
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool BrowserToolsAvailable = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool VisualToolsAvailable = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool UserMemoryAvailable = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] UserMemoryEntry[]? UserMemory = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] UserMemoryEntry[]? UserMemory = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Soul = null);
 public sealed record GatewayReply(ActionPlan Plan, long UsedTokens,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LocalToolCall[]? ToolCalls = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ProviderContinuation = null,
@@ -50,6 +51,7 @@ public static class GatewayValidation
             value.Screen.Width is < 360 or > 65536 || value.Screen.Height is < 240 or > 65536)
             throw new ArgumentException("请求内容或档位无效，或超出长度限制。");
         Actions.ValidateStored(value.State, value.Screen);
+        if (value.Soul?.Contains('\0') == true) throw new ArgumentException("人格设定含有无效字符。");
         if (value.UserMemory is not null && (!value.UserMemoryAvailable || value.UserMemory.Any(entry => entry is null ||
             !Guid.TryParseExact(entry.Id, "N", out _) || entry.Kind is not ("instruction" or "preference") || !ClearDesk.GatewayProtocol.UserMemory.IsSafeText(entry.Text)) ||
             value.UserMemory.Select(entry => entry.Id).Distinct().Count() != value.UserMemory.Length))

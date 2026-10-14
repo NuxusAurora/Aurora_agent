@@ -80,6 +80,7 @@ async Task Status(Func<Task> action, string label)
 var clock = new MutableClock();
 await SharedToolChecks.RunAsync(root, Check);
 await MemoryGatewayChecks.Run(root, Check);
+await SoulGatewayChecks.Run(root, Check);
 await NativeToolChecks.RunAsync(root, Check);
 await AccountChecks.RunAsync(root, Check);
 await AdminPasswordChecks.RunAsync(root, Check);
