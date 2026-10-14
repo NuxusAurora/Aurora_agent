@@ -10,6 +10,7 @@ public sealed class GatewayPlanner : IPlanner
     private readonly GatewayClient _client;
     private readonly Func<AgentVariant> _variant;
     private readonly PlannerConversation _conversation;
+    private readonly UserMemoryStore _memory;
     private readonly Func<string>? _icons;
     private readonly Func<string>? _looks;
     private readonly Func<string[]>? _dockIds;
@@ -28,11 +29,12 @@ public sealed class GatewayPlanner : IPlanner
     {
         _client = client; _variant = variant; _icons = icons; _looks = looks; _dockIds = dockIds;
         _conversation = new(Path.Combine(dataRoot, "gateway-context"));
+        _memory = new(dataRoot);
         _tools = tools;
         _tasks = new(dataRoot);
         _timeout = timeout ?? (tools is null ? TimeSpan.FromSeconds(105) : TimeSpan.FromMinutes(45));
     }
-    public string ConversationWarning => string.Join("\n", new[] { _conversation.Warning, _tasks.Warning, _checkpointWarning }.Where(value => value.Length != 0));
+    public string ConversationWarning => string.Join("\n", new[] { _conversation.Warning, _memory.Warning, _tasks.Warning, _checkpointWarning }.Where(value => value.Length != 0));
     public string TaskStatus => _tasks.Describe();
     public void PauseTask() { _stopReason = "paused"; _tasks.Set("paused", "任务已暂停，已完成的外部操作可能保留。"); }
     public void CancelTask() { _stopReason = "cancelled"; _tasks.Set("cancelled", "任务已取消，不自动回滚已完成的外部操作。"); }
@@ -56,6 +58,7 @@ public sealed class GatewayPlanner : IPlanner
     {
         cancellation.ThrowIfCancellationRequested();
         _reportEnabled = false;
+        if (request.Trim() is "开始新对话" or "新对话") { _conversation.StartNew(); return new("新对话已开始。", []); }
         if (request.Trim() is "任务状态" or "查看任务") return new(TaskStatus, []);
         if (request.Trim() is "取消任务") { CancelTask(); return new("任务已取消；已完成的外部操作可能保留。", []); }
         if (request.Trim() is "暂停" or "暂停任务") { PauseTask(); return new(TaskStatus, []); }
@@ -72,7 +75,8 @@ public sealed class GatewayPlanner : IPlanner
             DesktopCreationAvailable: _tools is INativeLocalToolRuntime { DesktopCreationAvailable: true },
             TaskExecutionAvailable: true,
             BrowserToolsAvailable: _tools is INativeLocalToolRuntime { BrowserToolsAvailable: true },
-            VisualToolsAvailable: _tools is INativeLocalToolRuntime { VisualToolsAvailable: true });
+            VisualToolsAvailable: _tools is INativeLocalToolRuntime { VisualToolsAvailable: true },
+            UserMemoryAvailable: true, UserMemory: _memory.Snapshot());
         GatewayValidation.Request(input);
         await using var toolScope = _tools is INativeLocalToolRuntime native ? await native.OpenRequestAsync(timeout.Token) : null;
         if (_tools is INativeLocalToolRuntime restoredRuntime) restoredRuntime.RestoreVerification(checkpoint.Verification);
@@ -81,22 +85,17 @@ public sealed class GatewayPlanner : IPlanner
         {
             var history = new List<LocalToolTurn>();
             var ids = new HashSet<string>(StringComparer.Ordinal);
-            var rounds = 0;
             GatewayReply result;
             while (true)
             {
-                if (rounds++ >= 64) throw new TimeoutException("任务达到本次64轮规划限制，进度已保存，可以说「继续任务」。");
-                // The wire window stays bounded. Durable progress survives window rotation and restart.
-                if (history.Count >= 6 || history.Sum(turn => turn.Calls.Sum(call => call.Instruction.Length) + turn.Results.Sum(output => output.Output.Length)) > 42000 ||
-                    history.Sum(turn => turn.Results.Count(output => output.Image is not null)) >= 4)
-                { var latest = history.LastOrDefault(); history.Clear(); if (latest is not null) history.Add(latest); }
+                timeout.Token.ThrowIfCancellationRequested();
                 var context = _conversation.Describe();
                 var taskContext = _tasks.Context();
-                context = context[..Math.Min(context.Length, 14000)] + "\n" + taskContext;
-                result = await _client.PlanAsync(input with { Conversation = context[..Math.Min(context.Length, 32768)], ToolHistory = history.Count == 0 ? null : [.. history] }, timeout.Token);
+                context += "\n" + taskContext;
+                result = await _client.PlanAsync(input with { Conversation = context, ToolHistory = history.Count == 0 ? null : [.. history] }, timeout.Token);
                 if (_tools is INativeLocalToolRuntime modelRuntime) modelRuntime.ModelTurnCompleted();
                 if (result.ToolCalls is not { Length: > 0 } calls) break;
-                if (_tools is null || history.Count >= LocalTools.MaximumTurns || history.Any(turn => turn.Results.Any(value => !value.Success)))
+                if (_tools is null || history.Any(turn => turn.Results.Any(value => !value.Success)))
                     throw new InvalidOperationException("AI工具回路未完成，剩余计划未执行。已完成的系统操作可能保留。");
                 LocalTools.ValidateCalls(calls);
                 if (calls.Any(call => !ids.Add(call.Id))) throw new InvalidDataException("AI重复返回已执行的工具身份，未重放操作。");
@@ -123,6 +122,7 @@ public sealed class GatewayPlanner : IPlanner
             if (_tasks.Current?.NeedsObservation == true && (result.TaskComplete == true || result.Plan.Actions.Length != 0))
                 throw new InvalidOperationException("中断操作尚未重新观测，不能执行修改或报告任务完成。请继续任务先读回实际状态。");
             timeout.Token.ThrowIfCancellationRequested();
+            _memory.Apply(request, result.MemoryChanges);
             _goalComplete = result.TaskComplete == true;
             _tasks.Set("ready", _goalComplete ? "目标已规划完成，等待真实执行报告。" : "目标尚未完成，等待补充或继续。", "");
             _conversation.Remember(request, result.Plan);

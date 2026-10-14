@@ -4,12 +4,12 @@ namespace ClearDesk.Desktop;
 
 public sealed record ChatMessage(string Speaker, string Text);
 
-// Full transcript storage is independent of the planner's bounded semantic context.
+// Full transcript storage is independent of semantic conversation and user memory.
 public sealed class ChatHistoryStore
 {
     private readonly ConversationFile<ChatMessage[]> _file;
     public string Warning => _file.Warning;
-    public ChatHistoryStore(string dataRoot) => _file = new(Path.Combine(dataRoot, "chat-history.json"), "聊天记录", 67_108_864,
+    public ChatHistoryStore(string dataRoot) => _file = new(Path.Combine(dataRoot, "chat-history.json"), "聊天记录", long.MaxValue,
         messages => messages.All(message => message is not null && !string.IsNullOrWhiteSpace(message.Speaker) && !string.IsNullOrWhiteSpace(message.Text)));
     public ChatMessage[] Load() => _file.Load([]);
     public bool Save(IEnumerable<ChatMessage> messages) => _file.TrySave(messages.ToArray());

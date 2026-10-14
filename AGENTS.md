@@ -1,5 +1,9 @@
 # Aurora 双平台工作区
 
+<!-- aurora-memory-library:start -->
+- Windows 用户最新要求对话记忆不设轮数/字符上限，单次对话以当前模型规格为准。PlannerConversation保存完整活动对话，开始新对话先原子归档；独立UserMemoryStore仅保存本句用户原话中的长期指令/喜好，不收录生成代码/工具结果/凭据。Protocol只传候选，GatewayPlanner校验及本机原子保存，Engine不读本机记忆文件；模型规格从供应商/models获取，账户额度/工具权限及操作超时保持。此条优先于旧12轮/32768字符/16384输出及滚动工具窗口说明；Windows候选、数据路径与验证见win/docs/memory-library-verification.md。Mac未修改。
+<!-- aurora-memory-library:end -->
+
 - 产品界面不显示介绍、引导、实现说明或规则解说等解释性语句。只保留标题、字段、操作及必要的简短状态、输入约束和错误；未接入功能用简短状态标注。此规则适用于整个工作区，用户明确要求说明内容时例外。
 
 用户最新要求 Windows 与 Mac 是独立版本，不需兼容，`win/` 与 `mac/` 必须平级。Git 根目录留在这里。下文旧 Windows 项目约定仅作用于 `win/`；Mac 约定见 `mac/AGENTS.md`。禁止从 Mac 引用 Windows 项目、运行时、配置或持久数据。两边独立构建、输出与网关数据。生产部署不在本次范围。根目录 workbook.md 为共享工作登记。迁移后所有旧根目录源码、脚本、文档与输出路径加 win/ 前缀。

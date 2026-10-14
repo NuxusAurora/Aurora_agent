@@ -69,16 +69,17 @@ internal static class MemoryChecks
             Require(history.RootElement[0].GetProperty("outcome").GetString()!.Contains("取消"), "Cancelled request became successful.");
             Require(!Directory.EnumerateDirectories(Path.Combine(root, "cancelled-turn", "ai-jobs")).Any(), "Cancelled job leaked.");
         });
-        await check("Recent context is bounded and retains the latest turn", () =>
+        await check("Conversation retains every turn and complete long messages", () =>
         {
             var memory = new PlannerConversation();
             for (var i = 0; i < 30; i++) memory.Remember("request-" + i, new("reply-" + i, []));
             using (var history = JsonDocument.Parse(memory.Describe()))
             {
-                Require(history.RootElement.GetArrayLength() == PlannerConversation.MaxTurns && history.RootElement[0].GetProperty("request").GetString() == "request-18", "Turn limit lost newest exchanges.");
+                Require(history.RootElement.GetArrayLength() == 30 && history.RootElement[0].GetProperty("request").GetString() == "request-0", "Old exchanges were dropped.");
             }
-            for (var i = 0; i < 10; i++) memory.Remember(new string('\0', 4000), new(new string('\0', 4000), [new("set_icons_visible", Target: new string('\0', 4000), Enabled: false)]));
-            Require(memory.Describe().Length <= PlannerConversation.MaxCharacters, "Character budget exceeded.");
+            for (var i = 0; i < 10; i++) memory.Remember(new string('\0', 4000) + i, new(new string('\0', 4000), [new("set_icons_visible", Target: new string('\0', 4000), Enabled: false)]));
+            using (var history = JsonDocument.Parse(memory.Describe()))
+                Require(history.RootElement.GetArrayLength() == 40 && history.RootElement[39].GetProperty("request").GetString()!.Length == 4001, "Long messages were shortened.");
             memory.Clear();
             memory.Remember("hide", new("", [new("set_icons_visible", Enabled: false)]));
             Require(memory.Describe().Contains("尚未执行"), "Plan was incorrectly marked as completed.");

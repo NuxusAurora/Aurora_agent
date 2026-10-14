@@ -43,7 +43,8 @@ internal sealed class ConversationFile<T>(string path, string label, long maximu
     private T Read(string file)
     {
         if (new FileInfo(file).Length > maximumBytes) throw new InvalidDataException("记录过大。");
-        var snapshot = JsonSerializer.Deserialize<Snapshot>(File.ReadAllText(file), Options);
+        using var input = File.OpenRead(file);
+        var snapshot = JsonSerializer.Deserialize<Snapshot>(input, Options);
         if (snapshot is null || snapshot.Version != 1 || snapshot.Data is null || !valid(snapshot.Data))
             throw new InvalidDataException("记录格式无效。");
         return snapshot.Data;
@@ -56,11 +57,13 @@ internal sealed class ConversationFile<T>(string path, string label, long maximu
         try
         {
             if (!valid(value)) throw new InvalidDataException("记录格式无效。");
-            var bytes = JsonSerializer.SerializeToUtf8Bytes(new Snapshot(1, value), Options);
-            if (bytes.LongLength > maximumBytes) throw new InvalidDataException("记录超过本机文件容量限制。");
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
-            { file.Write(bytes); file.Flush(true); }
+            {
+                JsonSerializer.Serialize(file, new Snapshot(1, value), Options);
+                if (file.Length > maximumBytes) throw new InvalidDataException("记录超过本机文件容量限制。");
+                file.Flush(true);
+            }
             if (File.Exists(path)) File.Replace(temporary, path, path + ".bak", true);
             else File.Move(temporary, path);
             Warning = "";

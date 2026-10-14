@@ -36,7 +36,7 @@ internal static class CreationGatewayChecks
         try { LocalTools.ValidateHistory([turn with { Results = [new(turn.Calls[0].Id, false, "denied", image)] }]); check(false, "denied image"); }
         catch (ArgumentException) { check(true, "failed tools cannot attach vision payloads"); }
         var turns = Enumerable.Range(0, 5).Select(n => new LocalToolTurn([new("image_" + n, "view_image", "{\"path\":\"a.jpg\"}")], [new("image_" + n, true, "decoded", image)])).ToArray();
-        try { LocalTools.ValidateHistory(turns); check(false, "image count"); } catch (ArgumentException) { check(true, "vision request bounded to four images"); }
+        LocalTools.ValidateHistory(turns); check(true, "valid historical images remain available without context rotation");
         check(ledger.Inspect(token.Token).ReservedTokens == 0, "vision and rejected continuation release all quota reservations");
         using var slowHttp = new HttpClient(new SlowProvider());
         using var slowEngine = new GatewayEngine(slowHttp, options with { TimeoutSeconds = 1, MaxThinkingTimeoutSeconds = 4 }, ledger);
@@ -49,6 +49,7 @@ internal static class CreationGatewayChecks
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellation)
         {
+            if (ModelMetadataFixture.IsRequest(request)) return ModelMetadataFixture.Reply();
             await Task.Delay(1400, cancellation);
             return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { choices = new[] { new { finish_reason = "stop", message = new { content = "{\"reply\":\"\",\"actions\":[]}" } } }, usage = new { prompt_tokens = 20, completion_tokens = 10, total_tokens = 30 } }) };
         }
@@ -58,6 +59,7 @@ internal static class CreationGatewayChecks
         public int Calls; public string? Model, Effort, Thinking; public bool SawImage, SawReasoning, ImageOnlyInUser = true, ImageInTool, SawCreationCatalog;
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellation)
         {
+            if (ModelMetadataFixture.IsRequest(request)) return ModelMetadataFixture.Reply();
             Calls++; using var json = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellation)); var body = json.RootElement;
             Model = body.GetProperty("model").GetString(); Effort = body.GetProperty("reasoning_effort").GetString(); Thinking = body.GetProperty("thinking").GetProperty("type").GetString();
             SawCreationCatalog |= body.GetProperty("tools").EnumerateArray().Any(tool => tool.GetProperty("function").GetProperty("name").GetString() == "analyze_wallpaper");

@@ -122,5 +122,6 @@ static class AdminChecks
     private sealed class AdminClock : TimeProvider
     {public DateTimeOffset Now=DateTimeOffset.UtcNow;public override DateTimeOffset GetUtcNow()=>Now;}
     private sealed class MockHandler(Func<HttpRequestMessage,Task<HttpResponseMessage>> send) : HttpMessageHandler
-    {protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken cancellationToken)=>send(request);}
+    {protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken cancellationToken)=>
+        ModelMetadataFixture.IsRequest(request) ? Task.FromResult(ModelMetadataFixture.Reply()) : send(request);}
 }

@@ -1,5 +1,13 @@
 # Aurora账号与DeepSeek网关
 
+<!-- aurora-memory-library:start -->
+## 对话长度与记忆候选
+
+记忆库候选版取消固定输入/对话/回复长度、工具历史窗口和16384输出Token。服务用GET /models查询当前deepseek-flash的context_window/max_output_tokens，按模型最大输出及实际账户余额预留，模型拒绝窗口过长或返回length时不执行不完整计划；模型规格不可用时不猜测回退、不发起付费请求。官方接口见[模型元数据](https://api-docs.deepseek.com/api/list-models/)及[输出参数](https://api-docs.deepseek.com/api/create-chat-completion/)。
+
+user_memory_available/user_memory仅为可选协议字段，旧客户端不发送且服务器答复不加memory_changes。Engine验证当前用户原话的记忆候选，实际写入只在客户端。Auth/admin的4096字节限制、额度/并发/速率、工具参数/解码/身份与操作超时保持。未知计费仍按预留保守扣额；取消固定输出后预留可能更大。候选在artifacts/memory-library/gateway，未由此任务部署到current；需配套完整客户端。复验及保留项见[记忆库验证](memory-library-verification.md)。
+<!-- aurora-memory-library:end -->
+
 <!-- aurora-unified-release:start -->
 ## 当前正式网关（2026-10-13）
 

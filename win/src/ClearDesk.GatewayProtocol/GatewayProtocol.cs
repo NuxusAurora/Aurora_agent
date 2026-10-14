@@ -13,11 +13,14 @@ public sealed record GatewayRequest(string Request, string Variant, DesktopState
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool DesktopCreationAvailable = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool TaskExecutionAvailable = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool BrowserToolsAvailable = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool VisualToolsAvailable = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool VisualToolsAvailable = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool UserMemoryAvailable = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] UserMemoryEntry[]? UserMemory = null);
 public sealed record GatewayReply(ActionPlan Plan, long UsedTokens,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LocalToolCall[]? ToolCalls = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ProviderContinuation = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? TaskComplete = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? TaskComplete = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] UserMemoryChange[]? MemoryChanges = null);
 public sealed record GatewayError(string Code, string Message);
 public sealed record IssueTokenRequest(string Label, long TokenLimit, int ValidDays, string[] Variants);
 public sealed record TokenInfo(string Id, string Label, DateTimeOffset ExpiresAt, string[] Variants,
@@ -36,8 +39,8 @@ public static class GatewayValidation
     }
     public static void Request(GatewayRequest value)
     {
-        if (value is null || string.IsNullOrWhiteSpace(value.Request) || value.Request.Length > 4000 ||
-            value.Variant is not ("light" or "pro") || value.Conversation is not { Length: <= 32768 } ||
+        if (value is null || string.IsNullOrWhiteSpace(value.Request) ||
+            value.Variant is not ("light" or "pro") || value.Conversation is null ||
             value.IconConfiguration is not { Length: <= 4096 } || value.LookConfiguration is not { Length: <= 16384 } ||
             value.DockItemIds is not { Length: <= 256 } || value.DockItemIds.Any(id => id is null || id.Length > 100) ||
             value.DockItemIds.Distinct(StringComparer.Ordinal).Count() != value.DockItemIds.Length ||
@@ -47,6 +50,10 @@ public static class GatewayValidation
             value.Screen.Width is < 360 or > 65536 || value.Screen.Height is < 240 or > 65536)
             throw new ArgumentException("请求内容或档位无效，或超出长度限制。");
         Actions.ValidateStored(value.State, value.Screen);
+        if (value.UserMemory is not null && (!value.UserMemoryAvailable || value.UserMemory.Any(entry => entry is null ||
+            !Guid.TryParseExact(entry.Id, "N", out _) || entry.Kind is not ("instruction" or "preference") || !ClearDesk.GatewayProtocol.UserMemory.IsSafeText(entry.Text)) ||
+            value.UserMemory.Select(entry => entry.Id).Distinct().Count() != value.UserMemory.Length))
+            throw new ArgumentException("用户记忆身份或能力无效。");
         LocalTools.ValidateHistory(value.ToolHistory);
         if (!value.LocalToolsAvailable && value.ToolHistory is { Length: > 0 }) throw new ArgumentException("没有本机工具运行时。");
         if (value.NativeToolsAvailable && !value.LocalToolsAvailable) throw new ArgumentException("原生工具缺少运行时。");
@@ -57,7 +64,6 @@ public static class GatewayValidation
     }
     public static (ActionPlan Plan, bool Complete) TaskPlan(string json)
     {
-        if (json.Length > 131072) throw new InvalidDataException("任务计划超出长度限制。");
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
         if (root.ValueKind != JsonValueKind.Object || root.EnumerateObject().Count() is not (2 or 3) ||
@@ -70,9 +76,8 @@ public static class GatewayValidation
     }
     public static ActionPlan Plan(string json)
     {
-        if (json.Length > 131072) throw new InvalidDataException("AI计划超出长度限制。");
         var plan = JsonSerializer.Deserialize<ActionPlan>(json, JsonData.Options);
-        if (plan is null || plan.Reply is not { Length: <= 16384 } || plan.Actions is not { Length: <= 12 } ||
+        if (plan is null || plan.Reply is null || plan.Actions is not { Length: <= 12 } ||
             plan.Actions.Any(action => action is null || !Actions.Kinds.Contains(action.Kind)))
             throw new InvalidDataException("AI没有返回有效的受约束桌面计划。");
         return plan;
@@ -133,14 +138,20 @@ public sealed class GatewayClient(HttpClient http, Uri endpoint, string token)
                 HttpStatusCode.TooManyRequests => "请求过于频繁或已有请求在执行，请稍后重试。",
                 HttpStatusCode.BadRequest => "网关拒绝了无效请求。",
                 HttpStatusCode.GatewayTimeout => "AI服务超时，未返回可执行计划。",
+                HttpStatusCode.RequestEntityTooLarge => "模型已达到上下文或可用输出上限；本地记录和记忆已保留，未执行不完整计划。",
                 _ => "AI网关暂时不可用，未返回可执行计划。"
             });
         }
-        var bytes = await GatewayValidation.ReadBoundedAsync(response.Content, 262144, cancellation);
-        var reply = JsonSerializer.Deserialize<GatewayReply>(bytes, JsonData.Options)
+        await using var input = await response.Content.ReadAsStreamAsync(cancellation);
+        var reply = await JsonSerializer.DeserializeAsync<GatewayReply>(input, JsonData.Options, cancellation)
             ?? throw new InvalidDataException("网关返回空计划。");
         if (reply.UsedTokens < 0) throw new InvalidDataException("网关返回无效用量。");
         GatewayValidation.Plan(JsonSerializer.Serialize(reply.Plan, JsonData.Options));
+        if (reply.MemoryChanges is not null)
+        {
+            if (!request.UserMemoryAvailable || reply.ToolCalls is { Length: > 0 }) throw new InvalidDataException("未声明记忆能力或工具轮不能发布记忆。");
+            ClearDesk.GatewayProtocol.UserMemory.Validate(reply.MemoryChanges, request.Request, request.UserMemory ?? []);
+        }
         if (reply.ToolCalls is { Length: > 0 })
         {
             LocalTools.ValidateCalls(reply.ToolCalls);

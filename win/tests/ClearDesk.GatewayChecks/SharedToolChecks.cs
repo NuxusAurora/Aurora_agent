@@ -80,6 +80,7 @@ internal static class SharedToolChecks
         internal string Mode = "success", SawModel = ""; internal bool SawResult, DisabledAfterFailure;
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellation)
         {
+            if (ModelMetadataFixture.IsRequest(request)) return ModelMetadataFixture.Reply();
             using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellation));
             var value = body.RootElement; SawModel = value.GetProperty("model").GetString()!;
             var messages = value.GetProperty("messages");

@@ -127,6 +127,7 @@ internal static class ApiKeyChecks
         public int Calls {get;private set;}
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellation)
         {
+            if (ModelMetadataFixture.IsRequest(request)) return Task.FromResult(ModelMetadataFixture.Reply());
             Calls++;
             var body = JsonSerializer.Serialize(new {choices=new[] {new {finish_reason="stop",message=new {content="{\"reply\":\"ok\",\"actions\":[]}"}}},usage=new {prompt_tokens=10,completion_tokens=7,total_tokens=17}});
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) {Content=new StringContent(body,Encoding.UTF8,"application/json")});

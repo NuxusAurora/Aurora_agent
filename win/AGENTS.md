@@ -1,5 +1,9 @@
 # Aurora · Windows 桌面 Agent
 
+<!-- aurora-memory-library:start -->
+- 用户最新要求对话记忆不设轮数/字符上限，单次对话依当前模型规格。PlannerConversation/ChatHistoryStore保存完整内容；「开始新对话」先原子归档活动对话，长期记忆保留。UserMemoryStore独立拥有memory/user-memory.json，只接受当前用户原话的长期指令/喜好及明确更正/遗忘，拒绝代码/工具输出/凭据，存储失败不发布。Protocol只给有类型候选，Engine只给建议，不能写客户端文件。模型窗口/输出从供应商/models读取，取消人工文字、历史轮数、工具窗口和固定输出Token限制；账本额度、工具参数/身份/审批与操作超时仍保持。此条优先于旧上下文上限与64轮滚动说明；运行、证据与候选部署限制见docs/memory-library-verification.md。
+<!-- aurora-memory-library:end -->
+
 <!-- aurora-api-key-login:start -->
 - 用户最新要求开放个人API key与双登录入口：右上角及右键为「登录」，先选账号或key；账号继续浏览器单次授权直接用关联额度，API Key分组中的账号请求显示「登录使用」。key在桌面校验后直接使用、不需要账号登录；创建/撤销归ApiKeyStore与个人Cookie/Origin/CSRF，不增加额度。GatewayCredentials只组合可信LedgerAccess，Engine/工具不读key或网站状态；DPAPI候选/原子保存/后发布及封存的恢复账号密码保证不变。当前候选、存储与验收见docs/api-key-login-verification.md；本条优先于旧的点击账号即自动开网页登录约定。
 <!-- aurora-api-key-login:end -->

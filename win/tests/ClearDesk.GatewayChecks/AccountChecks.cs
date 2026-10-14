@@ -110,6 +110,7 @@ internal static class AccountChecks
         internal string Body = "";
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellation)
         {
+            if (ModelMetadataFixture.IsRequest(request)) return ModelMetadataFixture.Reply();
             Body = await request.Content!.ReadAsStringAsync(cancellation);
             return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { choices = new[] { new { finish_reason = "stop", message = new { content = JsonSerializer.Serialize(new ActionPlan("账号连接已验证", []), JsonData.Options) } } }, usage = new { prompt_tokens = 20, completion_tokens = 10, total_tokens = 30 } }) };
         }

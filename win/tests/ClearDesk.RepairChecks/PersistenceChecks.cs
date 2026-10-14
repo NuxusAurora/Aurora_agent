@@ -83,12 +83,12 @@ internal static class PersistenceChecks
             Require(!Directory.EnumerateFiles(data, "*.tmp").Any(), "Failed write leaked temporary files.");
             return Task.CompletedTask;
         });
-        await check("Saved context remains bounded after restart and explicit reset persists", () =>
+        await check("Saved context retains every turn after restart and explicit reset persists", () =>
         {
             var data = Path.Combine(root, "bounded"); var memory = new PlannerConversation(data);
             for (var i = 0; i < 30; i++) { memory.Remember("request-" + i, new("reply", [])); memory.RecordOutcome("request-" + i, "actual-result"); }
             var reopened = new PlannerConversation(data);
-            using (var saved = JsonDocument.Parse(reopened.Describe())) Require(saved.RootElement.GetArrayLength() == 12 && saved.RootElement[0].GetProperty("request").GetString() == "request-18", "Restored context lost its limit or newest turns.");
+            using (var saved = JsonDocument.Parse(reopened.Describe())) Require(saved.RootElement.GetArrayLength() == 30 && saved.RootElement[0].GetProperty("request").GetString() == "request-0", "Restored context dropped old turns.");
             reopened.Clear();
             Require(new PlannerConversation(data).Describe() == "[]", "Explicit reset did not persist.");
             return Task.CompletedTask;
@@ -112,6 +112,8 @@ internal static class PersistenceChecks
             restarted.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, restarted.MarkToggle));
             await Task.Delay(350); restarted.UpdateLayout();
             Require(restarted.HistoryPane.IsVisible && restarted.HistoryScroll.ScrollableHeight > 0 && restarted.ChatHistory[^1].Text == longText, "Restored messages are not scrollable/full.");
+            restarted.Request.Text = new string('长', 50000);
+            Require(restarted.Request.MaxLength == 0 && restarted.Request.Text.Length == 50000, "Native input imposed a character limit.");
             Capture(restarted, Path.Combine(root, "restored-chat.png"));
             restarted.Close();
             Require(planner.Resets == 0 && new ChatHistoryStore(data).Load().SequenceEqual(expected), "Close erased saved context/history.");

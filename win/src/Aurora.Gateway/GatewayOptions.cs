@@ -3,7 +3,7 @@ using ClearDesk.GatewayProtocol;
 namespace Aurora.Gateway;
 
 public sealed record GatewayOptions(string DataDirectory, string AdminKey, string? DeepSeekKey, Uri Upstream,
-    string LightModel = "deepseek-flash", string ProModel = "deepseek-flash", int MaxOutputTokens = 16384,
+    string LightModel = "deepseek-flash", string ProModel = "deepseek-flash",
     int TimeoutSeconds = 90, int MaxThinkingTimeoutSeconds = 300)
 {
     public static GatewayOptions FromEnvironment()

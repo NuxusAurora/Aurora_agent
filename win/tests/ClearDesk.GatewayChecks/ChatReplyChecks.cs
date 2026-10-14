@@ -74,6 +74,7 @@ internal static class ChatReplyChecks
         public string Body { get; private set; } = "";
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            if (ModelMetadataFixture.IsRequest(request)) return ModelMetadataFixture.Reply();
             Body = await request.Content!.ReadAsStringAsync(cancellationToken);
             return new(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(new
             {

@@ -5,6 +5,7 @@
     <ProjectReference Include="../../src/Aurora.Tools/Aurora.Tools.csproj" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <Compile Include="../../src/ClearDesk.Desktop/GatewayPlanner.cs" Link="GatewayPlanner.cs" />
+    <Compile Include="../../src/ClearDesk.Desktop/UserMemoryStore.cs" Link="UserMemoryStore.cs" />
     <Compile Include="../../src/ClearDesk.Desktop/GatewaySettings.cs" Link="GatewaySettings.cs" />
     <Compile Include="../../src/ClearDesk.Desktop/BrowserAccountLogin.cs" Link="BrowserAccountLogin.cs" />
     <Compile Include="../../src/ClearDesk.Desktop/AgentVariantPreferences.cs" Link="AgentVariantPreferences.cs" />

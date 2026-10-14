@@ -54,6 +54,7 @@ internal static class NativeToolChecks
         internal string Mode = "success"; internal bool SawNativeCatalog, SawRawArguments, DisabledAfterFailure;
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellation)
         {
+            if (ModelMetadataFixture.IsRequest(request)) return ModelMetadataFixture.Reply();
             using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellation));
             var value = body.RootElement; var messages = value.GetProperty("messages");
             if (value.TryGetProperty("tools", out var definitions))

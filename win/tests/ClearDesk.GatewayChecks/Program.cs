@@ -79,6 +79,7 @@ async Task Status(Func<Task> action, string label)
 }
 var clock = new MutableClock();
 await SharedToolChecks.RunAsync(root, Check);
+await MemoryGatewayChecks.Run(root, Check);
 await NativeToolChecks.RunAsync(root, Check);
 await AccountChecks.RunAsync(root, Check);
 await AdminPasswordChecks.RunAsync(root, Check);
@@ -135,6 +136,7 @@ await using var fake = fakeBuilder.Build();
 string mode = "ok", seenModel = "", seenConversation = "", seenSystem = "";
 int providerCalls = 0;
 var providerSecret = TokenLedger.Secret();
+fake.MapGet("/models", () => Results.Json(new { data = new[] { new { id = "deepseek-flash", context_window = 1048576, max_output_tokens = 16384 } } }));
 fake.MapPost("/chat/completions", async (Microsoft.AspNetCore.Http.HttpContext context) =>
 {
     Interlocked.Increment(ref providerCalls);
@@ -192,7 +194,8 @@ Check(seenModel == "deepseek-flash", "real HTTP pro uses fixed Flash route");
 Check(seenSystem.Contains("早上好，指挥官。") && seenSystem.Contains("用户明确提出操作需求时才规划动作或调用工具"), "pro provider keeps explicit operation support with the same conversation policy");
 Check(await Code(HttpMethod.Post, "v1/plan", "wrong", inputRequest) == HttpStatusCode.Unauthorized, "plan requires Aurora token");
 var callCount = providerCalls;
-Check(await Code(HttpMethod.Post, "v1/plan", issued.Token, inputRequest with { Request = new string('x',4001) }) == HttpStatusCode.BadRequest && callCount == providerCalls, "oversized input never reaches provider");
+Check(await Code(HttpMethod.Post, "v1/plan", issued.Token, inputRequest with { Request = new string('x',4001) }) == HttpStatusCode.OK && callCount + 1 == providerCalls, "long input reaches provider without Aurora character limit");
+callCount = providerCalls;
 var injected = JsonSerializer.SerializeToNode(inputRequest,JsonData.Options)!.AsObject();
 injected["model"]="unapproved-model";
 using (var message = new HttpRequestMessage(HttpMethod.Post,"v1/plan"))
@@ -213,7 +216,7 @@ foreach (var failedMode in new[] { "invalid", "shell", "truncated", "bad_usage",
     mode = failedMode;
     using var response = await Send(HttpMethod.Post,"v1/plan",issued.Token,inputRequest);
     var textValue = await response.Content.ReadAsStringAsync();
-    Check(response.StatusCode == HttpStatusCode.BadGateway && !textValue.Contains(providerSecret) && !textValue.Contains("actions"), "reject unsafe upstream: " + failedMode);
+    Check(response.StatusCode == (failedMode == "truncated" ? HttpStatusCode.RequestEntityTooLarge : HttpStatusCode.BadGateway) && !textValue.Contains(providerSecret) && !textValue.Contains("actions"), "reject unsafe upstream: " + failedMode);
 }
 mode = "ok";
 var chosen = AgentVariant.Light;
@@ -233,7 +236,7 @@ var restarted = new GatewayPlanner(client,Path.Combine(root,"planner"),()=>chose
 await restarted.PlanAsync("继续",controller.Snapshot,inputRequest.Screen,default);
 Check(seenConversation.Contains("添加小猫"), "gateway context survives restart independently");
 var isolated = new GatewayPlanner(client,Path.Combine(root,"other-planner"),()=>chosen);
-await isolated.PlanAsync("新对话",DesktopState.Initial,inputRequest.Screen,default);
+await isolated.PlanAsync("独立对话验收",DesktopState.Initial,inputRequest.Screen,default);
 Check(!seenConversation.Contains("添加小猫"), "planner instances do not share conversation");
 mode = "delay";
 using (var cancel = new CancellationTokenSource(150))

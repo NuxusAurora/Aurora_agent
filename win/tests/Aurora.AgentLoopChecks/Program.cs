@@ -22,6 +22,7 @@ if (args.Contains("--restart-read"))
     File.WriteAllText(Path.Combine(root, "restart.json"), JsonSerializer.Serialize(checks)); Console.WriteLine("PASS restart"); return;
 }
 var data = Path.Combine(root, "journal");
+await MemoryLibraryChecks.Run(root, Check);
 var first = new TaskJournal(data); first.Start("原始目标"); first.Before(new("c1", "read_file", "{\"path\":\"a.txt\"}"));
 var restored = new TaskJournal(data); var resumed = restored.Resume();
 Check(resumed.Steps.Single().State == "unconfirmed" && resumed.Request == "原始目标", "unknown checkpoint is retained, never replayed as success");
@@ -41,13 +42,13 @@ var corruption = Path.Combine(root, "corrupt", "tasks"); Directory.CreateDirecto
 File.WriteAllText(Path.Combine(corruption, "checkpoints.json"), "broken"); File.WriteAllText(Path.Combine(corruption, "checkpoints.json.bak"), "broken");
 Reject(() => new TaskJournal(Path.Combine(root, "corrupt")).Start("不要覆盖"), "corrupt task state fails closed and is preserved");
 
-using var handler = new PlanningHandler(11);
+using var handler = new PlanningHandler(70);
 using var http = new HttpClient(handler);
 var runtime = new FixtureRuntime();
 var planner = new GatewayPlanner(new(http, new("https://gateway.test/"), "synthetic"), Path.Combine(root, "long"), () => AgentVariant.Light, tools: runtime);
 var plan = await planner.PlanAsync("执行十一步并验证", DesktopState.Initial, new(0, 0, 1600, 1000), default);
-Check(runtime.Calls == 11 && handler.Requests == 12 && plan.Reply == "完成", "more than eight tool rounds reach a verified final plan");
-Check(handler.MaximumHistory <= 6 && handler.SawDurableSummary, "wire history remains bounded while durable progress continues");
+Check(runtime.Calls == 70 && handler.Requests == 71 && plan.Reply == "完成", "more than sixty-four tool rounds reach a verified final plan");
+Check(handler.MaximumHistory == 70 && handler.SawDurableSummary, "full tool history reaches the provider without window rotation");
 planner.ReportExecution("执行十一步并验证", true, "真实执行成功");
 Check(new TaskJournal(Path.Combine(root, "long")).Current is null, "task completes only after actual execution feedback");
 planner.CancelTask(); Check(planner.TaskStatus.Contains("已完成"), "later cancellation cannot relabel a completed task");
