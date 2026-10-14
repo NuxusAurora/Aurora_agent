@@ -40,11 +40,13 @@ internal static class GatewayConnectionProbe
             IPlanner Create(GatewaySettings? settings) => new RoutePlanner(settings is null ? "default" : "route-" + ++route);
             main.BindGatewayConnection(dataRoot, Create, Login, Logout); main.Request.Text = "保留草稿"; var count = main.ChatHistory.Count;
             main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(350); await Render(); Capture(main, "entry");
-            Check(main.TokenSettings.IsVisible && main.TokenSettings.IsEnabled, "expanded account entry remains readable");
+            main.MoreFunctions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Render();
+            Check(main.MoreFunctions.IsVisible && main.TokenSettings.IsVisible && main.TokenSettings.IsEnabled, "expanded login entry is available in more functions");
+            main.MoreFunctionsMenu.IsOpen = false;
             var dialog = main.OpenGatewayConnection(false)!; await Render(); Capture(dialog, "empty");
             await LoginChromeProbe.CheckAsync(dialog, output, Check);
             Check(main.OpenGatewayConnection(false) == dialog, "reopening uses existing account view");
-            Check(loginCalls == 0 && dialog.ConnectionFields.Visibility == Visibility.Collapsed && main.TokenSettings.Content.ToString() == "登录", "login entry presents choice without opening browser");
+            Check(loginCalls == 0 && dialog.ConnectionFields.Visibility == Visibility.Collapsed && main.TokenSettings.Header.ToString() == "登录", "login entry presents choice without opening browser");
             dialog.SelectMode(false);
             Check(!dialog.ApiKeyInput.IsVisible, "account mode contains no visible password field");
             dialog.EndpointInput.Text = "http://111.229.103.70/"; await dialog.SaveAsync();

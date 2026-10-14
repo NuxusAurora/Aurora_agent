@@ -42,6 +42,7 @@ public partial class MainWindow
 
     private void RefreshChatHistory()
     {
+        if (!_historyExpanded) MoreFunctionsMenu.IsOpen = false;
         HistoryPane.Visibility = _historyExpanded ? Visibility.Visible : Visibility.Collapsed;
         HistoryEmpty.Visibility = _chatHistory.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (!_historyExpanded || !_historyScrollToEnd) return;

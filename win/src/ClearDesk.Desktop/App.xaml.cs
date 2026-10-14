@@ -38,9 +38,9 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        if (e.Args is ["--recovery-restart", var previous] && int.TryParse(previous, out var previousId))
+        if (e.Args is ["--recovery-restart" or "--app-restart", var previous] && int.TryParse(previous, out var previousId))
         {
-            try { using var process = System.Diagnostics.Process.GetProcessById(previousId); if (!process.WaitForExit(15000)) { Shutdown(1); return; } }
+            try { using var process = System.Diagnostics.Process.GetProcessById(previousId); if (!process.WaitForExit(60000)) { Shutdown(1); return; } }
             catch (ArgumentException) { }
         }
         if (e.Args is ["--native-tools-worker", var toolWorkspace, var owner] && int.TryParse(owner, out var ownerId))
@@ -50,6 +50,7 @@ public partial class App : Application
         if (e.Args is ["--agent-interaction-smoke", var interactionOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = AgentInteractionProbe.RunAsync(Path.GetFullPath(interactionOutput)); return; }
         if (e.Args is ["--taskbar-smoke", var taskbarOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = TaskbarAvoidanceProbe.RunAsync(Path.GetFullPath(taskbarOutput)); return; }
         if (e.Args is ["--idle-hints-smoke", var idleOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = IdleHintProbe.RunAsync(Path.GetFullPath(idleOutput)); return; }
+        if (e.Args is ["--more-functions-smoke", var moreOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = MoreFunctionsProbe.RunAsync(Path.GetFullPath(moreOutput)); return; }
         if (e.Args is ["--recovery-smoke", var recoveryOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = RecoveryProbe.RunAsync(Path.GetFullPath(recoveryOutput)); return; }
         if (e.Args is ["--native-tools-smoke", var toolOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = NativeToolsProbe.RunAsync(Path.GetFullPath(toolOutput)); return; }
         if (e.Args is ["--desktop-create-smoke", var createOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = DesktopCreationProbe.RunAsync(Path.GetFullPath(createOutput)); return; }
@@ -133,6 +134,12 @@ public partial class App : Application
             var window = new MainWindow(controller, _host, planner, inputScreen, warning, variants, new ChatHistoryStore(dataRoot));
             dock.Bind(new DockInteractions(_looks, entries, launcher, () => window.IsBusy, window.ShowExternalError));
             MainWindow = window;
+            window.BindApplicationActions(ApplicationLifecycle.Restart, () => new UpdateWindow(async (update, cancellation) =>
+            {
+                await ApplicationLifecycle.InstallAsync(update, cancellation);
+                cancellation.ThrowIfCancellationRequested();
+                _ = Dispatcher.BeginInvoke(new Action(window.Close));
+            }));
             window.BindRecovery(_recovery, dataRoot, () =>
             {
                 var start = new System.Diagnostics.ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "Aurora.exe")) { UseShellExecute = false, CreateNoWindow = true };
@@ -149,7 +156,7 @@ public partial class App : Application
                     { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
                 return await new ClearDesk.GatewayProtocol.GatewayClient(_gatewayHttp, connection.Endpoint, connection.Token).InspectTokenReminderAsync(cancellation);
             });
-            if (e.Args.Length == 0 || e.Args[0] == "--recovery-restart")
+            if (e.Args.Length == 0 || e.Args[0] is "--recovery-restart" or "--app-restart")
                 window.PrepareStartup(new StartupGreetingPreferences(dataRoot), startupSettings?.Username);
             window.Show();
             desktop.Attach(window, window.Left, window.Top, 6, 16, viewportHeight: window.PresentedHeight, avoidTaskbar: true);

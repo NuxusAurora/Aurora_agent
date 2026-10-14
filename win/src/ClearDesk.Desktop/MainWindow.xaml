@@ -6,6 +6,33 @@
     <SolidColorBrush x:Key="InputMuted" Color="#AFB7C3"/>
     <SolidColorBrush x:Key="InputStroke" Color="#373C45"/>
     <SolidColorBrush x:Key="VariantHover" Color="#292E37"/>
+    <Style x:Key="MoreMenu" TargetType="ContextMenu">
+      <Setter Property="Background" Value="{StaticResource InputSurface}"/>
+      <Setter Property="Foreground" Value="{StaticResource InputInk}"/>
+      <Setter Property="FontFamily" Value="Segoe UI Variable, Microsoft YaHei UI"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="MinWidth" Value="156"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ContextMenu"><Border Background="{TemplateBinding Background}" BorderBrush="{StaticResource InputStroke}" BorderThickness="1" CornerRadius="9" Padding="5"><StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/></Border></ControlTemplate></Setter.Value></Setter>
+      <Style.Resources>
+        <Style TargetType="MenuItem">
+          <Setter Property="Padding" Value="12,8"/>
+          <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="MenuItem"><Border x:Name="ItemSurface" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="5" Padding="{TemplateBinding Padding}"><ContentPresenter ContentSource="Header" RecognizesAccessKey="True"/></Border><ControlTemplate.Triggers>
+            <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="ItemSurface" Property="Background" Value="{StaticResource VariantHover}"/></Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="ItemSurface" Property="BorderBrush" Value="{StaticResource InputMuted}"/></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="ItemSurface" Property="Opacity" Value="0.45"/></Trigger>
+          </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+        </Style>
+        <Style TargetType="Separator"><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Separator"><Border Height="1" Background="{StaticResource InputStroke}" Margin="8,5"/></ControlTemplate></Setter.Value></Setter></Style>
+      </Style.Resources>
+    </Style>
+    <Style x:Key="MoreButton" TargetType="Button">
+      <Setter Property="Foreground" Value="{StaticResource InputMuted}"/><Setter Property="FontSize" Value="12"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="MoreSurface" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="7"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers>
+        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="MoreSurface" Property="Background" Value="{StaticResource VariantHover}"/></Trigger>
+        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="MoreSurface" Property="BorderBrush" Value="{StaticResource InputMuted}"/></Trigger>
+        <Trigger Property="IsPressed" Value="True"><Setter TargetName="MoreSurface" Property="Background" Value="{StaticResource InputStroke}"/></Trigger>
+      </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+    </Style>
     <Geometry x:Key="LightMarkGeometry">M 16,1 L 20.3301,8.5 L 11.6699,8.5 Z M 28.9904,23.5 L 20.3301,23.5 L 24.6603,16 Z M 3.0096,23.5 L 7.3397,16 L 11.6699,23.5 Z M 12.5,9.9378 L 19.5,9.9378 L 23,16 L 19.5,22.0622 L 12.5,22.0622 L 9,16 Z</Geometry>
     <Geometry x:Key="ProMarkGeometry">M 16,1 L 20.3301,8.5 L 11.6699,8.5 Z M 28.9904,8.5 L 24.6603,16 L 20.3301,8.5 Z M 28.9904,23.5 L 20.3301,23.5 L 24.6603,16 Z M 16,31 L 11.6699,23.5 L 20.3301,23.5 Z M 3.0096,23.5 L 7.3397,16 L 11.6699,23.5 Z M 3.0096,8.5 L 11.6699,8.5 L 7.3397,16 Z M 12.5,9.9378 L 19.5,9.9378 L 23,16 L 19.5,22.0622 L 12.5,22.0622 L 9,16 Z</Geometry>
     <Style x:Key="VariantChoice" TargetType="RadioButton">
@@ -48,15 +75,23 @@
         <Grid>
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
           <Grid x:Name="VariantPicker" Margin="0,0,0,14" AutomationProperties.Name="Aurora 模式">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="48"/><ColumnDefinition Width="48"/></Grid.ColumnDefinitions>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="74"/></Grid.ColumnDefinitions>
             <RadioButton x:Name="LightVariant" GroupName="AuroraVariant" Style="{StaticResource VariantChoice}" Margin="0,0,3,0" Checked="Variant_OnChecked" AutomationProperties.Name="Aurora-light" AutomationProperties.HelpText="使用三角标志。">
               <StackPanel Orientation="Horizontal"><Viewbox Width="18" Height="18" Margin="0,0,5,0"><Grid Width="32" Height="32"><Path Data="{StaticResource LightMarkGeometry}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/></Grid></Viewbox><TextBlock Text="Aurora-light" VerticalAlignment="Center"/></StackPanel>
             </RadioButton>
             <RadioButton x:Name="ProVariant" Grid.Column="1" GroupName="AuroraVariant" Style="{StaticResource VariantChoice}" Margin="3,0,0,0" Checked="Variant_OnChecked" AutomationProperties.Name="Aurora-pro" AutomationProperties.HelpText="使用六角太阳标志。">
               <StackPanel Orientation="Horizontal"><Viewbox Width="18" Height="18" Margin="0,0,5,0"><Grid Width="32" Height="32"><Path Data="{StaticResource ProMarkGeometry}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/></Grid></Viewbox><TextBlock Text="Aurora-pro" VerticalAlignment="Center"/></StackPanel>
             </RadioButton>
-            <Button x:Name="TokenSettings" Grid.Column="2" Content="登录" Margin="4,0,0,0" Height="36" FontSize="12" Foreground="{StaticResource InputMuted}" Background="Transparent" BorderThickness="0" Cursor="Hand" IsEnabled="False" Click="TokenSettings_OnClick" AutomationProperties.Name="Aurora登录" ToolTip="登录账号或使用 API key"/>
-            <Button x:Name="RecoverySettings" Grid.Column="3" Content="恢复" Margin="4,0,0,0" Height="36" FontSize="12" Foreground="{StaticResource InputMuted}" Background="Transparent" BorderThickness="0" Cursor="Hand" IsEnabled="False" Click="Recovery_OnClick" AutomationProperties.Name="恢复Aurora的修改" ToolTip="验证客户端密码后恢复已记录的修改"/>
+            <Button x:Name="MoreFunctions" Grid.Column="2" Content="更多功能" Margin="4,0,0,0" Height="36" Style="{StaticResource MoreButton}" Click="MoreFunctions_OnClick" AutomationProperties.Name="更多功能">
+              <Button.ContextMenu><ContextMenu x:Name="MoreFunctionsMenu" Style="{StaticResource MoreMenu}" Placement="Bottom" Opened="MoreFunctionsMenu_OnOpened" Closed="MoreFunctionsMenu_OnClosed">
+                <MenuItem x:Name="TokenSettings" Header="登录" IsEnabled="False" Click="TokenSettings_OnClick" AutomationProperties.Name="Aurora登录"/>
+                <MenuItem x:Name="RecoverySettings" Header="恢复" IsEnabled="False" Click="Recovery_OnClick"/>
+                <Separator/>
+                <MenuItem x:Name="UpdateApplication" Header="更新" IsEnabled="False" Click="UpdateApplication_OnClick"/>
+                <MenuItem x:Name="RestartApplication" Header="重启" IsEnabled="False" Click="RestartApplication_OnClick"/>
+                <MenuItem x:Name="CloseApplication" Header="关闭" Click="CloseApplication_OnClick"/>
+              </ContextMenu></Button.ContextMenu>
+            </Button>
           </Grid>
           <ScrollViewer x:Name="HistoryScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="聊天记录">
             <ScrollViewer.Resources>

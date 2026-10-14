@@ -4,9 +4,11 @@
     <UseWPF>true</UseWPF><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
     <AssemblyName>Aurora</AssemblyName><Title>Aurora</Title><Product>Aurora</Product><ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets/Aurora.ico</ApplicationIcon>
+    <Version>1.0.1</Version>
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="../ClearDesk.Core/ClearDesk.Core.csproj" /><ProjectReference Include="../ClearDesk.GatewayProtocol/ClearDesk.GatewayProtocol.csproj" /><ProjectReference Include="../Aurora.Tools/Aurora.Tools.csproj" /></ItemGroup>
   <ItemGroup><Compile Remove="CodexPlanner.cs;CodexLocalTools.cs" /></ItemGroup>
   <ItemGroup><Resource Include="Assets/Aurora.ico" /></ItemGroup>
+  <ItemGroup><EmbeddedResource Include="Assets/ClientUpdateInstaller.ps1" LogicalName="Aurora.ClientUpdateInstaller" /></ItemGroup>
   <ItemGroup><PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4258.31" /></ItemGroup>
 </Project>

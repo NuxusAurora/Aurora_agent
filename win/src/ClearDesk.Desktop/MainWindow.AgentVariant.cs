@@ -62,6 +62,7 @@ public partial class MainWindow
         ProVariant.IsChecked = SelectedVariant == AgentVariant.Pro;
         LightVariant.IsEnabled = ProVariant.IsEnabled = !IsBusy;
         RefreshGatewayConnection();
+        RefreshMoreFunctions();
         // The request clock takes priority; no delayed switch callback may restore it.
         if (IsBusy && IsVariantTransitioning) StopVariantMotion();
         if (!IsVariantTransitioning) SetVariantShape();
