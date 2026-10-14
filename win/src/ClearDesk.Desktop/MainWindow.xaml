@@ -122,7 +122,11 @@
             <RadioButton x:Name="ProVariant" Grid.Column="1" GroupName="AuroraVariant" Style="{StaticResource VariantChoice}" Margin="3,0,0,0" Checked="Variant_OnChecked" AutomationProperties.Name="Aurora-pro" AutomationProperties.HelpText="使用六角太阳标志。">
               <StackPanel Orientation="Horizontal"><Viewbox Width="18" Height="18" Margin="0,0,5,0"><Grid Width="32" Height="32"><Path Data="{StaticResource ProMarkGeometry}" Fill="{DynamicResource AgentAccent}"/></Grid></Viewbox><TextBlock Text="Aurora-pro" VerticalAlignment="Center"/></StackPanel>
             </RadioButton>
-            <Button x:Name="MoreFunctions" Grid.Column="2" Content="更多功能" Margin="4,0,0,0" Height="36" Style="{StaticResource MoreButton}" Click="MoreFunctions_OnClick" AutomationProperties.Name="更多功能">
+            <Button x:Name="MoreFunctions" Grid.Column="2" Content="更多功能" Margin="4,0,0,0" Height="36" Click="MoreFunctions_OnClick" AutomationProperties.Name="更多功能">
+              <Button.Style><Style TargetType="Button" BasedOn="{StaticResource MoreButton}"><Style.Triggers>
+                <!-- Let the captured outside click dismiss the menu without clicking this button again. -->
+                <DataTrigger Binding="{Binding IsOpen, ElementName=MoreFunctionsMenu}" Value="True"><Setter Property="IsHitTestVisible" Value="False"/></DataTrigger>
+              </Style.Triggers></Style></Button.Style>
               <Button.ContextMenu><ContextMenu x:Name="MoreFunctionsMenu" Style="{StaticResource MoreMenu}" Placement="Bottom" Opened="MoreFunctionsMenu_OnOpened" Closed="MoreFunctionsMenu_OnClosed">
                 <MenuItem x:Name="TokenSettings" Header="登录" IsEnabled="False" Click="TokenSettings_OnClick" AutomationProperties.Name="Aurora登录"/>
                 <MenuItem x:Name="PersonalizationSettings" Header="个性化" IsEnabled="False" Click="Personalization_OnClick"/>
@@ -132,7 +136,7 @@
                 <Separator/>
                 <MenuItem x:Name="UpdateApplication" Header="更新" IsEnabled="False" Click="UpdateApplication_OnClick"/>
                 <MenuItem x:Name="RestartApplication" Header="重启" IsEnabled="False" Click="RestartApplication_OnClick"/>
-                <MenuItem x:Name="CloseApplication" Header="关闭" Click="CloseApplication_OnClick"/>
+                <MenuItem x:Name="CloseApplication" Header="退出Aurora" Click="CloseApplication_OnClick"/>
               </ContextMenu></Button.ContextMenu>
             </Button>
           </Grid>

@@ -2,6 +2,7 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
@@ -14,6 +15,33 @@ namespace ClearDesk.Desktop;
 
 internal static class MoreFunctionsProbe
 {
+    [StructLayout(LayoutKind.Sequential)] private struct CursorPoint { public int X; public int Y; }
+    [DllImport("user32.dll")] private static extern bool GetCursorPos(out CursorPoint point);
+    [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(CursorPoint point);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+    [DllImport("user32.dll")] private static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
+    private static async Task ClickAsync(FrameworkElement target)
+    {
+        var point = target.PointToScreen(new Point(target.ActualWidth / 2, target.ActualHeight / 2));
+        GetCursorPos(out var original);
+        try
+        {
+            SetCursorPos((int)point.X, (int)point.Y);
+            await Task.Delay(100);
+            GetCursorPos(out var actual);
+            var bounds = new System.Windows.Rect(target.PointToScreen(new Point()), target.PointToScreen(new Point(target.ActualWidth, target.ActualHeight)));
+            if (!bounds.Contains(new Point(actual.X, actual.Y)))
+                throw new InvalidOperationException($"Mouse fixture cursor unavailable: requested {point}, actual {actual.X},{actual.Y}");
+            _ = GetWindowThreadProcessId(WindowFromPoint(actual), out var process);
+            if (process != Environment.ProcessId) throw new InvalidOperationException($"Mouse fixture target is occluded: target {bounds}, process {process}, own {Environment.ProcessId}.");
+            mouse_event(2, 0, 0, 0, UIntPtr.Zero);
+            await Task.Delay(60);
+            mouse_event(4, 0, 0, 0, UIntPtr.Zero);
+            await Task.Delay(150);
+        }
+        finally { mouse_event(4, 0, 0, 0, UIntPtr.Zero); SetCursorPos(original.X, original.Y); }
+    }
     private sealed class External : IExternalActions
     {
         public Task<string> ExecuteAsync(DesktopAction action, DesktopState state, ScreenArea screen, CancellationToken cancellation)
@@ -33,6 +61,15 @@ internal static class MoreFunctionsProbe
     {
         Directory.CreateDirectory(output); var checks = new List<string>();
         MainWindow? main = null; WidgetHost? host = null;
+        var inputTrace = new List<object>();
+        System.Windows.Input.PreProcessInputEventHandler? traceInput = null;
+        void Trace(string phase, System.Windows.Input.MouseButtonEventArgs? input = null)
+        {
+            if (main is null) return;
+            inputTrace.Add(new { phase, timestamp = input?.Timestamp, clicks = input?.ClickCount, open = main.MoreFunctionsMenu.IsOpen,
+                hit = main.MoreFunctions.IsHitTestVisible, clean = main.MoreGestureClean, pressed = System.Windows.Input.Mouse.LeftButton.ToString(),
+                position = System.Windows.Input.Mouse.GetPosition(main.MoreFunctions).ToString(), source = input?.OriginalSource?.GetType().Name });
+        }
         void Check(bool value, string text) { if (!value) throw new InvalidOperationException(text); checks.Add(text); }
         async Task Reject(Func<Task> action, string text)
         {
@@ -61,16 +98,35 @@ internal static class MoreFunctionsProbe
             var restartCalls = 0;
             main.BindApplicationActions(() => restartCalls++, () => new UpdateWindow(_ => throw new IOException("fixture install failed"), new ClientUpdates(new HttpClient(new Handler()))));
             main.BindGatewayConnection(Path.Combine(output, "data"), _ => new Planner());
+            main.MoreFunctionsMenu.Opened += (_, _) => Trace("opened");
+            main.MoreFunctionsMenu.Closed += (_, _) => Trace("closed");
+            main.MoreFunctions.Click += (_, _) => Trace("click");
+            traceInput = (_, e) => { if (e.StagingItem.Input is System.Windows.Input.MouseButtonEventArgs input) Trace(input.RoutedEvent?.Name ?? "mouse", input); };
+            System.Windows.Input.InputManager.Current.PreProcessInput += traceInput;
             main.Show(); main.Request.Text = "保留草稿";
             main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(400);
             main.MoreFunctions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await main.Dispatcher.InvokeAsync(main.UpdateLayout, DispatcherPriority.ApplicationIdle);
             Check(main.MoreFunctions.Content.ToString() == "更多功能" && main.MoreFunctions.IsVisible, "entry uses requested name and is visible");
-            Check(main.MoreFunctionsMenu.IsOpen && main.MoreFunctionsMenu.Items.OfType<MenuItem>().Select(item => item.Header.ToString()).SequenceEqual(new[] { "登录", "个性化", "恢复", "任务与成果", "一键批准：已关闭", "更新", "重启", "关闭" }), "single menu contains personalization, work results and existing actions");
+            Check(main.MoreFunctionsMenu.IsOpen && main.MoreFunctionsMenu.Items.OfType<MenuItem>().Select(item => item.Header.ToString()).SequenceEqual(new[] { "登录", "个性化", "恢复", "任务与成果", "一键批准：已关闭", "更新", "重启", "退出Aurora" }), "single menu contains personalization, work results and existing actions");
             Check(main.TokenSettings.IsEnabled && !main.RecoverySettings.IsEnabled && main.UpdateApplication.IsEnabled && main.RestartApplication.IsEnabled && main.CloseApplication.IsEnabled, "available and unavailable actions have accurate states");
             Capture(main.ChatSurface, "expanded"); Capture((FrameworkElement)VisualTreeHelper.GetChild(main.MoreFunctionsMenu, 0), "menu");
             Check(main.LightVariant.ActualWidth >= 110 && main.ProVariant.ActualWidth >= 110 && main.MoreFunctions.ActualWidth >= 68, "labels have space in 360 wide panel");
             main.MoreFunctionsMenu.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, PresentationSource.FromVisual(main.MoreFunctionsMenu), 0, System.Windows.Input.Key.Escape) { RoutedEvent = System.Windows.Input.Keyboard.KeyDownEvent });
             Check(!main.MoreFunctionsMenu.IsOpen, "Escape dismisses native menu");
+            main.Left = 40; main.Top = 40; main.Topmost = true; main.Activate();
+            await Task.Delay(200);
+            Check(main.MoreFunctions.IsHitTestVisible, "dismissal restores button mouse hit testing");
+            for (var cycle = 0; cycle < 3; cycle++)
+            {
+                await ClickAsync(main.MoreFunctions);
+                Check(main.MoreFunctionsMenu.IsOpen, "real mouse opens menu cycle " + cycle);
+                await ClickAsync(main.MoreFunctions);
+                Check(!main.MoreFunctionsMenu.IsOpen, "real second mouse click dismisses without reopening cycle " + cycle);
+                Check(main.MoreGestureClean, "mouse release clears menu gesture guard cycle " + cycle);
+            }
+            await ClickAsync(main.MoreFunctions);
+            await ClickAsync(main.Request);
+            Check(!main.MoreFunctionsMenu.IsOpen, "real outside click dismisses menu");
             main.MoreFunctions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             main.MoreFunctions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Check(!main.MoreFunctionsMenu.IsOpen, "second click dismisses menu");
             main.MoreFunctions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(350);
@@ -142,7 +198,7 @@ internal static class MoreFunctionsProbe
             main.MoreFunctions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(50);
             Check(main.IsBusy && !main.TokenSettings.IsEnabled && !main.UpdateApplication.IsEnabled && main.RestartApplication.IsEnabled && main.CloseApplication.IsEnabled, "busy request prevents login/update but permits controlled exit/restart");
             main.RestartApplication.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); main.RestartApplication.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); await active; await Task.Delay(100);
-            Check(restartCalls == 1 && !main.IsVisible && main.MessageMotionClean, "restart cancels active request then closes with clean motion");
+            Check(restartCalls == 1 && !main.IsVisible && main.MessageMotionClean && main.MoreGestureClean, "restart cancels active request then closes with clean motion and input guard");
             main = new(new DesktopController(new DesktopState(1, 0, []), screen, new StateStore(Path.Combine(output, "close-data"), screen), host, new External()), host, new Planner(), screen, "");
             Application.Current.MainWindow = main;
             main.BindApplicationActions(() => throw new IOException("fixture launch failed"), () => new UpdateWindow(_ => { }, updates)); main.Show();
@@ -154,6 +210,12 @@ internal static class MoreFunctionsProbe
             File.WriteAllText(Path.Combine(output, "checks.json"), JsonSerializer.Serialize(checks, new JsonSerializerOptions { WriteIndented = true }));
         }
         catch (Exception error) { File.WriteAllText(Path.Combine(output, "error.txt"), error.ToString()); }
-        finally { main?.Close(); host?.Dispose(); Application.Current.Shutdown(File.Exists(Path.Combine(output, "error.txt")) ? 1 : 0); }
+        finally
+        {
+            if (traceInput is not null) System.Windows.Input.InputManager.Current.PreProcessInput -= traceInput;
+            main?.Close(); host?.Dispose();
+            File.WriteAllText(Path.Combine(output, "mouse-trace.json"), JsonSerializer.Serialize(inputTrace));
+            Application.Current.Shutdown(File.Exists(Path.Combine(output, "error.txt")) ? 1 : 0);
+        }
     }
 }
