@@ -4,7 +4,7 @@
     <UseWPF>true</UseWPF><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
     <AssemblyName>Aurora</AssemblyName><Title>Aurora</Title><Product>Aurora</Product><ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets/Aurora.ico</ApplicationIcon>
-    <Version>1.0.6</Version>
+    <Version>1.0.7</Version>
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="../ClearDesk.Core/ClearDesk.Core.csproj" /><ProjectReference Include="../ClearDesk.GatewayProtocol/ClearDesk.GatewayProtocol.csproj" /><ProjectReference Include="../Aurora.Tools/Aurora.Tools.csproj" /></ItemGroup>
   <ItemGroup><Compile Remove="CodexPlanner.cs;CodexLocalTools.cs" /></ItemGroup>
