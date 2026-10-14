@@ -6,17 +6,18 @@ using ClearDesk.GatewayProtocol;
 
 namespace Aurora.Gateway;
 
-public sealed class GatewayEngine(HttpClient http, GatewayOptions options, TokenLedger ledger, ProviderSettings? provider = null, ProviderModels? models = null) : IDisposable
+public sealed class GatewayEngine(HttpClient http, GatewayOptions options, TokenLedger? ledger, ProviderSettings? provider = null, ProviderModels? models = null, IPlanQuota? quota = null) : IDisposable
 {
     private readonly SemaphoreSlim _slots = new(8);
     private readonly ProviderSettings _provider = provider ?? new(options);
+    private readonly IPlanQuota _quota = quota ?? new LocalPlanQuota(ledger ?? throw new ArgumentNullException(nameof(ledger)));
     private readonly ProviderContinuation _continuation = new();
     private readonly ProviderModels _models = models ?? new(http);
     public async Task<GatewayReply> PlanAsync(string token, GatewayRequest request, CancellationToken cancellation)
-        => await PlanAsync(ledger.Resolve(token), request, cancellation);
+        => await PlanAsync((ledger ?? throw new InvalidOperationException("Use verified shared identity")).Resolve(token), request, cancellation);
     public async Task<GatewayReply> PlanAsync(LedgerAccess access, GatewayRequest request, CancellationToken cancellation, Func<string, Task>? progress = null)
     {
-        var account = ledger.Inspect(access);
+        var account = await _quota.InspectAsync(access, cancellation);
         GatewayValidation.Request(request);
         if (!account.Variants.Contains(request.Variant)) throw new GatewayFailure(403, "variant_forbidden", "令牌没有该档位权限。");
         var settings = _provider.Snapshot();
@@ -73,7 +74,7 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
             // artificial input/output minimum; the ledger still rejects exhausted accounts.
             var outputBudget = limits.MaxOutputTokens;
             var maximum = checked(inputBound + outputBudget);
-            reservation = ledger.ReserveRequest(access, request.Variant, maximum);
+            reservation = await _quota.ReserveAsync(access, request.Variant, maximum, cancellation);
             cancellation.ThrowIfCancellationRequested();
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
             var maxThinking = effort is "high" or "xhigh" or "max";
@@ -158,7 +159,7 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
         { throw new GatewayFailure(502, "invalid_response", "AI服务未返回有效计划，请稍后重试。"); }
         finally
         {
-            try { if (reservation is not null) ledger.Settle(reservation, usage, new(request.Variant, model, outcome, inputUsage, outputUsage)); }
+            try { if (reservation is not null) await _quota.SettleAsync(reservation, usage, new(request.Variant, model, outcome, inputUsage, outputUsage)); }
             finally { _slots.Release(); }
         }
     }

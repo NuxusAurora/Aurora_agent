@@ -29,6 +29,8 @@ public static class Program
         builder.Services.AddSingleton(sp => new AccountStore(options.DataDirectory, sp.GetRequiredService<TokenLedger>(), clock));
         builder.Services.AddSingleton(sp => new ApiKeyStore(options.DataDirectory, sp.GetRequiredService<AccountStore>(), sp.GetRequiredService<TokenLedger>(), clock));
         builder.Services.AddSingleton<GatewayCredentials>();
+        builder.Services.AddSingleton<MacBillingService>();
+        builder.Services.AddHostedService(sp => sp.GetRequiredService<MacBillingService>());
         builder.Services.AddSingleton(sp => new BrowserLoginStore(sp.GetRequiredService<AccountStore>(), clock));
         builder.Services.AddSingleton(sp => new ClientAccess(sp.GetRequiredService<AccountStore>(), clock));
         builder.Services.AddSingleton(sp => new AdminAccess(options.AdminKey, sp.GetRequiredService<AccountStore>(), clock));
@@ -87,6 +89,7 @@ public static class Program
             }
             await next(context);
         });
+        MacBillingService.Map(app);
         AdminSite.Map(app);
         BrowserLoginSite.Map(app);
         app.MapGet("/health", (ProviderSettings provider) => new { status = "ok", provider_configured = provider.Snapshot() is var snapshot && snapshot.Connection("light").Key is not null && snapshot.Connection("pro").Key is not null });

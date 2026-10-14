@@ -30,10 +30,11 @@ public sealed record UsageEvent(string Id, DateTimeOffset At, string TokenId, st
     string CredentialKind = "unknown", string? ApiKeyId = null, string? ApiKeyName = null);
 
 // One process owns the ledger. Every mutation is durable before it becomes observable.
-public sealed class TokenLedger : IDisposable
+public sealed partial class TokenLedger : IDisposable
 {
     private sealed record Entry(string Id, string Label, string Hash, DateTimeOffset ExpiresAt,
-        string[] Variants, long TokenLimit, long UsedTokens, Dictionary<string, long> Reservations, bool Revoked, UsageEvent[]? Usage = null, long ReminderThreshold = 10000);
+        string[] Variants, long TokenLimit, long UsedTokens, Dictionary<string, long> Reservations, bool Revoked, UsageEvent[]? Usage = null, long ReminderThreshold = 10000,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] ForeignOperation[]? ForeignOperations = null);
     private readonly string _path;
     private readonly FileStream _lease;
     private readonly object _gate = new();
@@ -54,13 +55,16 @@ public sealed class TokenLedger : IDisposable
             if (_entries.Length > 1000 || _entries.Any(e => e is null || e.Id is not { Length: 32 } || e.Hash is not { Length: 64 } ||
                 e.Label is not { Length: >= 1 and <= 80 } || e.TokenLimit < 0 || e.UsedTokens < 0 || e.ReminderThreshold is < 0 or > 1_000_000_000_000 ||
                 e.Variants is not { Length: >= 1 and <= 2 } || e.Variants.Any(v => v is not ("light" or "pro")) ||
-                e.Reservations is null || e.Reservations.Values.Any(v => v <= 0)) ||
-                _entries.Select(e => e.Id).Distinct().Count() != _entries.Length || _entries.Select(e => e.Hash).Distinct().Count() != _entries.Length)
+                e.Reservations is null || e.Reservations.Values.Any(v => v <= 0) || !ValidForeign(e)) ||
+                _entries.Select(e => e.Id).Distinct().Count() != _entries.Length || _entries.Select(e => e.Hash).Distinct().Count() != _entries.Length ||
+                _entries.Sum(e => e.ForeignOperations?.Length ?? 0) > 1000 ||
+                _entries.SelectMany(e => e.ForeignOperations ?? []).Select(o => o.Reservation.Id).Distinct().Count() != _entries.Sum(e => e.ForeignOperations?.Length ?? 0))
                 throw new InvalidDataException("令牌账本内容无效，拒绝重置额度。");
             // A prior process may have died after the upstream accepted a request.
             // Charge its conservative reservation; never replay or silently refund it.
             if (_entries.Any(e => e.Reservations.Count != 0)) Commit(_entries.Select(e => e with
                 { UsedTokens = checked(e.UsedTokens + e.Reservations.Values.Sum()), Reservations = [],
+                    ForeignOperations = e.ForeignOperations?.Select(o => o.Status == "pending" ? o with { Status = "interrupted", ChargedTokens = o.Reservation.Amount } : o).ToArray(),
                     Usage = [.. e.Usage ?? [], .. e.Reservations.Select(r => new UsageEvent(r.Key, _clock.GetUtcNow(), e.Id,
                         "unknown", "unknown", "interrupted", null, null, r.Value, true))] }).ToArray());
         }
@@ -159,7 +163,7 @@ public sealed class TokenLedger : IDisposable
     // A positive balance admits one request; estimation is no longer a minimum quota.
     public Reservation ReserveRequest(LedgerAccess access, string variant, long estimatedMaximum)
         => Reserve(access, variant, estimatedMaximum, true);
-    private Reservation Reserve(LedgerAccess access, string variant, long amount, bool admitPositiveBalance)
+    private Reservation Reserve(LedgerAccess access, string variant, long amount, bool admitPositiveBalance, string? foreignOperationId = null)
     {
         if (amount <= 0) throw new ArgumentOutOfRangeException(nameof(amount));
         lock (_gate)
@@ -175,9 +179,11 @@ public sealed class TokenLedger : IDisposable
             var now = _clock.GetUtcNow();
             while (times.TryPeek(out var time) && now - time >= TimeSpan.FromMinutes(1)) times.Dequeue();
             if (times.Count >= 30) throw new GatewayFailure(429, "rate_limit", "每个令牌每分钟最多30次请求。");
-            var id = Guid.NewGuid().ToString("N");
-            var next = _entries.ToArray(); next[index] = entry with { Reservations = new() { [id] = amount } }; Commit(next);
-            times.Enqueue(now); return new(entry.Id, id, amount, access.CredentialKind, access.ApiKeyId, access.ApiKeyName);
+            var id = foreignOperationId ?? Guid.NewGuid().ToString("N");
+            var reservation = new Reservation(entry.Id, id, amount, access.CredentialKind, access.ApiKeyId, access.ApiKeyName);
+            var next = _entries.ToArray(); next[index] = entry with { Reservations = new() { [id] = amount },
+                ForeignOperations = foreignOperationId is null ? entry.ForeignOperations : [.. entry.ForeignOperations ?? [], new(reservation, variant, now.AddMinutes(10))] }; Commit(next);
+            times.Enqueue(now); return reservation;
         }
     }
     public void Settle(Reservation reservation, long? actualUsage, UsageDetails? details = null)

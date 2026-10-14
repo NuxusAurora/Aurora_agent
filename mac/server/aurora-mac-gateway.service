@@ -1,0 +1,28 @@
+[Unit]
+Description=Aurora Mac gateway with shared account and quota authority
+After=network-online.target aurora-gateway.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=aurora-mac-gateway
+Group=aurora-mac-gateway
+WorkingDirectory=/opt/aurora-mac-gateway/current
+ExecStart=/opt/aurora-mac-gateway/current/Aurora.Gateway
+EnvironmentFile=/etc/aurora-mac-gateway/credentials.env
+Environment=AURORA_GATEWAY_DATA=/var/lib/aurora-mac-gateway
+Environment=AURORA_GATEWAY_URLS=http://127.0.0.1:5285
+Environment=AURORA_IDENTITY_URL=http://127.0.0.1:5286/
+Environment=DOTNET_EnableDiagnostics=0
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/aurora-mac-gateway
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

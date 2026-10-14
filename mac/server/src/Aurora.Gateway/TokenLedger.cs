@@ -16,11 +16,12 @@ public sealed record Reservation(string TokenId, string Id, long Amount, string 
 public sealed class LedgerAccess
 {
     internal string Id { get; }
+    internal string? ExternalCredential { get; }
     internal string CredentialKind { get; }
     internal string? ApiKeyId { get; }
     internal string? ApiKeyName { get; }
-    internal LedgerAccess(string id, string credentialKind = "legacy", string? apiKeyId = null, string? apiKeyName = null)
-    { Id = id; CredentialKind = credentialKind; ApiKeyId = apiKeyId; ApiKeyName = apiKeyName; }
+    internal LedgerAccess(string id, string credentialKind = "legacy", string? apiKeyId = null, string? apiKeyName = null, string? externalCredential = null)
+    { ExternalCredential = externalCredential; Id = id; CredentialKind = credentialKind; ApiKeyId = apiKeyId; ApiKeyName = apiKeyName; }
 }
 public sealed record UsageDetails(string Variant, string Model, string Outcome, long? InputTokens, long? OutputTokens);
 public sealed record QuotaUpdate(long TokenLimit);

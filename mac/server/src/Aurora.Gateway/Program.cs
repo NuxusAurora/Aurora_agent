@@ -24,19 +24,27 @@ public static class Program
             json.SerializerOptions.UnmappedMemberHandling = JsonData.Options.UnmappedMemberHandling;
             json.SerializerOptions.PropertyNameCaseInsensitive = false;
         });
+        var identityUrl = Environment.GetEnvironmentVariable("AURORA_IDENTITY_URL");
+        var shared = identityUrl is null ? null : new SharedIdentity(identityUrl, Environment.GetEnvironmentVariable("AURORA_MAC_FEDERATION_KEY") ?? "");
+        if (shared is not null) builder.Services.AddSingleton(shared);
+        if (shared is null)
+        {
         builder.Services.AddSingleton(_ => new TokenLedger(options.DataDirectory, clock));
-        builder.Services.AddSingleton(_ => new ProviderSettings(options, clock));
+
         builder.Services.AddSingleton(sp => new AccountStore(options.DataDirectory, sp.GetRequiredService<TokenLedger>(), clock));
         builder.Services.AddSingleton(sp => new ApiKeyStore(options.DataDirectory, sp.GetRequiredService<AccountStore>(), sp.GetRequiredService<TokenLedger>(), clock));
         builder.Services.AddSingleton<GatewayCredentials>();
         builder.Services.AddSingleton(sp => new BrowserLoginStore(sp.GetRequiredService<AccountStore>(), clock));
         builder.Services.AddSingleton(sp => new ClientAccess(sp.GetRequiredService<AccountStore>(), clock));
         builder.Services.AddSingleton(sp => new AdminAccess(options.AdminKey, sp.GetRequiredService<AccountStore>(), clock));
+        }
+        builder.Services.AddSingleton(_ => new ProviderSettings(options, clock));
         builder.Services.AddSingleton(_ => new HttpClient(upstream ?? new SocketsHttpHandler
             { AllowAutoRedirect = false, UseCookies = false }, true) { Timeout = Timeout.InfiniteTimeSpan });
         builder.Services.AddSingleton(sp => new ProviderModels(sp.GetRequiredService<HttpClient>()));
-        builder.Services.AddSingleton(sp => new GatewayEngine(sp.GetRequiredService<HttpClient>(), options, sp.GetRequiredService<TokenLedger>(), sp.GetRequiredService<ProviderSettings>(), sp.GetRequiredService<ProviderModels>()));
+        builder.Services.AddSingleton(sp => new GatewayEngine(sp.GetRequiredService<HttpClient>(), options, shared is null ? sp.GetRequiredService<TokenLedger>() : null, sp.GetRequiredService<ProviderSettings>(), sp.GetRequiredService<ProviderModels>(), shared));
         var app = builder.Build();
+        if (shared is not null) app.Lifetime.ApplicationStopped.Register(shared.Dispose);
         // Only trust the immediate loopback reverse proxy. Nginx replaces both
         // headers; public clients cannot claim loopback identity or HTTP origin.
         app.UseForwardedHeaders(new Microsoft.AspNetCore.Builder.ForwardedHeadersOptions
@@ -47,10 +55,13 @@ public static class Program
             RequireHeaderSymmetry = true
         });
         // Fail closed on a corrupt/locked ledger at startup, rather than first request.
+        if (shared is null)
+        {
         _ = app.Services.GetRequiredService<TokenLedger>();
         _ = app.Services.GetRequiredService<ProviderSettings>();
         _ = app.Services.GetRequiredService<AccountStore>();
         _ = app.Services.GetRequiredService<ApiKeyStore>();
+        }
         app.Use(async (context, next) =>
         {
             context.Response.Headers.CacheControl = "no-store";
@@ -65,7 +76,7 @@ public static class Program
                     failure?.Message ?? "请求无法完成，未返回可执行计划。"), JsonData.Options, context.RequestAborted);
             }
         });
-        app.Use(app.Services.GetRequiredService<AdminAccess>().Authorize);
+        if (shared is null) app.Use(app.Services.GetRequiredService<AdminAccess>().Authorize);
         app.Use(async (context, next) =>
         {
             if (context.Request.Path == "/v1/login" || context.Request.Path.StartsWithSegments("/v1/recovery") || context.Request.Path.StartsWithSegments("/auth") || context.Request.Path.StartsWithSegments("/client") || context.Request.Path.StartsWithSegments("/v1/browser-login"))
@@ -87,9 +98,14 @@ public static class Program
             }
             await next(context);
         });
+        if (shared is null)
+        {
         AdminSite.Map(app);
         BrowserLoginSite.Map(app);
-        app.MapGet("/health", (ProviderSettings provider) => new { status = "ok", platform = "macos", provider_configured = provider.Snapshot() is var snapshot && snapshot.Connection("light").Key is not null && snapshot.Connection("pro").Key is not null });
+        }
+        app.MapGet("/health", (ProviderSettings provider) => new { status = "ok", platform = "macos", identity_mode = shared is null ? "independent" : "shared", provider_configured = provider.Snapshot() is var snapshot && snapshot.Connection("light").Key is not null && snapshot.Connection("pro").Key is not null });
+        if (shared is null)
+        {
         app.MapPost("/admin/tokens", (IssueTokenRequest request, TokenLedger ledger) => Results.Json(ledger.Issue(request), JsonData.Options));
         app.MapGet("/admin/tokens", (TokenLedger ledger) => Results.Json(ledger.List(), JsonData.Options));
         app.MapPut("/admin/tokens/{id}", (string id, QuotaUpdate request, TokenLedger ledger) => Results.Json(ledger.UpdateLimit(id, request.TokenLimit), JsonData.Options));
@@ -105,9 +121,11 @@ public static class Program
             var quota = ledger.Inspect(credentials.Resolve(Bearer(context)));
             return Results.Json(new TokenReminderSnapshot(quota, quota.ReminderThreshold), JsonData.Options);
         });
-        app.MapPost("/v1/plan", async (HttpContext context, GatewayRequest request, GatewayEngine engine, GatewayCredentials credentials) =>
+        }
+        else app.Use((context, next) => shared.Proxy(context, next, app.Services.GetRequiredService<ProviderSettings>(), options.AdminKey));
+        app.MapPost("/v1/plan", async (HttpContext context, GatewayRequest request, GatewayEngine engine) =>
         {
-            var access = credentials.Resolve(Bearer(context));
+            var access = shared is null ? app.Services.GetRequiredService<GatewayCredentials>().Resolve(Bearer(context)) : await shared.ResolveAsync(Bearer(context), context.RequestAborted);
             GatewayValidation.Request(request);
             if (context.Request.GetTypedHeaders().Accept?.Any(value => value.MediaType == GatewayStreaming.MediaType) != true)
                 return Results.Json(await engine.PlanAsync(access, request, context.RequestAborted), JsonData.Options);
