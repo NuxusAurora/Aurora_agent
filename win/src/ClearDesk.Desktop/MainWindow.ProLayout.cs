@@ -1,6 +1,9 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
+using Microsoft.Win32;
 
 namespace ClearDesk.Desktop;
 
@@ -11,19 +14,20 @@ public partial class MainWindow
     {
         var pro = HasProSizing && _historyExpanded;
         var sidebar = pro && Width >= 720;
-        SidebarColumn.Width = new(sidebar ? 240 : 0);
+        SidebarColumn.Width = new(sidebar ? 284 : 0);
         ProSidebar.Visibility = sidebar ? Visibility.Visible : Visibility.Collapsed;
         VariantPicker.Width = pro ? 340 : double.NaN;
         VariantPicker.HorizontalAlignment = pro ? HorizontalAlignment.Right : HorizontalAlignment.Stretch;
         ProConversationTitle.Visibility = pro && Width >= 1000 ? Visibility.Visible : Visibility.Collapsed;
         ChatSurface.Padding = pro ? new Thickness(12, 8, 18, 16) : new Thickness(12, 1, 12, 1);
         HistoryPane.BorderThickness = pro ? new Thickness(0) : new Thickness(0, 0, 0, 1);
-        HistoryPane.Padding = pro ? new Thickness(20, 9, 20, 10) : new Thickness(0, 9, 0, 10);
-        HistoryPane.MaxWidth = pro ? 1100 : double.PositiveInfinity;
-        Composer.MaxWidth = pro ? 1000 : double.PositiveInfinity;
-        Composer.Margin = pro ? new Thickness(24, 0, 24, 0) : new Thickness(0);
-        Composer.Background = pro ? new SolidColorBrush(Color.FromRgb(51, 51, 51)) : Brushes.Transparent;
-        Composer.Padding = pro ? new Thickness(14, 12, 14, 8) : new Thickness(0);
+        HistoryPane.Padding = pro ? new Thickness(34, 4, 34, 8) : new Thickness(0, 9, 0, 10);
+        HistoryPane.MaxWidth = pro ? 980 : double.PositiveInfinity;
+        Composer.MaxWidth = pro ? 820 : double.PositiveInfinity;
+        Composer.Margin = pro ? new Thickness(24, 0, 24, 2) : new Thickness(0);
+        Composer.Background = pro ? (Brush)FindResource("PanelSurface") : Brushes.Transparent;
+        Composer.BorderThickness = pro ? new Thickness(1) : new Thickness(0);
+        Composer.Padding = pro ? new Thickness(12, 10, 10, 7) : new Thickness(0);
         ComposerToolbar.Height = new(pro ? 36 : 0);
         SendColumn.Width = new(pro ? 36 : 0);
         ProSend.Visibility = ProTaskStatus.Visibility = pro ? Visibility.Visible : Visibility.Collapsed;
@@ -69,4 +73,35 @@ public partial class MainWindow
     }
     private async void ProjectCommand_OnClick(object sender, RoutedEventArgs e)
     { if (sender is MenuItem { Tag: string command }) await RunRequestAsync(command); }
+    private void CreateProject_OnClick(object sender, RoutedEventArgs e)
+    {
+        NewProjectName.Text = ProjectNameText.Text;
+        CreateProjectOverlay.Visibility = Visibility.Visible;
+        NewProjectName.SelectAll();
+        NewProjectName.Focus();
+    }
+    private void CancelCreateProject_OnClick(object sender, RoutedEventArgs e)
+    {
+        CreateProjectOverlay.Visibility = Visibility.Collapsed;
+        Request.Focus();
+    }
+    private void ConfirmCreateProject_OnClick(object sender, RoutedEventArgs e)
+    {
+        var name = NewProjectName.Text.Trim();
+        if (name.Length == 0) { NewProjectName.Focus(); return; }
+        ProjectNameText.Text = name;
+        CreateProjectOverlay.Visibility = Visibility.Collapsed;
+        Request.Focus();
+    }
+    private void BrowseProjectFolder_OnClick(object sender, RoutedEventArgs e)
+    {
+        var picker = new OpenFolderDialog { Title = "选择项目文件夹", Multiselect = false };
+        if (Directory.Exists(NewProjectFolder.Text)) picker.InitialDirectory = NewProjectFolder.Text;
+        if (picker.ShowDialog(this) == true) NewProjectFolder.Text = picker.FolderName;
+    }
+    private void CreateProjectOverlay_OnPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape) { CancelCreateProject_OnClick(sender, e); e.Handled = true; }
+        else if (e.Key == Key.Enter) { ConfirmCreateProject_OnClick(sender, e); e.Handled = true; }
+    }
 }

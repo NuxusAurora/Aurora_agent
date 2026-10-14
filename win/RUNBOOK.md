@@ -302,7 +302,7 @@ rtk git push -u origin codex/desktop-agent-v01
 | src/ClearDesk.Core/IconGrid.cs | 与平台无关的网格、边界及占用区域避让 |
 | src/ClearDesk.Core/DesktopLooks.cs、Templates/builtin.json | 受约束模板/组件配置、布局展开、归一化捕获和纯 Dock 避让算法 |
 | src/ClearDesk.Desktop/App.xaml.cs | 平台组合入口、单实例、全局生命周期 |
-| src/ClearDesk.Desktop/MainWindow.xaml(.cs)、InputProbe.cs | 单个紧凑输入框、固定中心/独立角块的矢量标志、共享时钟同步周期局部缩放与变速、起转/恢复回位/清理、框内澄清/失败及实际 UI 状态验收 |
+| src/ClearDesk.Desktop/MainWindow.xaml(.cs)、MainWindow.ProLayout.cs、WorkWindowProbe.cs、InputProbe.cs | 单个紧凑输入框、Pro 工具轨/项目栏/工作区/创建项目浮层、固定中心/独立角块的矢量标志、共享时钟同步周期局部缩放与变速、起转/恢复回位/清理、框内澄清/失败及实际 UI 状态验收；Pro 视觉与交互用 `--work-smoke <独立目录>` 生成截图和 `work-ui.json` |
 | src/ClearDesk.Desktop/MainWindow.MessageExpansion.cs、MessageExpandProbe.cs | 全文与溢出测量、点击展开/收起、六边形提示和角块反转时钟、原生尺寸刷新回调及独立真实控件验收 |
 | src/ClearDesk.Desktop/MainWindow.ChatHistory.cs | 当前会话只读消息记录、记录区开合/滚动与关闭清理；通过已有 message-smoke 验收 |
 | src/ClearDesk.Desktop/DesktopLayer.cs 的 Reveal/VisibleBounds、MessageExpandProbe.cs | 聊天固定原生窗口及下沿圆角视口；message-smoke检查开合时窗口始终可见、原生大小不变、区域外排除及首帧输入固定，见 [重绘与可见性验证](docs/chat-redraw-visibility-verification.md) |

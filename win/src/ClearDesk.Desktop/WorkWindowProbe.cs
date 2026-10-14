@@ -128,6 +128,13 @@ internal static class WorkWindowProbe
             main.ProjectMore.Focus(); await Task.Delay(100);
             check(main.ProjectMore.Opacity == 1 && main.ProjectAdd.IsHitTestVisible, "project row keyboard focus reveals accessible actions");
             Capture(main, Path.Combine(output, "pro-project-actions.png"));
+            main.ProjectAdd.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(100);
+            check(main.CreateProjectOverlay.IsVisible && main.NewProjectName.IsKeyboardFocused,
+                "project add opens the focused create-project dialog");
+            Capture(main, Path.Combine(output, "pro-create-project.png"));
+            Descendants(main.CreateProjectOverlay).OfType<Button>().Single(button => button.Content?.ToString() == "取消")
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            check(!main.CreateProjectOverlay.IsVisible, "create-project dialog can be cancelled without changing task state");
             main.ProjectMore.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(100);
             check(main.ProjectActionsMenu.IsOpen && main.ProjectActionsMenu.Items.OfType<MenuItem>().Count() == 5, "project more action opens real current-task commands");
             main.ProjectActionsMenu.IsOpen = false;
