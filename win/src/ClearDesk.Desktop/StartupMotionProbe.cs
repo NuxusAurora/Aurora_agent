@@ -49,9 +49,9 @@ internal static class StartupMotionProbe
             var nativeHost = DesktopLayer.GetParent(hwnd);
             main.PrepareStartup(preferences, "测试用户");
             main.StartStartup(width => desktop.Reveal(main, main.PresentedHeight, width), true);
-            await Render(main, "sphere");
             Check(main.PresentedWidth == 44 && main.StartupSurface.Width == 32 && main.Request.Opacity == 0,
                 "launch begins as a 32 pixel sphere with hidden input");
+            await Render(main, "sphere");
             var previousWidth = main.PresentedWidth;
             var samples = 0;
             var timer = Stopwatch.StartNew();
