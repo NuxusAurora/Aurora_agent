@@ -32,7 +32,18 @@ public partial class MainWindow
         MarkToggle.ToolTip = pro ? "收起窗口" : null;
         Request.AcceptsReturn = pro;
         ProTaskStatus.Text = string.IsNullOrWhiteSpace(Status.Text) ? "Aurora-pro" : Status.Text;
-        ProTaskLabel.Text = _workFiles?.Snapshot?.Summary is { Length: > 0 } summary ? summary : "任务与成果";
+        var work = _workFiles?.Snapshot;
+        ProTaskLabel.Text = work?.Summary is { Length: > 0 } summary ? summary : "任务与成果";
+        ProTaskMeta.Text = work is null ? "待开始" : work.Status switch
+        {
+            "completed" => "已完成 · " + work.Artifacts.Length + " 个成果",
+            "cancelled" => "已取消",
+            "paused" => "已暂停",
+            "waiting" => "等待补充",
+            "interrupted" => "执行中断",
+            "running" => "执行中 · " + work.Stages.Count(stage => stage.Status == "done") + "/" + work.Stages.Length + " 阶段",
+            _ => "规划中"
+        };
         ProConversationTitle.Text = _workFiles?.Snapshot?.Summary is { Length: > 0 } title ? title : "新任务";
         ChatSurface.Background = (Brush)FindResource(pro ? "ProSurface" : "InputSurface");
     }

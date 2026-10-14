@@ -40,7 +40,7 @@ internal static class WorkWindowProbe
             window.Artifacts.SelectedIndex = 0;
             Check(window.Open.IsEnabled && window.Preview.IsEnabled && window.Save.IsEnabled, "observed artifact selection enables operations");
             Capture(window, Path.Combine(output, "work-results.png"));
-            window.Width = 520; window.Height = 420; await Task.Delay(150); window.UpdateLayout(); Capture(window, Path.Combine(output, "work-results-small.png"));
+            window.Width = 620; window.Height = 460; await Task.Delay(150); window.UpdateLayout(); Capture(window, Path.Combine(output, "work-results-small.png"));
             var rootPanel = (FrameworkElement)window.Content;
             Check(window.Save.TranslatePoint(new Point(0, window.Save.ActualHeight), rootPanel).Y <= rootPanel.ActualHeight + 1, "small window retains complete footer buttons");
             Check(window.ActualWidth <= SystemParameters.WorkArea.Width && window.ActualHeight <= SystemParameters.WorkArea.Height, "work window fits current DPI work area");
@@ -57,7 +57,7 @@ internal static class WorkWindowProbe
             _ = exported;
             window.Close(); window = null;
             Check(!Application.Current.Windows.Cast<Window>().Any(), "close disposes all result and preview windows");
-            Check(Math.Abs(new WindowSizePreferences(Path.Combine(output, "data"), "work-results").For(SystemParameters.WorkArea, 440, 320).Width - 520) < 1, "user result window size survives restart");
+            Check(Math.Abs(new WindowSizePreferences(Path.Combine(output, "data"), "work-results").For(SystemParameters.WorkArea, 560, 400).Width - 620) < 1, "user result window size survives restart");
             await CheckProSize(output, work, Check);
             File.WriteAllText(Path.Combine(output, "work-ui.json"), JsonSerializer.Serialize(new { passed = true, checks }));
         }
@@ -124,6 +124,7 @@ internal static class WorkWindowProbe
             await Task.Delay(250);
             Capture(main, Path.Combine(output, "pro-chat.png"));
             check(main.ProSidebar.Visibility == Visibility.Visible && main.ProjectMore.Opacity == 0 && !main.ProjectMore.IsHitTestVisible, "Codex-style sidebar hides project actions at rest");
+            check(main.ProTaskLabel.Text == "季度报告" && main.ProTaskMeta.Text == "已完成 · 3 个成果", "Pro sidebar shows current task phase and result count without task history");
             main.ProjectMore.Focus(); await Task.Delay(100);
             check(main.ProjectMore.Opacity == 1 && main.ProjectAdd.IsHitTestVisible, "project row keyboard focus reveals accessible actions");
             Capture(main, Path.Combine(output, "pro-project-actions.png"));
