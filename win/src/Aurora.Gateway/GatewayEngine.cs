@@ -6,12 +6,12 @@ using ClearDesk.GatewayProtocol;
 
 namespace Aurora.Gateway;
 
-public sealed class GatewayEngine(HttpClient http, GatewayOptions options, TokenLedger ledger, ProviderSettings? provider = null) : IDisposable
+public sealed class GatewayEngine(HttpClient http, GatewayOptions options, TokenLedger ledger, ProviderSettings? provider = null, ProviderModels? models = null) : IDisposable
 {
     private readonly SemaphoreSlim _slots = new(8);
     private readonly ProviderSettings _provider = provider ?? new(options);
     private readonly ProviderContinuation _continuation = new();
-    private readonly ProviderModels _models = new(http, options.Upstream);
+    private readonly ProviderModels _models = models ?? new(http);
     public async Task<GatewayReply> PlanAsync(string token, GatewayRequest request, CancellationToken cancellation)
         => await PlanAsync(ledger.Resolve(token), request, cancellation);
     public async Task<GatewayReply> PlanAsync(LedgerAccess access, GatewayRequest request, CancellationToken cancellation)
@@ -20,8 +20,14 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
         GatewayValidation.Request(request);
         if (!account.Variants.Contains(request.Variant)) throw new GatewayFailure(403, "variant_forbidden", "令牌没有该档位权限。");
         var settings = _provider.Snapshot();
-        if (string.IsNullOrWhiteSpace(settings.Key)) throw new GatewayFailure(503, "provider_not_configured", "服务端尚未配置DeepSeek密钥。");
-        const string model = "deepseek-flash";
+        var connection = settings.Connection(request.Variant);
+        var route = request.Variant == "pro" ? settings.Pro : settings.Light;
+        if (string.IsNullOrWhiteSpace(connection.Key)) throw new GatewayFailure(503, "provider_not_configured", "所选模型尚未配置 API 密钥。");
+        var model = connection.Model;
+        // Legacy tool clients cannot carry DeepSeek reasoning continuation.
+        var effort = connection.Format == "deepseek" && request.LocalToolsAvailable && !request.DesktopCreationAvailable ? "none" : route.Effort;
+        var binding = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(
+            connection.Upstream + "\n" + connection.Key + "\n" + model + "\n" + connection.Format + "\n" + effort)));
         if (!await _slots.WaitAsync(0, cancellation)) throw new GatewayFailure(429, "busy", "网关当前请求已满。");
         Reservation? reservation = null;
         long? usage = 0;
@@ -34,8 +40,12 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
             foreach (var turn in request.ToolHistory ?? [])
             {
                 var assistant = new Dictionary<string, object?> { ["role"] = "assistant", ["content"] = null, ["tool_calls"] = turn.Calls.Select(LocalTools.Wire).ToArray() };
-                if (turn.ProviderContinuation is { } continuation) assistant["reasoning_content"] = _continuation.Open(continuation, request, turn.Calls, access.Id);
-                else if (request.DesktopCreationAvailable) assistant["reasoning_content"] = "";
+                if (turn.ProviderContinuation is { } continuation)
+                {
+                    var reasoning = _continuation.Open(continuation, request, turn.Calls, access.Id, binding);
+                    if (connection.Format == "deepseek") assistant["reasoning_content"] = reasoning;
+                }
+                else if (request.DesktopCreationAvailable && connection.Format == "deepseek") assistant["reasoning_content"] = "";
                 messages.Add(assistant);
                 foreach (var result in turn.Results)
                     messages.Add(new { role = "tool", tool_call_id = result.Id, content = JsonSerializer.Serialize(result with { Image = null }, ClearDesk.Core.JsonData.Options) });
@@ -53,12 +63,12 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
             foreach (var turn in request.ToolHistory ?? [])
             {
                 textBound.Add(turn.Calls); textBound.Add(turn.Results.Select(result => result with { Image = null }));
-                if (turn.ProviderContinuation is { } value) textBound.Add(_continuation.Open(value, request, turn.Calls, access.Id));
+                if (turn.ProviderContinuation is { } value) textBound.Add(_continuation.Open(value, request, turn.Calls, access.Id, binding));
             }
             var imageCount = request.ToolHistory?.Sum(turn => turn.Results.Count(result => result.Image is not null)) ?? 0;
             var inputBound = checked(Encoding.UTF8.GetByteCount(JsonSerializer.Serialize(textBound)) + imageCount * 2048L +
                 (toolsEnabled ? Encoding.UTF8.GetByteCount(JsonSerializer.Serialize(definitions)) : 0) + 1024L);
-            var limits = await _models.GetAsync(model, settings.Key, cancellation);
+            var limits = await _models.GetAsync(connection, cancellation);
             // The provider owns its output limit. Low balance is a reminder, not an
             // artificial input/output minimum; the ledger still rejects exhausted accounts.
             var outputBudget = limits.MaxOutputTokens;
@@ -66,17 +76,18 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
             reservation = ledger.ReserveRequest(access, request.Variant, maximum);
             cancellation.ThrowIfCancellationRequested();
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-            var maxThinking = request.Variant == "pro" && (request.DesktopCreationAvailable || !request.LocalToolsAvailable);
+            var maxThinking = effort is "high" or "xhigh" or "max";
             timeout.CancelAfter(TimeSpan.FromSeconds(maxThinking ? options.MaxThinkingTimeoutSeconds : options.TimeoutSeconds));
-            using var message = new HttpRequestMessage(HttpMethod.Post, new Uri(options.Upstream, "chat/completions"));
-            message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", settings.Key);
+            using var message = new HttpRequestMessage(HttpMethod.Post, new Uri(new Uri(connection.Upstream), "chat/completions"));
+            message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", connection.Key);
             var body = new Dictionary<string, object?>
             {
                 ["model"] = model, ["messages"] = messages,
-                ["response_format"] = new { type = "json_object" }, ["thinking"] = new { type = request.DesktopCreationAvailable || !request.LocalToolsAvailable ? "enabled" : "disabled" },
-                ["reasoning_effort"] = request.DesktopCreationAvailable || !request.LocalToolsAvailable ? request.Variant == "pro" ? "max" : "low" : "none",
-                ["max_tokens"] = outputBudget, ["stream"] = false
+                ["response_format"] = new { type = "json_object" }, ["stream"] = false
             };
+            body[connection.Format == "openai" ? "max_completion_tokens" : "max_tokens"] = outputBudget;
+            if (effort != "default") body["reasoning_effort"] = effort;
+            if (connection.Format == "deepseek" && effort != "default") body["thinking"] = new { type = effort == "none" ? "disabled" : "enabled" };
             if (toolsEnabled) body["tools"] = definitions;
             message.Content = JsonContent.Create(body);
             // Once send begins, failures may still have been billed by the provider.
@@ -93,7 +104,7 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
                         (errorText.Contains("length", StringComparison.OrdinalIgnoreCase) || errorText.Contains("exceed", StringComparison.OrdinalIgnoreCase)))
                     { usage = 0; throw new GatewayFailure(413, "model_context_exceeded", "当前对话超出模型上下文窗口；本地记录与记忆已保留。"); }
                 }
-                throw new GatewayFailure(502, "upstream_failed", "DeepSeek请求失败，请检查服务端账户、密钥或模型配置。");
+                throw new GatewayFailure(502, "upstream_failed", "模型请求失败，请检查 API 地址、密钥、模型与推理等级。");
             }
             await using var responseInput = await response.Content.ReadAsStreamAsync(timeout.Token);
             using var document = await JsonDocument.ParseAsync(responseInput, cancellationToken: timeout.Token);
@@ -117,7 +128,7 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
                 if (parsed.Any(call => previousIds?.Contains(call.Id) == true)) throw new InvalidDataException("AI重复请求已经执行的工具。");
                 timeout.Token.ThrowIfCancellationRequested();
                 var sealedReasoning = request.DesktopCreationAvailable ? _continuation.Seal(
-                    answer.TryGetProperty("reasoning_content", out var reasoning) && reasoning.ValueKind == JsonValueKind.String ? reasoning.GetString()! : "", request, parsed, access.Id) : null;
+                    connection.Format == "deepseek" && answer.TryGetProperty("reasoning_content", out var reasoning) && reasoning.ValueKind == JsonValueKind.String ? reasoning.GetString()! : "", request, parsed, access.Id, binding) : null;
                 outcome = "success"; return new(new("", []), totalTokens, parsed, sealedReasoning);
             }
             if (finish.GetString() == "length") throw new GatewayFailure(413, "model_context_exceeded", "模型已达到上下文或可用输出上限；本地记录与记忆已保留，未执行不完整计划。");
@@ -146,5 +157,5 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
             finally { _slots.Release(); }
         }
     }
-    public void Dispose() { _slots.Dispose(); _continuation.Dispose(); _models.Dispose(); }
+    public void Dispose() { _slots.Dispose(); _continuation.Dispose(); if (models is null) _models.Dispose(); }
 }

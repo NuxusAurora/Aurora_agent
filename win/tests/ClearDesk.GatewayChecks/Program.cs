@@ -75,6 +75,8 @@ if (args.Length == 2 && args[0] is "--site-preview" or "--setup-preview")
     await preview.StartAsync(); File.WriteAllText(Path.Combine(previewDirectory,"site-url.txt"),preview.Urls.Single()+"/test-login");
     await preview.WaitForShutdownAsync(); return;
 }
+if (args is ["--model-routing", var modelsRoot]) { await ModelRoutingChecks.Run(modelsRoot, (ok, label) => { if (!ok) throw new Exception(label); Console.WriteLine("PASS " + label); }); return; }
+if (args is ["--model-routing-preview", var modelsPreview]) { await ModelRoutingChecks.Preview(modelsPreview); return; }
 var root = Path.GetFullPath(args.Single());
 Directory.CreateDirectory(root);
 var passed = new List<string>();
@@ -274,6 +276,7 @@ using (var noKeyLedger=new TokenLedger(Path.Combine(root,"no-key")))
     Check(noKeyLedger.Inspect(unused.Token).UsedTokens==0 && noKeyLedger.Inspect(unused.Token).ReservedTokens==0,"unconfigured provider leaves token balance intact");
 }
 await AdminChecks.Run(root, Check);
+await ModelRoutingChecks.Run(root, Check);
 await CreationGatewayChecks.Run(root, Check);
 File.WriteAllText(Path.Combine(root,"results.json"),JsonSerializer.Serialize(new { passed=passed.Count,checks=passed,real_deepseek=false },new JsonSerializerOptions { WriteIndented=true }));
 Console.WriteLine($"{passed.Count} checks passed; mock provider only.");
