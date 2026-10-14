@@ -37,6 +37,7 @@ public partial class MainWindow : Window
         InitializeAgentVariant(variants);
         if (warning != "") RecordChat("Aurora", warning);
         InitializeMessageExpansion();
+        InitializeTypingMotion();
         ShowConversationWarning();
         Loaded += (_, _) => Request.Focus();
         Closed += (_, _) => { CloseMessageExpansion(); ResetMark(); };
@@ -56,6 +57,7 @@ public partial class MainWindow : Window
     }
     public async Task<(ActionPlan? Plan, ExecutionReport? Report)> RunRequestAsync(string text)
     {
+        StopTypingMotion();
         text = text.Trim();
         if (text.Length == 0) return (null, null);
         if (_recoveryOpen) { ShowExternalError("请先关闭恢复窗口，再执行新的操作。"); return (null, null); }

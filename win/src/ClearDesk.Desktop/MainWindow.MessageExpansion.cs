@@ -120,6 +120,7 @@ public partial class MainWindow
 
     private void MarkToggle_OnClick(object sender, RoutedEventArgs e)
     {
+        StopTypingMotion();
         // Preserve the angle in the retained frame before native resize/render synchronization.
         var from = ThinkingRotation.Angle;
         RefreshMessageExpansion();
@@ -149,7 +150,7 @@ public partial class MainWindow
 
     private void RefreshMessageHint()
     {
-        var hint = _messageOverflow && !_historyExpanded && !IsBusy && !IsVariantTransitioning;
+        var hint = _messageOverflow && !_historyExpanded && !IsBusy && !IsVariantTransitioning && TypingMotionClean;
         if (!hint || !SystemParameters.ClientAreaAnimation)
         {
             StopMessageHint();

@@ -35,12 +35,13 @@
   for (const mark of marks) mark.style.transform = `rotate(${angle}deg)`;
   frame = requestAnimationFrame(tick);
  }
- function input(event) {
-  if (!active || document.hidden || reduced.matches) return;
-  const field = event.target;
-  if (!(field instanceof Element) || field.matches(":disabled") || field.readOnly) return;
+ function editableField(field) {
+  if (!(field instanceof Element) || field.matches(":disabled") || field.readOnly) return false;
   const textInput = field instanceof HTMLInputElement && ["text", "search", "email", "url", "tel", "password", "number"].includes(field.type);
-  if (!textInput && !(field instanceof HTMLTextAreaElement) && !field.isContentEditable) return;
+  return textInput || field instanceof HTMLTextAreaElement || field.isContentEditable;
+ }
+ function input(event) {
+  if (!active || document.hidden || reduced.matches || !editableField(event.target)) return;
   const now = performance.now(), interval = lastInput === null ? Infinity : now - lastInput;
   // Autofill bursts and duplicate IME commit events count as one input impulse.
   if (interval < 12) return;
@@ -54,7 +55,7 @@
  }
  document.addEventListener("input", input);
  document.addEventListener("submit", reset, true);
- document.addEventListener("focusout", reset);
+ document.addEventListener("focusout", event => { if (!editableField(event.relatedTarget)) reset(); });
  document.addEventListener("visibilitychange", () => { if (document.hidden) reset(); });
  window.addEventListener("blur", reset);
  window.addEventListener("pagehide", () => { active = false; reset(); });

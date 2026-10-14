@@ -1,5 +1,9 @@
 # 运行说明
 
+## 桌面打字动效
+
+Windows桌面输入条的Aurora标志随打字节奏旋转，停输入后减速并回到原始朝向；light/pro均支持，思考、模式切换和聊天点击优先。显示层入口为`src/ClearDesk.Desktop/MainWindow.TypingMotion.cs`与`MainWindow.xaml`的独立整体Transform。候选完整包和单文件在`artifacts/desktop-typing-motion/`，未覆盖其他任务正在更新的正式包；`--typing-smoke`、复验、预览及生命周期证据见[桌面打字动效验证](docs/desktop-typing-motion-verification.md)。
+
 <!-- aurora-chat-restraint-selection:start -->
 ## 问候与文字选择
 

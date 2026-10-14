@@ -43,6 +43,7 @@ public partial class MainWindow
         try
         {
             _variants.Select(target);
+            StopTypingMotion();
             StopMessageMotion();
             ResetMark();
             StartVariantMotion(animate);

@@ -50,6 +50,38 @@ test("typing during the return continues from the current angle", () => {
  f.advance(16); assert.ok(Math.abs((f.angle() - before + 540) % 360 - 180) < 5);
  f.advance(2600); assert.equal(f.frames.size, 0); assert.equal(f.angle(), 0);
 });
+test("moving between editable inputs preserves angle and the shared animation", () => {
+ const f = fixture(); f.emit("input", {target:f.input}); f.advance(160);
+ const before = f.angle(), next = new f.Input(); next.type = "password";
+ Object.defineProperty(next, "value", {get() {throw new Error("read password");}});
+ f.emit("focusout", {target:f.input, relatedTarget:next});
+ assert.equal(f.frames.size, 1); assert.equal(f.angle(), before);
+ f.advance(16); assert.ok(Math.abs((f.angle() - before + 540) % 360 - 180) < 5);
+ f.emit("input", {target:next}); f.advance(100); assert.ok(f.angle() > before);
+ f.advance(2600); assert.equal(f.frames.size, 0); assert.equal(f.angle(), 0);
+});
+test("tabbing during the return preserves easing for textarea and editable content", () => {
+ for (const kind of ["textarea", "contenteditable"]) {
+  const f = fixture(); f.emit("input", {target:f.input}); f.advance(1840);
+  const next = kind === "textarea" ? new f.Textarea() : new f.Element();
+  if (kind === "contenteditable") next.isContentEditable = true;
+  const before = f.angle(); f.emit("focusout", {target:f.input, relatedTarget:next});
+  assert.equal(f.frames.size, 1); assert.equal(f.angle(), before);
+  f.advance(16); assert.ok(Math.abs((f.angle() - before + 540) % 120 - 60) < 5);
+  f.advance(1000); assert.equal(f.frames.size, 0); assert.equal(f.angle(), 0);
+ }
+});
+test("focus leaving editable fields still cleans up for non-text, readonly and disabled destinations", () => {
+ for (const kind of ["button", "readonly", "disabled", "checkbox", "none"]) {
+  const f = fixture(); f.emit("input", {target:f.input}); f.advance(160);
+  const next = kind === "none" ? null : kind === "button" ? new f.Element() : new f.Input();
+  if (kind === "readonly") next.readOnly = true;
+  if (kind === "disabled") next.matches = () => true;
+  if (kind === "checkbox") next.type = "checkbox";
+  f.emit("focusout", {target:f.input, relatedTarget:next});
+  assert.equal(f.frames.size, 0); assert.equal(f.angle(), 0);
+ }
+});
 test("fast input turns substantially faster than slow input", () => {
  function distance(interval) { const f = fixture(); for(let i = 0; i < 2400 / interval; i++) {f.emit("input", {target:f.input}); f.advance(interval);} f.emit("input", {target:f.input}); const start = f.angle(); f.advance(100); return (f.angle() - start + 360) % 360; }
  assert.ok(distance(100) > distance(600) * 2);

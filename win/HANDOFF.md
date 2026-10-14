@@ -1,6 +1,8 @@
 # Handoff
 
 ## Completed
+- 2026-10-13 网页输入切框修复：focusout移到另一个可编辑输入框时保留同一旋转/减速/回位，离开输入区及原生命周期继续清理。新增回归先重现后修复，19项与实际浏览器鼠标/Tab切框通过，解耦复查通过；证据及未部署状态见[网页输入动效](docs/logo-motion-verification.md#输入框切换修复2026-10-13)。
+- 2026-10-13 桌面打字图标旋转：Windows输入条沿用网页输入节奏，快打加速、停输减速并归位，light/pro及原动画优先、取消/关闭清理保持。完整包和单文件各24项专项、聊天开合/模式/活动关闭回归及WPF预览通过，解耦复查通过。独立候选在artifacts/desktop-typing-motion；未覆盖正在发布任务的正式包，入口、证据与系统减少动画真实切换限制见[桌面打字动效](docs/desktop-typing-motion-verification.md)。
 <!-- aurora-chat-restraint-selection:start -->
 - 2026-10-13 问候与文字选择：问候只回复“早上好，指挥官。”，不主动推荐任务，普通已答复对话不留待继续状态；聊天正文可选中/复制且只读。356网关/30持续任务、14个真实Flash样本及实际WPF选中高亮/滚动/输入/96帧开合/关闭通过，解耦复查通过。独立完整客户端/网关候选在artifacts/chat-restraint-selection，未替换运行版或部署生产，其他活动改动保留；来源、命令及模型采样保留项见[问候与文字选择](docs/chat-restraint-selection-verification.md)。
 <!-- aurora-chat-restraint-selection:end -->
