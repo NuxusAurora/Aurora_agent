@@ -1,5 +1,11 @@
 # 运行说明
 
+<!-- aurora-all-features-release:start -->
+## 当前完整正式版（2026-10-13）
+
+现用`artifacts/app/Aurora.exe`、`artifacts/exe/Aurora.exe`与生产网关已同步6059aa6完整功能，包含长期记忆/完整对话与新对话归档、可选恢复、启动与自然停正动效、登录品牌窗、问候与文字选择，以及已有组件/工具/浏览器/账号-key/图表功能。入口、独立复验命令、数据备份和实际运行证据集中见[全功能正式发布](docs/all-features-release-verification.md)；下文「候选」「未部署」仅表示对应任务当时状态。
+<!-- aurora-all-features-release:end -->
+
 <!-- aurora-memory-library:start -->
 ## 对话与长期记忆
 

@@ -1,5 +1,11 @@
 # Aurora账号与DeepSeek网关
 
+<!-- aurora-all-features-release:start -->
+## 当前全功能正式服务（2026-10-13）
+
+`current`现指向`aurora-gateway-upload-all-features-20261013-6059aa6`，Windows两包同步；记忆候选/模型规格/完整对话与全部此前已完成接口已上线。服务active、health正常，只监听回环5284；原账号/额度/provider数据保持，原DPAPI凭据认证通过。真实记忆保存、跨进程询问、更正、遗忘与代码排除已采样通过。受保护备份、实际用量、部署脚本和验收限制见[全功能正式发布](all-features-release-verification.md)。下文旧发布路径及未部署说明保留为历史，不代表当前服务。
+<!-- aurora-all-features-release:end -->
+
 <!-- aurora-memory-library:start -->
 ## 对话长度与记忆候选
 

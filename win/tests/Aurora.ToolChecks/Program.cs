@@ -71,8 +71,12 @@ if (OperatingSystem.IsWindows())
     var encoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(childScript));
     var childPid = Path.Combine(runtime.Workspace, "child.pid");
     var command = "$child = Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList '-NoProfile','-EncodedCommand','" + encoded + "' -WindowStyle Hidden -PassThru; [IO.File]::WriteAllText('child.pid', [string]$child.Id); Start-Sleep -Seconds 60";
-    using var cancelled = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-    try { await runtime.ExecuteAsync("只在验收目录测试取消进程树", Call("run_shell", new { script = command, working_directory = "." }), cancelled.Token); Check(false, "cancel shell"); }
+    using var cancelled = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+    var descendantRun = runtime.ExecuteAsync("只在验收目录测试取消进程树", Call("run_shell", new { script = command, working_directory = "." }), cancelled.Token);
+    // Exercise cancellation of a running child even when PowerShell cold startup exceeds three seconds.
+    for (var attempt = 0; attempt < 400 && !File.Exists(childPid) && !descendantRun.IsCompleted; attempt++) await Task.Delay(50);
+    cancelled.Cancel();
+    try { await descendantRun; Check(false, "cancel shell"); }
     catch (OperationCanceledException)
     {
         Check(File.Exists(childPid), "cancel fixture actually started a descendant");
