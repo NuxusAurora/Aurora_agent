@@ -32,3 +32,7 @@ rtk proxy dotnet <独立构建目录>/bin/ClearDesk.Desktop/release/Aurora.dll -
 ## 解耦复查
 
 通过（范围为本次及直接调用链）：Core 只提供可选计划进度回调和插话命令；Protocol 定义流事件/读流及计划校验，未拥有执行器；Gateway 拥有供应商 SSE、额度和传输；Planner/TaskJournal 拥有任务续接与真实步骤；WPF 拥有临时显示行和待输入队列，未穿透任务内部状态。无新增反向依赖、全局事件总线或订阅清理责任。输入可替换 HttpMessageHandler、工具运行时、存储和界面 fixture 独立验证。取消、提前断流、关闭、未知效果与旧回调分别有行为证据。
+
+## 1.0.7 客户端与网关发布准备
+
+用户已要求发布服务器、本机保持旧版并自行点击更新验收。服务器客户端基线为1.0.6；本机运行1.0.5/PID11088，app/exe备用路径仍1.0.2。本次递增1.0.7，继承main 76bdede已验证的流式、插话及一键批准；候选与发布证据独立保存到 `win/artifacts/client-updates/1-0-7-streaming-20261014/`。网关需另行部署完整Linux x64包并保留双协议、配置和用户数据；准备记录不表示已发布。
