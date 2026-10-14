@@ -1,5 +1,9 @@
 # Handoff
 
+<!-- aurora-pro-work:start -->
+- Windows Pro阶段1–3、Codex参考界面/默认全屏、项目操作悬停、昵称和主题色已实现。能力边界、验证、解耦和未部署状态集中见[工作能力验证](docs/pro-work-verification.md)。
+<!-- aurora-pro-work:end -->
+
 <!-- aurora-streaming-steering:start -->
 - 2026-10-14 Windows 1.0.7与配套流式网关已发布111.229.103.70，源码cf75452；两项部署成功回执及自动检查通过。本机仍1.0.5/PID11088，现用及备用程序摘要保持。流式当前动作、插话、一键批准、发布证据和回退集中见[流式与插话验证](docs/streaming-steering-verification.md)。用户自行点击「更多功能→更新」安装验收，无需回传确认。
 <!-- aurora-streaming-steering:end -->

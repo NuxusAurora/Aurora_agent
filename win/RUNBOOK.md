@@ -1,5 +1,9 @@
 # 运行说明
 
+<!-- aurora-pro-work:start -->
+Pro完整任务/Word、Excel、PPT成果及「更多功能→个性化」的入口、源码、独立复建和验收见[工作能力验证](docs/pro-work-verification.md)。本功能尚未部署网关或替换现用客户端。
+<!-- aurora-pro-work:end -->
+
 <!-- aurora-streaming-steering:start -->
 客户端1.0.7与配套流式网关已发布；本机1.0.5保持，用户通过「更多功能→更新」手动安装。源码入口、兼容、复建、成功回执与回退见[流式与插话验证](docs/streaming-steering-verification.md)；候选验收入口为 `--streaming-steering-smoke <独立目录>`。
 <!-- aurora-streaming-steering:end -->
