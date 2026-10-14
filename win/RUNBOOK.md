@@ -1,5 +1,11 @@
 # 运行说明
 
+<!-- aurora-idle-hints:start -->
+## 空闲小提示
+
+Windows空闲5分钟后显示一条提示，12秒自动收起，点×或开始输入立即隐藏；每次连续空闲只显示一次，轮换新对话省Token、创建小组件及「小提示不会消耗 Token」。全部本地显示，不调用模型。入口`MainWindow.IdleHints.cs`/`IdleHintSchedule.cs`，候选`artifacts/idle-hints/app/Aurora.exe`；`--idle-hints-smoke`、53项检查、实际预览和桌面挂载保留项见[空闲提示验证](docs/idle-hints-verification.md)。本次未替换正式运行包。
+<!-- aurora-idle-hints:end -->
+
 <!-- aurora-all-features-release:start -->
 ## 当前完整正式版（2026-10-13）
 
