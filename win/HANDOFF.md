@@ -1,5 +1,9 @@
 # Handoff
 
+<!-- aurora-thinking-forward-stop:start -->
+- 2026-10-13 回复结束回转定位并修复：旧SettleMarkAsync选择最近正位，前半段会反转；改为前方对称正位。独立完整包/单文件各12个light/pro收尾相位与27项打字/关闭检查通过，最新main组合复验及交付范围见[请求同向归位](docs/thinking-forward-stop-verification.md)。当前运行客户端尚未替换。
+<!-- aurora-thinking-forward-stop:end -->
+
 <!-- aurora-desktop-organization:start -->
 ## 整理桌面�?026-10-13�?
 已实现先问风格、真实近期软件底栏、任务栏自动隐藏及工�?组件结果合并汇报，用户附加要求优先。Core137、工�?0、AgentLoop84、网�?22项及Windows20项检查通过，实际WPF汇报已预览；结构复查通过，有近期记录覆盖/真实模型端到端保留项。完整候选和证据位于artifacts/desktop-organization/，未替换运行客户端或部署生产；下一步为配套版本部署后的真实模型整桌验收。入口和限制集中见[整理桌面验证](docs/desktop-organization-verification.md)，保留其他活动任务改动�?<!-- aurora-desktop-organization:end -->
