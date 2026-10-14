@@ -49,6 +49,7 @@ public partial class App : Application
         if (e.Args is ["--agent-visual-fixture", var visualFixture]) { AgentInteractionProbe.ShowFixture(Path.GetFullPath(visualFixture)); return; }
         if (e.Args is ["--agent-interaction-smoke", var interactionOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = AgentInteractionProbe.RunAsync(Path.GetFullPath(interactionOutput)); return; }
         if (e.Args is ["--taskbar-smoke", var taskbarOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = TaskbarAvoidanceProbe.RunAsync(Path.GetFullPath(taskbarOutput)); return; }
+        if (e.Args is ["--work-smoke", var workOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = WorkWindowProbe.RunAsync(Path.GetFullPath(workOutput)); return; }
         if (e.Args is ["--idle-hints-smoke", var idleOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = IdleHintProbe.RunAsync(Path.GetFullPath(idleOutput)); return; }
         if (e.Args is ["--more-functions-smoke", var moreOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = MoreFunctionsProbe.RunAsync(Path.GetFullPath(moreOutput)); return; }
         if (e.Args is ["--recovery-smoke", var recoveryOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = RecoveryProbe.RunAsync(Path.GetFullPath(recoveryOutput)); return; }
@@ -114,6 +115,8 @@ public partial class App : Application
             var controller = new DesktopController(state, screen, new RecoveryStateStore(store, dataRoot, settingsRecovery), _host, external, Reserved, () => WindowsWallpaper.CurrentLayout(screen));
             nativeWallpaper.BindLayout(() => controller.Snapshot, () => screen, Reserved);
             var variants = new AgentVariantPreferences(dataRoot, _recovery);
+            var workFiles = new Aurora.Work.WorkWorkspace(dataRoot);
+            try { workFiles.LoadLatest(); } catch (Exception error) when (error is IOException or InvalidDataException or System.Text.Json.JsonException) { warning += "\n工作记录无法读取；原文件保留。"; }
             IPlanner CreatePlanner(GatewaySettings? gateway)
             {
                 if (gateway is null) return new UnavailableGatewayPlanner("请打开「登录」，登录账号或使用 API key。");
@@ -121,7 +124,7 @@ public partial class App : Application
                     { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
                 _browserTools ??= new(dataRoot, Path.Combine(dataRoot, "agent-workspace"), Dispatcher);
                 _nativeTools ??= new(dataRoot, ApproveToolAsync, new IsolatedDesktopTools(Path.Combine(dataRoot, "agent-workspace")), ToolProtectedRoots(), wallpaper: wallpaper, recovery: _recovery, browser: _browserTools,
-                    organization: new DesktopOrganizationTools(entries, _looks, Dispatcher, _recovery));
+                    organization: new DesktopOrganizationTools(entries, _looks, Dispatcher, _recovery), work: workFiles);
                 return new GatewayPlanner(new(_gatewayHttp, gateway.Endpoint, gateway.Token), dataRoot,
                     () => variants.Current, icons.DescribeConfiguration, _looks.DescribeConfiguration, entries.Ids, tools: _nativeTools);
             }
@@ -135,6 +138,12 @@ public partial class App : Application
             }
             var inputScreen = messageTest ? screen with { Height = Math.Max(240, screen.Height / 2) } : screen;
             var window = new MainWindow(controller, _host, planner, inputScreen, warning, variants, new ChatHistoryStore(dataRoot));
+            window.BindProWindowSize(new(dataRoot, "pro-chat"));
+            window.BindWorkFiles(workFiles, async (id, path, cancellation) =>
+            {
+                if (_nativeTools is null) throw new InvalidOperationException("请先登录。");
+                await _nativeTools.ExportFromWindowAsync(id, path, cancellation);
+            });
             dock.Bind(new DockInteractions(_looks, entries, launcher, () => window.IsBusy, window.ShowExternalError));
             MainWindow = window;
             window.BindApplicationActions(ApplicationLifecycle.Restart, () => new UpdateWindow(async (update, cancellation) =>
@@ -163,6 +172,7 @@ public partial class App : Application
                 window.PrepareStartup(new StartupGreetingPreferences(dataRoot), startupSettings?.Username);
             window.Show();
             desktop.Attach(window, window.Left, window.Top, 6, 16, viewportHeight: window.PresentedHeight, avoidTaskbar: true);
+            window.BindSurfaceResize((width, height) => desktop.ResizeSurface(window, width, height));
             desktop.BindPopup(window, window.TokenReminderPopup);
             window.BindInputReveal(height => desktop.Reveal(window, height, window.PresentedWidth));
             window.StartStartup(width => desktop.Reveal(window, window.PresentedHeight, width));

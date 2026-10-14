@@ -49,6 +49,7 @@ public partial class MainWindow
             StopMessageMotion();
             ResetMark();
             StartVariantMotion(animate);
+            ApplyVariantWindowSize();
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         { ShowExternalError("暂时无法保存模式选择，请稍后再试。"); }

@@ -13,6 +13,17 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
     private readonly InteractionVerification _verification = new();
     private readonly IWallpaperAdapter? _wallpaper;
     private readonly IDesktopOrganizationAdapter? _organization;
+    private readonly Aurora.Work.WorkWorkspace? _work;
+    private bool _workEnabled;
+    private string _workRunId = "";
+    public bool WorkToolsAvailable => _work is not null;
+    public bool IsWorkTask(string id) => _work?.HasTask(id) == true;
+    public string WorkContext => _workEnabled ? _work!.Context() : "";
+    public void BindWork(string id, string goal, bool enabled, string runId = "") { _workEnabled = enabled && _work is not null; _workRunId = runId; if (_workEnabled) _work!.Bind(id, goal); }
+    public bool IsWorkObservation(string uncertainTool, string uncertainId, string uncertainJson, string observationTool, string observationJson) =>
+        _workEnabled && _work!.IsObservation(uncertainTool, uncertainId, uncertainJson, observationTool, observationJson);
+    public void RequireWorkCompletion() { if (_workEnabled) _work!.RequireCompletion(); }
+    public void SetWorkStatus(string status) { if (_workEnabled) _work!.SetStatus(status); }
     private readonly RecoveryJournal? _recovery;
     private readonly HttpClient _http;
     private readonly HttpClient _wallhavenHttp;
@@ -51,10 +62,13 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
         }
     }
     public NativeToolRuntime(string dataRoot, Func<ToolApproval, CancellationToken, Task<bool>>? approve = null,
-        IDesktopToolAdapter? desktop = null, IEnumerable<string>? protectedRoots = null, HttpMessageHandler? webHandler = null, IWallpaperAdapter? wallpaper = null, RecoveryJournal? recovery = null, IBrowserToolAdapter? browser = null, IDesktopOrganizationAdapter? organization = null)
+        IDesktopToolAdapter? desktop = null, IEnumerable<string>? protectedRoots = null, HttpMessageHandler? webHandler = null, IWallpaperAdapter? wallpaper = null, RecoveryJournal? recovery = null, IBrowserToolAdapter? browser = null, IDesktopOrganizationAdapter? organization = null, Aurora.Work.WorkWorkspace? work = null)
     {
         _paths = new(dataRoot, protectedRoots); _approve = approve; _desktop = desktop; _wallpaper = wallpaper; _recovery = recovery; _browser = browser;
         _organization = organization;
+        _work = work;
+        if (work is not null && !string.Equals(work.WorkspaceRoot, _paths.Workspace, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+            throw new ArgumentException("工作成果存储必须与本机工具工作区一致。");
         _http = new(webHandler ?? WebTool.CreateHandler())
             { Timeout = TimeSpan.FromSeconds(20) };
         // Only the fixed trusted wallpaper service uses the user's system proxy.
@@ -70,13 +84,13 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
         await _execution.WaitAsync(token);
         try
         {
-            LocalTools.ValidateCalls([call]); NativeToolCatalog.ValidateMode([call], true, DesktopCreationAvailable, BrowserToolsAvailable, VisualToolsAvailable, organization: DesktopOrganizationAvailable);
+            LocalTools.ValidateCalls([call]); NativeToolCatalog.ValidateMode([call], true, DesktopCreationAvailable, BrowserToolsAvailable, VisualToolsAvailable, organization: DesktopOrganizationAvailable, work: _workEnabled);
             if (string.IsNullOrWhiteSpace(userRequest)) throw new ArgumentException("工具缺少原始用户请求。");
             var arguments = NativeToolCatalog.Arguments(call);
             var path = arguments.TryGetProperty("path", out var value) ? _paths.Resolve(value.GetString()!) : null;
             if (call.Name == "run_shell") path = _paths.Resolve(arguments.GetProperty("working_directory").GetString()!);
             // Confirm the exact operation; the model cannot approve its own call.
-            var needsApproval = path is null || !_paths.IsWorkspace(path) || NativeToolCatalog.IsBrowser(call.Name) || call.Name is "run_shell" or "set_wallpaper" or "view_image";
+            var needsApproval = (path is null && !NativeToolCatalog.IsWork(call.Name)) || path is not null && !_paths.IsWorkspace(path) || NativeToolCatalog.IsBrowser(call.Name) || call.Name is "run_shell" or "set_wallpaper" or "view_image";
             if (needsApproval)
             {
                 var details = call.Name == "run_shell" ? "PowerShell：\n" + arguments.GetProperty("script").GetString() +
@@ -88,7 +102,7 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
                 else if (call.Name == "browser_upload") details = await _browser!.DescribeAsync(call.Name, arguments, token) + details + "\n\n将此文件交给网页；提交表单仍需另一项操作确认。";
                 else if (NativeToolCatalog.IsBrowser(call.Name)) details = await _browser!.DescribeAsync(call.Name, arguments, token) + details;
                 else if (NativeToolCatalog.IsOrganization(call.Name)) details = _organization!.Describe(call.Name, arguments) + details;
-                else if (_desktop is not null && !NativeToolCatalog.DesktopCreationTools.Contains(call.Name)) details = await _desktop.DescribeAsync(call.Name, arguments, token) + details;
+                else if (_desktop is not null && !NativeToolCatalog.IsWork(call.Name) && !NativeToolCatalog.DesktopCreationTools.Contains(call.Name)) details = await _desktop.DescribeAsync(call.Name, arguments, token) + details;
                 if (_approve is null || !await _approve(new(userRequest, call.Name, details), token))
                     return new(call.Id, false, "用户未批准本次Aurora工具操作，未执行。后续工具和组件修改已停止。", FailureKind: "denied");
             }
@@ -121,7 +135,8 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
             if (call.Name is "run_shell" or "open_url" or "invoke_control" or "set_control_value" or "fetch_url" or "search_wallpapers" or "download_image")
                 _recovery?.RecordIrreversible("工具 " + call.Name + "：无法可靠逆转终端、网络或其他应用的副作用");
             if (call.Name == "capture_window") _recovery?.RecordIrreversible("本地截图产物：独立工具进程产生的截图文件未纳入文件回放，恢复时保留");
-            var output = NativeToolCatalog.IsOrganization(call.Name) ? await _organization!.ExecuteAsync(call.Name, arguments, token) : NativeToolCatalog.IsBrowser(call.Name) ? await _browser!.ExecuteAsync(call.Name, arguments, token) : call.Name switch
+            var output = NativeToolCatalog.IsWork(call.Name) ? await Task.Run(() => ExecuteWork(call.Name, call.Id, arguments, path, token), token) :
+                NativeToolCatalog.IsOrganization(call.Name) ? await _organization!.ExecuteAsync(call.Name, arguments, token) : NativeToolCatalog.IsBrowser(call.Name) ? await _browser!.ExecuteAsync(call.Name, arguments, token) : call.Name switch
             {
                 "list_files" or "read_file" or "write_file" or "edit_file" or "search_files" => await FileTools.ExecuteAsync(call.Name, path!, arguments, _paths, token, _recovery),
                 "run_shell" => await ShellTool.RunAsync(path!, arguments, token),
@@ -156,6 +171,33 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
     private static string FileDetails(string tool, JsonElement arguments) => tool == "write_file"
         ? "覆盖已有文件：" + (arguments.GetProperty("overwrite").GetBoolean() ? "允许" : "不允许") + "\n\n文件内容：\n" + arguments.GetProperty("content").GetString()
         : "唯一匹配原文：\n" + arguments.GetProperty("old_text").GetString() + "\n\n替换为：\n" + arguments.GetProperty("new_text").GetString();
+    private string ExecuteWork(string name, string callId, JsonElement args, string? path, CancellationToken token)
+    {
+        string Text(string key) => args.GetProperty(key).GetString()!;
+        return name switch
+        {
+            "work_define" => _work!.Define(Text("definition")),
+            "work_stage" => _work!.Stage(args.GetProperty("stage").GetInt32(), Text("status"), Text("note")),
+            "read_office" => _work!.ReadSource(path!, args.GetProperty("start").GetInt32(), args.GetProperty("count").GetInt32()),
+            "read_pdf" => Aurora.Work.PdfSource.Read(path!, args.GetProperty("start").GetInt32(), args.GetProperty("count").GetInt32(), token),
+            "create_office" => _work!.Produce(Text("name"), Text("file_name"), Text("content"), null, token, _workRunId + "_" + callId),
+            "edit_office" => _work!.Produce(Text("name"), Text("file_name"), Text("content"), path, token, _workRunId + "_" + callId),
+            "list_artifacts" => _work!.Context(),
+            "inspect_artifact" => _work!.ReadSource(_work.ArtifactPath(Text("artifact")), args.GetProperty("start").GetInt32(), args.GetProperty("count").GetInt32()),
+            "review_artifact" => _work!.Review(Text("artifact"), token),
+            "export_artifact" => ExportArtifact(Text("artifact"), path!, token),
+            _ => throw new InvalidDataException("没有注册工作工具。")
+        };
+    }
+    private string ExportArtifact(string id, string path, CancellationToken token)
+    { _work!.Export(id, _paths.Resolve(path), token); return JsonSerializer.Serialize(new { path, sha256 = Aurora.Work.OfficeEngine.Hash(path), saved = true }); }
+    public async Task ExportFromWindowAsync(string id, string destination, CancellationToken token)
+    {
+        var path = _paths.Resolve(destination);
+        var goal = _work?.Snapshot?.Goal ?? throw new InvalidOperationException("没有工作成果。");
+        if (_approve is null || !await _approve(new(goal, "另存成果", "实际路径：" + path + "\n成果：" + id + "\n不覆盖已有文件。"), token)) return;
+        _work.Export(id, _paths.Resolve(path), token);
+    }
     public void Dispose()
     {
         if (_disposed) return; _disposed = true; _closing.Cancel(); _http.Dispose(); if (!ReferenceEquals(_wallhavenHttp, _http)) _wallhavenHttp.Dispose();

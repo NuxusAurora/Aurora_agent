@@ -1,0 +1,157 @@
+using System.IO;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Aurora.Work;
+
+namespace ClearDesk.Desktop;
+
+internal static class WorkWindowProbe
+{
+    internal static async Task RunAsync(string output)
+    {
+        Directory.CreateDirectory(output); var checks = new List<string>();
+        void Check(bool valid, string label) { if (!valid) throw new InvalidOperationException(label); checks.Add(label); }
+        WorkWindow? window = null;
+        try
+        {
+            var work = new WorkWorkspace(Path.Combine(output, "data")); work.Bind(Guid.NewGuid().ToString("N"), "制作季度报告");
+            work.Define(OfficeJson.Write(new WorkDefinition("季度报告", ["制作成果", "检查交付"], [
+                new("报告", "docx", ["季度报告"]), new("数据", "xlsx", ["月份"]), new("演示", "pptx", ["季度报告"])])));
+            var doc = OfficeJson.Write(new OfficeSpec("季度报告", Blocks: [new("paragraph", "销售额合计3000元。")]));
+            var sheet = "{\"title\":\"数据\",\"sheets\":[{\"name\":\"数据\",\"rows\":[[\"月份\",\"销售额\"],[\"一月\",1200],[\"二月\",1800]],\"cells\":[{\"address\":\"B4\",\"formula\":\"SUM(B2:B3)\"}]}]}";
+            var slide = OfficeJson.Write(new OfficeSpec("季度报告", Slides: [new("季度报告", ["销售额合计3000元", "数据为本地验收样本"])]));
+            foreach (var (name, file, json) in new[] { ("报告", "report.docx", doc), ("数据", "data.xlsx", sheet), ("演示", "deck.pptx", slide) })
+                work.Produce(name, file, json, null, default);
+            foreach (var artifact in work.Snapshot!.Artifacts) work.Review(artifact.Id, default);
+            work.Stage(0, "done", "三种文件已生成并读回"); work.Stage(1, "done", "内容与公式已核对"); work.SetStatus("completed");
+            var commanded = ""; var exported = false;
+            window = new(work, (id, path, token) => { work.Export(id, path, token); exported = true; return Task.CompletedTask; },
+                command => { commanded = command; return Task.CompletedTask; });
+            window.Show(); await Task.Delay(300); window.UpdateLayout();
+            var sizePreferences = new WindowSizePreferences(Path.Combine(output, "data"), "work-results");
+            window.BindSize(sizePreferences); await Task.Delay(100);
+            var defaultSize = sizePreferences.For(SystemParameters.WorkArea, window.MinWidth, window.MinHeight);
+            Check(Math.Abs(window.Width - SystemParameters.WorkArea.Width) < 1 && Math.Abs(window.Height - SystemParameters.WorkArea.Height) < 1, "results window defaults to full work area");
+            Check(window.Artifacts.Items.Count == 3 && window.Stages.Items.Count == 2 && window.TaskState.Text == "已完成", "actual WPF lists three files and real stages");
+            Check(!window.Open.IsEnabled && !window.Preview.IsEnabled && !window.Save.IsEnabled, "no selection disables result operations");
+            window.Artifacts.SelectedIndex = 0;
+            Check(window.Open.IsEnabled && window.Preview.IsEnabled && window.Save.IsEnabled, "observed artifact selection enables operations");
+            Capture(window, Path.Combine(output, "work-results.png"));
+            window.Width = 520; window.Height = 420; await Task.Delay(150); window.UpdateLayout(); Capture(window, Path.Combine(output, "work-results-small.png"));
+            var rootPanel = (FrameworkElement)window.Content;
+            Check(window.Save.TranslatePoint(new Point(0, window.Save.ActualHeight), rootPanel).Y <= rootPanel.ActualHeight + 1, "small window retains complete footer buttons");
+            Check(window.ActualWidth <= SystemParameters.WorkArea.Width && window.ActualHeight <= SystemParameters.WorkArea.Height, "work window fits current DPI work area");
+            var commandButton = Descendants(window).OfType<Button>().Single(b => b.Content?.ToString() == "暂停");
+            commandButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(commanded == "暂停任务", "pause button calls explicit task command");
+            window.Preview.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(800);
+            var preview = Application.Current.Windows.Cast<Window>().Single(w => w.Owner == window);
+            Check(preview.Title.Contains("内容预览"), "actual preview window opens from verified artifact");
+            Capture(preview, Path.Combine(output, "content-preview.png")); preview.Close();
+            var id = work.Snapshot!.Artifacts[0].Id;
+            work.Export(id, Path.Combine(output, "saved.docx"), default);
+            Check(File.Exists(Path.Combine(output, "saved.docx")) && OfficeEngine.Hash(Path.Combine(output, "saved.docx")) == work.Snapshot.Artifacts[0].Sha256, "result save action writes exact original bytes");
+            _ = exported;
+            window.Close(); window = null;
+            Check(!Application.Current.Windows.Cast<Window>().Any(), "close disposes all result and preview windows");
+            Check(Math.Abs(new WindowSizePreferences(Path.Combine(output, "data"), "work-results").For(SystemParameters.WorkArea, 440, 320).Width - 520) < 1, "user result window size survives restart");
+            await CheckProSize(output, Check);
+            File.WriteAllText(Path.Combine(output, "work-ui.json"), JsonSerializer.Serialize(new { passed = true, checks }));
+        }
+        catch (Exception error) { File.WriteAllText(Path.Combine(output, "failure.txt"), error.ToString()); Environment.ExitCode = 1; }
+        finally { window?.Close(); Application.Current.Shutdown(Environment.ExitCode); }
+    }
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        { var child = VisualTreeHelper.GetChild(root, i); yield return child; foreach (var descendant in Descendants(child)) yield return descendant; }
+    }
+    private static async Task CheckProSize(string output, Action<bool, string> check)
+    {
+        var area = SystemParameters.WorkArea; var screen = new ClearDesk.Core.ScreenArea(area.Left, area.Top, area.Width, area.Height);
+        var layer = new DesktopLayer(); using var host = new WidgetHost(new TestMusicViewSource(), layer);
+        var data = Path.Combine(output, "pro-data");
+        var variants = new AgentVariantPreferences(data);
+        var main = new MainWindow(new ClearDesk.Core.DesktopController(new(1, 0, []), screen, new StateStore(data, screen), host, new NoExternal()), host, new NoPlanner(), screen, "", variants);
+        try
+        {
+            main.BindProWindowSize(new(data, "pro-chat"));
+            main.Show(); layer.Attach(main, main.Left, main.Top, 6, 16, viewportHeight: main.PresentedHeight, avoidTaskbar: true);
+            main.BindSurfaceResize((width, height) => layer.ResizeSurface(main, width, height));
+            main.BindInputReveal(height =>
+            {
+                if (main.PresentedWidth > main.Width || height > main.Height)
+                    File.WriteAllText(Path.Combine(output, "invalid-bounds.json"), JsonSerializer.Serialize(new { presented_width = main.PresentedWidth, width = main.Width, height, allocation = main.Height, variant = main.SelectedVariant }));
+                layer.Reveal(main, height, main.PresentedWidth);
+            });
+            main.Request.Text = "保留这份草稿";
+            main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(350);
+            main.ProVariant.IsChecked = true; await Task.Delay(950);
+            var defaultSize = new WindowSizePreferences(data, "pro-chat").For(area);
+            check(main.SelectedVariant == AgentVariant.Pro && main.HistoryExpanded && Math.Abs(main.Width - area.Width) < 1 && Math.Abs(main.PresentedHeight - area.Height) < 1, "clicking Pro changes icon and expands full desktop work area");
+            check(main.UpperRightRay.Visibility == Visibility.Visible && main.ProResizeGrip.Visibility == Visibility.Visible && main.Request.Text == "保留这份草稿", "expanded Pro retains icon, resize handle and draft");
+            _ = DesktopLayer.Verify(main); check(true, "Pro expansion preserves actual Explorer desktop hosting and clipping");
+            Capture(main, Path.Combine(output, "pro-chat.png"));
+            check(main.ProSidebar.Visibility == Visibility.Visible && main.ProjectMore.Opacity == 0 && !main.ProjectMore.IsHitTestVisible, "Codex-style sidebar hides project actions at rest");
+            main.ProjectMore.Focus(); await Task.Delay(100);
+            check(main.ProjectMore.Opacity == 1 && main.ProjectAdd.IsHitTestVisible, "project row keyboard focus reveals accessible actions");
+            main.Request.Focus();
+            check(main.Request.AcceptsReturn && main.ProSend.Visibility == Visibility.Visible && main.ComposerToolbar.Height.Value == 36, "Pro uses multiline composer with send action");
+            main.ProjectEntries.Visibility = Visibility.Collapsed;
+            main.ProjectEntries.Visibility = Visibility.Visible;
+            var width = Math.Min(screen.Width, 680); var height = Math.Min(screen.Height, 560);
+            main.ProResizeGrip.RaiseEvent(new System.Windows.Controls.Primitives.DragDeltaEventArgs(main.Width - width, main.Height - height)
+                { RoutedEvent = System.Windows.Controls.Primitives.Thumb.DragDeltaEvent }); await Task.Delay(350);
+            check(Math.Abs(main.Width - width) < 1 && Math.Abs(main.PresentedHeight - height) < 1, "Pro resize updates actual chat dimensions");
+            check(Math.Abs(new WindowSizePreferences(data, "pro-chat").For(area).Width - width) < 1, "Pro resized dimensions persist independently of results window");
+            _ = DesktopLayer.Verify(main); Capture(main, Path.Combine(output, "pro-resized.png"));
+            check(main.ProSidebar.Visibility == Visibility.Collapsed, "narrow Pro hides sidebar and retains composer space");
+            main.LightVariant.IsChecked = true; await Task.Delay(950);
+            check(main.Width == 360 && main.PresentedHeight == 44 && main.ProResizeGrip.Visibility == Visibility.Collapsed && main.Request.Text == "保留这份草稿", "Light restores compact window and keeps draft");
+            _ = DesktopLayer.Verify(main);
+            main.ProVariant.IsChecked = true; await Task.Delay(950);
+            check(Math.Abs(main.Width - width) < 1 && Math.Abs(main.PresentedHeight - height) < 1, "returning to Pro restores saved size");
+        }
+        finally { main.Close(); }
+    }
+    private sealed class NoExternal : ClearDesk.Core.IExternalActions
+    {
+        public Task<string> ExecuteAsync(ClearDesk.Core.DesktopAction action, ClearDesk.Core.DesktopState state, ClearDesk.Core.ScreenArea screen, CancellationToken cancellation) => throw new InvalidOperationException("No desktop actions in size probe.");
+    }
+    private sealed class NoPlanner : ClearDesk.Core.IPlanner
+    {
+        public Task<ClearDesk.Core.ActionPlan> PlanAsync(string text, ClearDesk.Core.DesktopState state, ClearDesk.Core.ScreenArea screen, CancellationToken cancellation) => Task.FromResult(new ClearDesk.Core.ActionPlan("验收回复", []));
+    }
+    private static void Capture(Window window, string path)
+    {
+        if (window is MainWindow main)
+        {
+            var panel = new PngBitmapEncoder(); panel.Frames.Add(BitmapFrame.Create(main.CapturePanel()));
+            using var panelFile = File.Create(path); panel.Save(panelFile); return;
+        }
+        var handle = new System.Windows.Interop.WindowInteropHelper(window).Handle;
+        GetWindowRect(handle, out var rect); var screen = GetDC(IntPtr.Zero); var memory = CreateCompatibleDC(screen);
+        var bitmap = CreateCompatibleBitmap(screen, rect.Right - rect.Left, rect.Bottom - rect.Top); var previous = IntPtr.Zero;
+        try
+        {
+            previous = SelectObject(memory, bitmap);
+            if (!BitBlt(memory, 0, 0, rect.Right - rect.Left, rect.Bottom - rect.Top, screen, rect.Left, rect.Top, 0x40CC0020)) throw new IOException("窗口截图失败。");
+            var image = System.Windows.Interop.Imaging.CreateBitmapSourceFromHBitmap(bitmap, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+            var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image)); using var file = File.Create(path); encoder.Save(file);
+        }
+        finally { if (previous != IntPtr.Zero) SelectObject(memory, previous); DeleteObject(bitmap); DeleteDC(memory); ReleaseDC(IntPtr.Zero, screen); }
+    }
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] private struct Rect { public int Left, Top, Right, Bottom; }
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr handle, out Rect rect);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr handle);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr handle, IntPtr dc);
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleDC(IntPtr dc);
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleBitmap(IntPtr dc, int width, int height);
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")] private static extern IntPtr SelectObject(IntPtr dc, IntPtr resource);
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")] private static extern bool BitBlt(IntPtr target, int x, int y, int width, int height, IntPtr source, int sx, int sy, int operation);
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr resource);
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr dc);
+}

@@ -62,6 +62,13 @@ internal sealed class TaskJournal
             Note = uncertain ? "中断时存在结果未确认的操作。先重新观测实际状态，不得假定成功、回滚或重放。" : "继续原始目标；重新观测窗口和页面，旧身份不可复用。" });
         return Current!;
     }
+    public TaskCheckpoint ContinueWith(string supplement)
+    {
+        Resume();
+        var task = Current!;
+        Update(task with { Request = task.Request + "\n用户补充要求：\n" + supplement });
+        return Current!;
+    }
     public void Observed()
     {
         if (Current?.NeedsObservation != true) return;
@@ -70,7 +77,7 @@ internal sealed class TaskJournal
     }
     public bool IsFreshObservation(LocalToolCall call, string workspace)
     {
-        if (call.Name is not ("read_file" or "search_files" or "list_files" or "fetch_url" or "inspect_window" or "observe_window" or "verify_window" or "browser_inspect" or "browser_restore" or "browser_verify" or "read_taskbar_state" or "read_recent_apps")) return false;
+        if (call.Name is not ("read_file" or "read_office" or "inspect_artifact" or "search_files" or "list_files" or "fetch_url" or "inspect_window" or "observe_window" or "verify_window" or "browser_inspect" or "browser_restore" or "browser_verify" or "read_taskbar_state" or "read_recent_apps")) return false;
         var uncertain = Current?.Steps.LastOrDefault(step => step.State == "unconfirmed" || step.State == "failed" && step.FailureKind is not ("denied" or "policy" or "unavailable"));
         if (uncertain?.Call.Name == "set_taskbar_autohide") return call.Name == "read_taskbar_state";
         if (uncertain?.Call.Name == "pin_recent_apps") return call.Name == "read_recent_apps";
@@ -96,7 +103,7 @@ internal sealed class TaskJournal
             throw new InvalidDataException("任务工具结果与待执行身份不匹配。");
         var steps = task.Steps.ToArray(); steps[^1] = steps[^1] with { State = result.Success ? "success" : "failed", Output = result.Output, FailureKind = result.FailureKind };
         var uncertain = !result.Success && result.FailureKind is not ("denied" or "policy" or "unavailable") &&
-            (NativeToolCatalog.ChangesInteraction(steps[^1].Call.Name) || steps[^1].Call.Name is "write_file" or "edit_file" or "run_shell" or "set_wallpaper" or "pin_recent_apps" or "set_taskbar_autohide");
+            (NativeToolCatalog.ChangesInteraction(steps[^1].Call.Name) || steps[^1].Call.Name is "write_file" or "edit_file" or "create_office" or "edit_office" or "export_artifact" or "run_shell" or "set_wallpaper" or "pin_recent_apps" or "set_taskbar_autohide");
         Update(task with { Steps = steps, Verification = verification, NeedsObservation = task.NeedsObservation || uncertain });
     }
     public void Set(string status, string note = "", string? verification = null)

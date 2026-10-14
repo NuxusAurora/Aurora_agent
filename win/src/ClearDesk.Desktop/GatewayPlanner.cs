@@ -39,14 +39,17 @@ public sealed class GatewayPlanner : IPlanner
         _timeout = timeout ?? (tools is null ? TimeSpan.FromSeconds(105) : TimeSpan.FromMinutes(45));
     }
     public string ConversationWarning => string.Join("\n", new[] { _conversation.Warning, _memory.Warning, _soul.Warning, _tasks.Warning, _checkpointWarning }.Where(value => value.Length != 0));
-    public string TaskStatus => _tasks.Describe();
-    public void PauseTask() { _stopReason = "paused"; _tasks.Set("paused", "任务已暂停，已完成的外部操作可能保留。"); }
-    public void CancelTask() { _stopReason = "cancelled"; _tasks.Set("cancelled", "任务已取消，不自动回滚已完成的外部操作。"); }
+    public string TaskStatus => _tasks.Describe() + ((_tools as INativeLocalToolRuntime)?.WorkContext is { Length: > 0 } context ? "\n" + context : "");
+    public bool CanSteerWork => _variant() == AgentVariant.Pro && (_tools as INativeLocalToolRuntime)?.WorkContext.Length > 0 && _tasks.Current?.Status is not ("completed" or "cancelled");
+    public void PauseTask() { _stopReason = "paused"; _tasks.Set("paused", "任务已暂停，已完成的外部操作可能保留。"); (_tools as INativeLocalToolRuntime)?.SetWorkStatus("paused"); }
+    public void CancelTask() { _stopReason = "cancelled"; _tasks.Set("cancelled", "任务已取消，不自动回滚已完成的外部操作。"); (_tools as INativeLocalToolRuntime)?.SetWorkStatus("cancelled"); }
     public void PrepareExecution(string request) { if (_reportEnabled && request == _submittedRequest) _tasks.Set("executing", "组件计划开始执行，实际结果尚未确认。"); }
     public void ReportExecution(string request, bool success, string outcome)
     {
         if (!_reportEnabled || request != _submittedRequest) return;
         _conversation.RecordOutcome(_activeRequest ?? request, outcome);
+        if (success && _goalComplete) (_tools as INativeLocalToolRuntime)?.RequireWorkCompletion();
+        (_tools as INativeLocalToolRuntime)?.SetWorkStatus(success && _goalComplete ? "completed" : "paused");
         _tasks.Set(success && _goalComplete ? "completed" : "paused", outcome);
         _reportEnabled = false;
     }
@@ -69,8 +72,13 @@ public sealed class GatewayPlanner : IPlanner
         if (request.Trim() is "暂停" or "暂停任务") { PauseTask(); return new(TaskStatus, []); }
         var memory = _memory.Snapshot(); var soul = _soul.Snapshot();
         _submittedRequest = request;
-        var checkpoint = request.Trim() is "继续任务" or "继续上次任务" or "恢复任务" ? _tasks.Resume() : _tasks.Start(request);
+        var checkpoint = request.Trim() is "继续任务" or "继续上次任务" or "恢复任务" ? _tasks.Resume() :
+            request.StartsWith("补充任务：", StringComparison.Ordinal) ? _tasks.ContinueWith(request["补充任务：".Length..]) : _tasks.Start(request);
         request = checkpoint.Request; _activeRequest = request; _stopReason = null; _reportEnabled = true; _goalComplete = false; _runId = Guid.NewGuid().ToString("N")[..8];
+        var variant = _variant();
+        if (variant != AgentVariant.Pro && (_tools as INativeLocalToolRuntime)?.IsWorkTask(checkpoint.Id) == true)
+            throw new InvalidOperationException("请切换Aurora-pro继续工作任务。");
+        if (_tools is INativeLocalToolRuntime workRuntime) workRuntime.BindWork(checkpoint.Id, request, variant == AgentVariant.Pro, _runId);
         foreach (var step in checkpoint.Steps.Where(step => step.State == "success"))
         {
             var summary = ToolOutcomeSummary.Describe(step.Call, new(step.Call.Id, true, step.Output));
@@ -79,7 +87,7 @@ public sealed class GatewayPlanner : IPlanner
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         timeout.CancelAfter(_timeout);
         // Capture the persisted product choice at request start, never consult WPF controls.
-        var input = new GatewayRequest(request, _variant() == AgentVariant.Pro ? "pro" : "light", state.Copy(), screen,
+        var input = new GatewayRequest(request, variant == AgentVariant.Pro ? "pro" : "light", state.Copy(), screen,
             _conversation.Describe(), _icons?.Invoke() ?? "没有活动设置；默认right/normal。",
             _looks?.Invoke() ?? "底栏和模板未接入。", _dockIds?.Invoke() ?? DockSettings.AllowedItems, _tools is not null,
             NativeToolsAvailable: _tools is INativeLocalToolRuntime,
@@ -88,7 +96,8 @@ public sealed class GatewayPlanner : IPlanner
             TaskExecutionAvailable: true,
             BrowserToolsAvailable: _tools is INativeLocalToolRuntime { BrowserToolsAvailable: true },
             VisualToolsAvailable: _tools is INativeLocalToolRuntime { VisualToolsAvailable: true },
-            UserMemoryAvailable: true, UserMemory: memory, Soul: soul);
+            UserMemoryAvailable: true, UserMemory: memory, Soul: soul,
+            WorkToolsAvailable: variant == AgentVariant.Pro && _tools is INativeLocalToolRuntime { WorkToolsAvailable: true });
         GatewayValidation.Request(input);
         await using var toolScope = _tools is INativeLocalToolRuntime native ? await native.OpenRequestAsync(timeout.Token) : null;
         if (_tools is INativeLocalToolRuntime restoredRuntime) restoredRuntime.RestoreVerification(checkpoint.Verification);
@@ -104,6 +113,7 @@ public sealed class GatewayPlanner : IPlanner
                 var context = _conversation.Describe();
                 var taskContext = _tasks.Context();
                 context += "\n" + taskContext;
+                if (input.WorkToolsAvailable) context += "\n" + ((_tools as INativeLocalToolRuntime)?.WorkContext ?? "");
                 result = await _client.PlanAsync(input with { Conversation = context, LookConfiguration = _looks?.Invoke() ?? input.LookConfiguration,
                     DockItemIds = _dockIds?.Invoke() ?? input.DockItemIds, ToolHistory = history.Count == 0 ? null : [.. history] }, timeout.Token);
                 if (_tools is INativeLocalToolRuntime modelRuntime) modelRuntime.ModelTurnCompleted();
@@ -137,6 +147,7 @@ public sealed class GatewayPlanner : IPlanner
             timeout.Token.ThrowIfCancellationRequested();
             _memory.Apply(request, result.MemoryChanges);
             _goalComplete = result.TaskComplete == true;
+            if (_goalComplete && input.WorkToolsAvailable) (_tools as INativeLocalToolRuntime)?.RequireWorkCompletion();
             _tasks.Set("ready", _goalComplete ? "目标已规划完成，等待真实执行报告。" : "目标尚未完成，等待补充或继续。", "");
             _conversation.Remember(request, result.Plan);
             return result.Plan;
@@ -154,7 +165,10 @@ public sealed class GatewayPlanner : IPlanner
     private async Task<LocalToolResult> ExecuteTrackedAsync(string request, LocalToolCall call, CancellationToken cancellation)
     {
         var observation = _tasks.IsFreshObservation(call, (_tools as INativeLocalToolRuntime)?.WorkspaceRoot ?? "");
-        if (_tasks.Current?.NeedsObservation == true && !observation && call.Name != "task_progress")
+        var uncertainOffice = _tasks.Current?.Steps.LastOrDefault(step => step.State == "unconfirmed" && step.Call.Name is "create_office" or "edit_office" or "export_artifact");
+        if (observation && uncertainOffice is not null) observation = (_tools as INativeLocalToolRuntime)?.IsWorkObservation(
+            uncertainOffice.Call.Name, uncertainOffice.Call.Id, uncertainOffice.Call.Instruction, call.Name, call.Instruction) == true;
+        if (_tasks.Current?.NeedsObservation == true && !observation && call.Name is not ("task_progress" or "list_artifacts"))
             throw new InvalidOperationException("中断后必须先重新观测目标状态，未重放或执行修改。");
         _tasks.Before(call with { Id = _runId + "_" + call.Id }); // Persistence failure prevents tool execution.
         var arguments = call.Name == "task_progress" ? NativeToolCatalog.Arguments(call) : default;

@@ -129,11 +129,11 @@ public sealed partial class DesktopLayer
     {
         if (!_hosts.TryGetValue(window, out var host) || host.ViewportHeight is null || !IsWindowVisible(host.Handle))
             throw new InvalidOperationException("组件没有可见的桌面容器。");
-        if (!double.IsFinite(height) || height <= host.Inset * 2 || height > window.Height)
+        if (!double.IsFinite(height) || height <= host.Inset * 2 || height > window.Height + 0.01)
             throw new ArgumentOutOfRangeException(nameof(height));
-        if (width is { } visibleWidth && (!double.IsFinite(visibleWidth) || visibleWidth <= host.Inset * 2 || visibleWidth > window.Width))
+        if (width is { } visibleWidth && (!double.IsFinite(visibleWidth) || visibleWidth <= host.Inset * 2 || visibleWidth > window.Width + 0.01))
             throw new ArgumentOutOfRangeException(nameof(width));
-        var next = host with { ViewportHeight = height, ViewportWidth = width };
+        var next = host with { ViewportHeight = Math.Min(height, window.Height), ViewportWidth = width is { } requested ? Math.Min(requested, window.Width) : null };
         SetRegion(window, next, redraw: true);
         _hosts[window] = next;
     }

@@ -87,10 +87,11 @@ public partial class MainWindow
         MarkToggle.IsEnabled = true;
         AutomationProperties.SetName(MarkToggle, _historyExpanded ? "收起聊天记录" : "展开聊天记录");
         AutomationProperties.SetHelpText(MarkToggle, "点击查看或收起本次会话；长输入和提示也会显示全文。");
-        Request.TextWrapping = _messageExpanded ? TextWrapping.Wrap : TextWrapping.NoWrap;
-        Request.VerticalContentAlignment = _messageExpanded ? VerticalAlignment.Top : VerticalAlignment.Center;
+        var pro = HasProSizing && _historyExpanded;
+        Request.TextWrapping = _messageExpanded || pro ? TextWrapping.Wrap : TextWrapping.NoWrap;
+        Request.VerticalContentAlignment = _messageExpanded || pro ? VerticalAlignment.Top : VerticalAlignment.Center;
         Request.CaretBrush = !input && _fullFeedback.Length > 0 && !_historyExpanded ? Brushes.Transparent : (Brush)FindResource("InputInk");
-        Request.VerticalScrollBarVisibility = _messageExpanded ? ScrollBarVisibility.Hidden : ScrollBarVisibility.Disabled;
+        Request.VerticalScrollBarVisibility = _messageExpanded || pro ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
         Feedback.Text = _messageExpanded ? _fullFeedback : CompactText(_fullFeedback);
         Feedback.TextWrapping = _messageExpanded ? TextWrapping.Wrap : TextWrapping.NoWrap;
         Feedback.TextTrimming = _messageExpanded ? TextTrimming.None : TextTrimming.CharacterEllipsis;
@@ -113,11 +114,14 @@ public partial class MainWindow
             // Give the transcript space while keeping the editable input at the bottom.
             height = Math.Min(maximum, height + 260);
             inputHeight = Math.Min(inputHeight, Math.Max(28, height - 140));
+            if (HasProSizing) { height = Height; inputHeight = Math.Min(150, Math.Max(100, Height - 130)); }
         }
+        RefreshProLayout();
         RefreshChatHistory();
         UpdateChatBounds(height, inputHeight);
         RefreshMessageHint();
         RefreshStartupWelcome();
+        ProResizeGrip.Visibility = HasProSizing && _historyExpanded ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void MarkToggle_OnClick(object sender, RoutedEventArgs e)

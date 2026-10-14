@@ -53,6 +53,7 @@ public partial class MainWindow : Window
     {
         // IME composition uses ImeProcessed; it must not submit unfinished Chinese text.
         if (e.Key != Key.Enter) return;
+        if (HasProSizing && Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) return;
         e.Handled = true;
         await RunRequestAsync(Request.Text);
     }
@@ -72,10 +73,24 @@ public partial class MainWindow : Window
             if (text is "任务状态" or "查看任务") { Request.Clear(); ShowFeedback(_planner.TaskStatus); }
             else if (text is "暂停" or "暂停任务") { Request.Clear(); try { _planner.PauseTask(); } catch (Exception error) { ShowExternalError(error.Message); } finally { _request.Cancel(); } Status.Text = "正在暂停…"; }
             else if (text is "取消" or "停止" or "算了" or "取消任务") { Request.Clear(); try { _planner.CancelTask(); } catch (Exception error) { ShowExternalError(error.Message); } finally { _request.Cancel(); } Status.Text = "正在停止…"; }
+            else if (_planner is GatewayPlanner { CanSteerWork: true })
+            {
+                Request.Clear();
+                if (_newWorkTask || text.StartsWith("新任务：", StringComparison.Ordinal)) { _workSteering = text.StartsWith("新任务：", StringComparison.Ordinal) ? text : "新任务：" + text; _newWorkTask = false; }
+                else _workSteering = (_workSteering is null ? "" : _workSteering + "\n") + text;
+                _planner.PauseTask(); _request.Cancel(); Status.Text = "正在接收补充…";
+            }
             else { Request.Clear(); ShowExternalError("正在处理上一句，可以说「取消」。"); }
             return (null, null);
         }
         Request.Clear();
+        if (text is "新对话" or "开始新对话") _newWorkTask = true;
+        if (!IsTaskCommand(text) && !text.StartsWith("补充任务：", StringComparison.Ordinal))
+        {
+            if (text.StartsWith("新任务：", StringComparison.Ordinal)) text = text["新任务：".Length..].Trim();
+            else if (_newWorkTask) _newWorkTask = false;
+            else if (_planner is GatewayPlanner { CanSteerWork: true }) text = "补充任务：" + text;
+        }
         ClearFeedback();
         using var request = new CancellationTokenSource();
         var quitting = false;
@@ -89,7 +104,7 @@ public partial class MainWindow : Window
             var plan = await _planner.PlanAsync(text, snapshot, _screen, request.Token);
             request.Token.ThrowIfCancellationRequested();
             quitting = plan.Actions is [{ Kind: "quit" }];
-            if (plan.Actions.Length == 0) { var reply = WithToolResults(plan.Reply); ShowFeedback(reply); RecordChat("Aurora", reply); _planner.ReportExecution(text, true, string.IsNullOrWhiteSpace(reply) ? "工具轮正常结束，没有本地动作。" : reply); Status.Text = "等你补充"; return (plan, null); }
+            if (plan.Actions.Length == 0) { var reply = WithToolResults(plan.Reply); ShowFeedback(reply); RecordChat("Aurora", reply); _planner.ReportExecution(text, true, string.IsNullOrWhiteSpace(reply) ? "工具轮正常结束，没有本地动作。" : reply); Status.Text = _planner is GatewayPlanner { CanSteerWork: true } ? "等你补充" : "好了"; return (plan, null); }
             Status.Text = "正在调整…";
             _planner.PrepareExecution(text);
             var report = await _controller.ExecuteAsync(plan, snapshot.Revision, request.Token, text);
@@ -112,6 +127,7 @@ public partial class MainWindow : Window
             IsThinking = false;
             try { if (!_closeAfterRequest && !quitting) await SettleMarkAsync(); }
             finally { ResetMark(); _request = null; if (_closeAfterRequest) Close(); else { ShowConversationWarning(); QueueMessageRefresh(); _ = RefreshTokenReminderAsync(); } }
+            if (!_closeAfterRequest && _workSteering is { } steering) { _workSteering = null; await RunRequestAsync(steering.StartsWith("新任务：", StringComparison.Ordinal) ? steering : "补充任务：" + steering); }
         }
         return (null, null);
     }

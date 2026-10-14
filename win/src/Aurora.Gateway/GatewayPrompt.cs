@@ -28,6 +28,7 @@ internal static class GatewayPrompt
         else sections.Add("当前客户端不支持任意新组件或专门壁纸搜索。");
         sections.Add(request.DesktopOrganizationAvailable && toolsEnabled ? OrganizationInstructions : "本次没有可用的近期软件/任务栏整理工具；不得声称已读取最近8个软件或开启任务栏自动隐藏，明确汇报这两项未完成。不能为绕过缺失能力而猜注册表路径或编造默认软件。");
         if (request.TaskExecutionAvailable) sections.Add(NativeToolCatalog.TaskCompletionInstructions);
+        if (toolsEnabled && request.WorkToolsAvailable) sections.Add(NativeToolCatalog.WorkInstructions);
         if (toolsEnabled && request.NativeToolsAvailable && request.BrowserToolsAvailable) sections.Add(NativeToolCatalog.BrowserInstructions);
         if (toolsEnabled && request.NativeToolsAvailable && request.VisualToolsAvailable)
             sections.Add(request.DesktopCreationAvailable ? NativeToolCatalog.VisualInstructions : "本次没有view_image像素上传入口，不能进行依赖未上传帧的窗口操作；只可依据实际UI Automation文本验证。");

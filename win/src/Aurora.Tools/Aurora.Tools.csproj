@@ -2,4 +2,5 @@
   <PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><TreatWarningsAsErrors>true</TreatWarningsAsErrors></PropertyGroup>
   <ItemGroup><ProjectReference Include="../ClearDesk.GatewayProtocol/ClearDesk.GatewayProtocol.csproj" /></ItemGroup>
   <ItemGroup><ProjectReference Include="../Aurora.Recovery/Aurora.Recovery.csproj" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="../Aurora.Work/Aurora.Work.csproj" /></ItemGroup>
 </Project>
