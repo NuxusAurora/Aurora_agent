@@ -15,6 +15,7 @@ public partial class App : Application
     private Aurora.Tools.NativeToolRuntime? _nativeTools;
     private BrowserTools? _browserTools;
     private ToolApprovalWindow? _toolApproval;
+    private Aurora.Tools.ToolApprovalPolicy? _toolApprovalPolicy;
     private Aurora.Recovery.RecoveryJournal? _recovery;
     internal static string[] ToolProtectedRoots()
     {
@@ -51,6 +52,7 @@ public partial class App : Application
         if (e.Args is ["--taskbar-smoke", var taskbarOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = TaskbarAvoidanceProbe.RunAsync(Path.GetFullPath(taskbarOutput)); return; }
         if (e.Args is ["--idle-hints-smoke", var idleOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = IdleHintProbe.RunAsync(Path.GetFullPath(idleOutput)); return; }
         if (e.Args is ["--more-functions-smoke", var moreOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = MoreFunctionsProbe.RunAsync(Path.GetFullPath(moreOutput)); return; }
+        if (e.Args is ["--approval-smoke", var approvalOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = ToolApprovalProbe.RunAsync(Path.GetFullPath(approvalOutput)); return; }
         if (e.Args is ["--recovery-smoke", var recoveryOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = RecoveryProbe.RunAsync(Path.GetFullPath(recoveryOutput)); return; }
         if (e.Args is ["--native-tools-smoke", var toolOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = NativeToolsProbe.RunAsync(Path.GetFullPath(toolOutput)); return; }
         if (e.Args is ["--desktop-create-smoke", var createOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = DesktopCreationProbe.RunAsync(Path.GetFullPath(createOutput)); return; }
@@ -114,6 +116,16 @@ public partial class App : Application
             var controller = new DesktopController(state, screen, new RecoveryStateStore(store, dataRoot, settingsRecovery), _host, external, Reserved, () => WindowsWallpaper.CurrentLayout(screen));
             nativeWallpaper.BindLayout(() => controller.Snapshot, () => screen, Reserved);
             var variants = new AgentVariantPreferences(dataRoot, _recovery);
+            _toolApprovalPolicy = new(async (operation, cancellation) =>
+            {
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    cancellation.ThrowIfCancellationRequested();
+                    if (MainWindow is not MainWindow main) throw new OperationCanceledException("对话窗口不可用。");
+                    main.ShowToolRisk(operation.Tool + " · " + operation.Risk);
+                });
+                await Dispatcher.InvokeAsync(() => cancellation.ThrowIfCancellationRequested(), System.Windows.Threading.DispatcherPriority.Render);
+            });
             IPlanner CreatePlanner(GatewaySettings? gateway)
             {
                 if (gateway is null) return new UnavailableGatewayPlanner("请打开「登录」，登录账号或使用 API key。");
@@ -121,7 +133,7 @@ public partial class App : Application
                     { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
                 _browserTools ??= new(dataRoot, Path.Combine(dataRoot, "agent-workspace"), Dispatcher);
                 _nativeTools ??= new(dataRoot, ApproveToolAsync, new IsolatedDesktopTools(Path.Combine(dataRoot, "agent-workspace")), ToolProtectedRoots(), wallpaper: wallpaper, recovery: _recovery, browser: _browserTools,
-                    organization: new DesktopOrganizationTools(entries, _looks, Dispatcher, _recovery));
+                    organization: new DesktopOrganizationTools(entries, _looks, Dispatcher, _recovery), approvalPolicy: _toolApprovalPolicy);
                 return new GatewayPlanner(new(_gatewayHttp, gateway.Endpoint, gateway.Token), dataRoot,
                     () => variants.Current, icons.DescribeConfiguration, _looks.DescribeConfiguration, entries.Ids, tools: _nativeTools);
             }
@@ -137,6 +149,7 @@ public partial class App : Application
             var window = new MainWindow(controller, _host, planner, inputScreen, warning, variants, new ChatHistoryStore(dataRoot));
             dock.Bind(new DockInteractions(_looks, entries, launcher, () => window.IsBusy, window.ShowExternalError));
             MainWindow = window;
+            window.BindToolApproval(_toolApprovalPolicy);
             window.BindApplicationActions(ApplicationLifecycle.Restart, () => new UpdateWindow(async (update, cancellation) =>
             {
                 await ApplicationLifecycle.InstallAsync(update, cancellation);

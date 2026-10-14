@@ -8,6 +8,7 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
 {
     private readonly ToolPaths _paths;
     private readonly Func<ToolApproval, CancellationToken, Task<bool>>? _approve;
+    private readonly ToolApprovalPolicy? _approvalPolicy;
     private readonly IDesktopToolAdapter? _desktop;
     private readonly IBrowserToolAdapter? _browser;
     private readonly InteractionVerification _verification = new();
@@ -51,10 +52,11 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
         }
     }
     public NativeToolRuntime(string dataRoot, Func<ToolApproval, CancellationToken, Task<bool>>? approve = null,
-        IDesktopToolAdapter? desktop = null, IEnumerable<string>? protectedRoots = null, HttpMessageHandler? webHandler = null, IWallpaperAdapter? wallpaper = null, RecoveryJournal? recovery = null, IBrowserToolAdapter? browser = null, IDesktopOrganizationAdapter? organization = null)
+        IDesktopToolAdapter? desktop = null, IEnumerable<string>? protectedRoots = null, HttpMessageHandler? webHandler = null, IWallpaperAdapter? wallpaper = null, RecoveryJournal? recovery = null, IBrowserToolAdapter? browser = null, IDesktopOrganizationAdapter? organization = null, ToolApprovalPolicy? approvalPolicy = null)
     {
         _paths = new(dataRoot, protectedRoots); _approve = approve; _desktop = desktop; _wallpaper = wallpaper; _recovery = recovery; _browser = browser;
         _organization = organization;
+        _approvalPolicy = approvalPolicy;
         _http = new(webHandler ?? WebTool.CreateHandler())
             { Timeout = TimeSpan.FromSeconds(20) };
         // Only the fixed trusted wallpaper service uses the user's system proxy.
@@ -75,7 +77,7 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
             var arguments = NativeToolCatalog.Arguments(call);
             var path = arguments.TryGetProperty("path", out var value) ? _paths.Resolve(value.GetString()!) : null;
             if (call.Name == "run_shell") path = _paths.Resolve(arguments.GetProperty("working_directory").GetString()!);
-            // Confirm the exact operation; the model cannot approve its own call.
+            // The user-owned local policy decides approval; the model cannot enable it.
             var needsApproval = path is null || !_paths.IsWorkspace(path) || NativeToolCatalog.IsBrowser(call.Name) || call.Name is "run_shell" or "set_wallpaper" or "view_image";
             if (needsApproval)
             {
@@ -89,7 +91,14 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
                 else if (NativeToolCatalog.IsBrowser(call.Name)) details = await _browser!.DescribeAsync(call.Name, arguments, token) + details;
                 else if (NativeToolCatalog.IsOrganization(call.Name)) details = _organization!.Describe(call.Name, arguments) + details;
                 else if (_desktop is not null && !NativeToolCatalog.DesktopCreationTools.Contains(call.Name)) details = await _desktop.DescribeAsync(call.Name, arguments, token) + details;
-                if (_approve is null || !await _approve(new(userRequest, call.Name, details), token))
+                var risk = _approvalPolicy is not null ? ToolApprovalPolicy.SevereRisk(call.Name, arguments, details, path) : "";
+                if (_approvalPolicy?.Enabled == true && call.Name == "run_shell" && risk.Length == 0)
+                    risk = await ShellRiskInspection.InspectAsync(path!, arguments.GetProperty("script").GetString()!, token);
+                var operation = new ToolApproval(userRequest, call.Name, details, risk);
+                var allowed = _approvalPolicy is not null
+                    ? await _approvalPolicy.ApproveAsync(operation, needsApproval, _approve, token)
+                    : _approve is not null && await _approve(operation, token);
+                if (!allowed)
                     return new(call.Id, false, "用户未批准本次Aurora工具操作，未执行。后续工具和组件修改已停止。", FailureKind: "denied");
             }
             token.ThrowIfCancellationRequested();

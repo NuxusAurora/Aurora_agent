@@ -86,6 +86,7 @@
               <Button.ContextMenu><ContextMenu x:Name="MoreFunctionsMenu" Style="{StaticResource MoreMenu}" Placement="Bottom" Opened="MoreFunctionsMenu_OnOpened" Closed="MoreFunctionsMenu_OnClosed">
                 <MenuItem x:Name="TokenSettings" Header="登录" IsEnabled="False" Click="TokenSettings_OnClick" AutomationProperties.Name="Aurora登录"/>
                 <MenuItem x:Name="RecoverySettings" Header="恢复" IsEnabled="False" Click="Recovery_OnClick"/>
+                <MenuItem x:Name="OneClickApproval" Header="一键批准：已关闭" IsEnabled="False" Click="OneClickApproval_OnClick" AutomationProperties.Name="一键批准"/>
                 <Separator/>
                 <MenuItem x:Name="UpdateApplication" Header="更新" IsEnabled="False" Click="UpdateApplication_OnClick"/>
                 <MenuItem x:Name="RestartApplication" Header="重启" IsEnabled="False" Click="RestartApplication_OnClick"/>
