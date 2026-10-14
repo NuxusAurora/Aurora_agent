@@ -8,7 +8,7 @@ namespace ClearDesk.Desktop;
 public partial class MainWindow
 {
     private WindowSizePreferences? _proWindowSize;
-    private Action<double, double>? _resizeInputSurface;
+    private Action<double, double, double, double>? _resizeInputSurface;
     private bool _proSizeApplied;
     private DispatcherTimer? _variantSizeTimer;
     private Action<bool>? _setStandalone;
@@ -22,7 +22,7 @@ public partial class MainWindow
         _proWindowSize = preference;
         ApplyVariantWindowSize();
     }
-    internal void BindSurfaceResize(Action<double, double> resize) => _resizeInputSurface = resize;
+    internal void BindSurfaceResize(Action<double, double, double, double> resize) => _resizeInputSurface = resize;
     internal void BindVariantHost(Action<bool> setStandalone)
     {
         _setStandalone = setStandalone;
@@ -34,9 +34,9 @@ public partial class MainWindow
     private IntPtr VariantWindowHook(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         const int systemCommand = 0x0112, close = 0xF060;
-        if (message != systemCommand || (wParam.ToInt64() & 0xFFF0) != close || SelectedVariant != AgentVariant.Pro || IsBusy) return IntPtr.Zero;
+        if (message != systemCommand || (wParam.ToInt64() & 0xFFF0) != close || SelectedVariant != AgentVariant.Pro) return IntPtr.Zero;
         handled = true;
-        SelectAgentVariant(AgentVariant.Light, false);
+        ExitProToLight(SystemParameters.ClientAreaAnimation);
         return IntPtr.Zero;
     }
     private void ApplyVariantWindowSize(bool animate = false)
@@ -81,17 +81,17 @@ public partial class MainWindow
             var width = pro ? Lerp(startWidth, target.Width, firstProgress) : Lerp(startWidth, target.Width, secondProgress);
             var visibleHeight = pro ? Lerp(startHeight, targetVisibleHeight, secondProgress) : Lerp(startHeight, targetVisibleHeight, firstProgress);
             VariantSizePhase = elapsed < first ? (pro ? "widening" : "flattening") : (pro ? "rising" : "shortening");
-            if (elapsed >= first && pro && _setStandalone is not null) _setStandalone(true);
-            if (elapsed >= first && !pro && _setStandalone is not null) _setStandalone(false);
             PresentedWidth = width;
-            SetSurfaceSize(new Size(width, pro ? Math.Max(visibleHeight, CompactHeight) : allocationHeight));
+            SetSurfaceSize(new Size(width, pro ? Math.Max(Math.Ceiling(visibleHeight), CompactHeight) : allocationHeight));
             ApplyChatBounds(visibleHeight, Math.Clamp(visibleHeight - 100, 28, 56));
             _revealInput?.Invoke(visibleHeight);
             if (elapsed < total) return;
             StopVariantSizeMotion();
-            _setStandalone?.Invoke(pro);
             SetSurfaceSize(new Size(target.Width, allocationHeight));
             ApplyChatBounds(targetVisibleHeight, pro ? Math.Min(56, target.Height - 100) : 28);
+            // Keep the whole transition in its current native host. On the last
+            // frame, commit the final anchor and clip before changing ownership.
+            _setStandalone?.Invoke(pro);
             _revealInput?.Invoke(targetVisibleHeight);
         }, Dispatcher);
         _variantSizeTimer.Start();
@@ -107,10 +107,11 @@ public partial class MainWindow
     }
     private void SetSurfaceSize(Size size)
     {
+        var left = _screen.X + Math.Max(0, _screen.Width - size.Width - (size.Width >= _screen.Width - 24 ? 0 : 24));
+        var top = _screen.Y + Math.Max(0, _screen.Height - size.Height - (size.Height >= _screen.Height - 24 ? 0 : 24));
         Width = size.Width; Height = size.Height; PresentedWidth = Width;
-        Left = _screen.X + Math.Max(0, _screen.Width - Width - (Width >= _screen.Width - 24 ? 0 : 24));
-        Top = _screen.Y + Math.Max(0, _screen.Height - Height - (Height >= _screen.Height - 24 ? 0 : 24));
-        if (IsLoaded) _resizeInputSurface?.Invoke(Width, Height);
+        Left = left; Top = top;
+        if (IsLoaded) _resizeInputSurface?.Invoke(Width, Height, left, top);
     }
     private void ProResize_OnDragDelta(object sender, DragDeltaEventArgs e)
     {

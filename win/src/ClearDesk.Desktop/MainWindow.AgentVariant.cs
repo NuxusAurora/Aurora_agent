@@ -12,6 +12,8 @@ public partial class MainWindow
     private bool _variantInitialized;
     private ClockGroup? _variantClock;
     private int _variantMotionGeneration;
+    private bool _exitToLightAfterRequest;
+    private bool _exitToLightAnimate;
     private UIElement[] VariantRays => [UpperRightRay, BottomRay, UpperLeftRay];
     private ScaleTransform[] VariantScales => [UpperRightVariantScale, BottomVariantScale, UpperLeftVariantScale];
     internal AgentVariant SelectedVariant => _variants.Current;
@@ -49,14 +51,27 @@ public partial class MainWindow
             StopMessageMotion();
             ResetMark();
             StartVariantMotion(animate);
-            // Reparenting the same HWND is a native ownership change. Commit the
-            // host and size together; only the lightweight mark keeps animating.
-            ApplyVariantWindowSize(false);
+            ApplyVariantWindowSize(animate);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         { ShowExternalError("暂时无法保存模式选择，请稍后再试。"); }
         RefreshAgentVariant();
         QueueMessageRefresh();
+    }
+
+    internal void ExitProToLight(bool animate)
+    {
+        if (SelectedVariant != AgentVariant.Pro) return;
+        if (_request is not null)
+        {
+            _exitToLightAfterRequest = true;
+            _exitToLightAnimate |= animate;
+            _queuedSteering.Clear();
+            Status.Text = "正在返回 Light…";
+            _request.Cancel();
+            return;
+        }
+        SelectAgentVariant(AgentVariant.Light, animate);
     }
 
     private void RefreshAgentVariant()

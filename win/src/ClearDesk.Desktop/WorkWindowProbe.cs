@@ -102,7 +102,7 @@ internal static class WorkWindowProbe
             check(main.UserDisplayName == "jacky", "public login name is default user display name");
             main.BindWorkFiles(work, (id, path, token) => { work.Export(id, path, token); return Task.CompletedTask; });
             main.Show(); layer.Attach(main, main.Left, main.Top, 6, 16, viewportHeight: main.PresentedHeight, avoidTaskbar: true);
-            main.BindSurfaceResize((width, height) => layer.ResizeSurface(main, width, height));
+            main.BindSurfaceResize((width, height, x, y) => layer.ResizeSurface(main, width, height, x, y));
             main.BindVariantHost(standalone => layer.SetStandalone(main, standalone));
             main.BindInputReveal(height =>
             {
@@ -110,12 +110,14 @@ internal static class WorkWindowProbe
                     File.WriteAllText(Path.Combine(output, "invalid-bounds.json"), JsonSerializer.Serialize(new { presented_width = main.PresentedWidth, width = main.Width, height, allocation = main.Height, variant = main.SelectedVariant }));
                 layer.Reveal(main, height, main.PresentedWidth);
             });
+            var originalLightBounds = layer.VisibleBounds(main) ?? throw new InvalidOperationException("Light 初始桌面位置不可见");
             await main.RunRequestAsync("查看季度报告成果");
             main.Request.Text = "保留这份草稿";
             main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(350);
-            main.ProVariant.IsChecked = true; await Task.Delay(950);
+            main.ProVariant.IsChecked = true; await WaitForVariantSizeAsync(main);
             var defaultSize = new WindowSizePreferences(data, "pro-chat").For(area);
-            check(main.SelectedVariant == AgentVariant.Pro && main.HistoryExpanded && Math.Abs(main.Width - area.Width) < 1 && Math.Abs(main.PresentedHeight - area.Height) < 1, "clicking Pro changes icon and expands full desktop work area");
+            check(main.SelectedVariant == AgentVariant.Pro && main.HistoryExpanded && Math.Abs(main.Width - area.Width) < 1 && Math.Abs(main.PresentedHeight - area.Height) < 1,
+                $"clicking Pro changes icon and expands full desktop work area: size=({main.Width},{main.PresentedHeight}), expected=({area.Width},{area.Height}), phase={main.VariantSizePhase}");
             check(main.UpperRightRay.Visibility == Visibility.Visible && main.ProResizeGrip.Visibility == Visibility.Visible && main.Request.Text == "保留这份草稿", "expanded Pro retains icon, resize handle and draft");
             check(layer.IsStandalone(main), "Pro expansion switches the host to standalone mode");
             check(DesktopLayer.VerifyStandalone(main), "Pro expansion becomes an independent native window: " + DesktopLayer.StandaloneDiagnostic(main));
@@ -185,31 +187,51 @@ internal static class WorkWindowProbe
             check(Math.Abs(main.Width - width) < 1 && Math.Abs(main.PresentedHeight - height) < 1, "Pro resize updates actual chat dimensions");
             check(Math.Abs(new WindowSizePreferences(data, "pro-chat").For(area).Width - width) < 1, "Pro resized dimensions persist independently of results window");
             check(layer.IsStandalone(main) && DesktopLayer.VerifyStandalone(main), "resized Pro remains an independent native window"); Capture(main, Path.Combine(output, "pro-resized.png"));
+            var resizedProBounds = ShellDesktopIcons.Bounds(new System.Windows.Interop.WindowInteropHelper(main).Handle)
+                ?? throw new InvalidOperationException("Pro 原生窗口位置不可读");
             check(main.ProSidebar.Visibility == Visibility.Collapsed, "narrow Pro hides sidebar and retains composer space");
             var switchToLight = System.Diagnostics.Stopwatch.StartNew();
             main.LightVariant.IsChecked = true;
-            check(main.Width == 360 && main.PresentedHeight == 44 && !layer.IsStandalone(main) && switchToLight.ElapsedMilliseconds < 200,
-                "Light switch atomically restores the compact desktop host without a long resize transition");
-            await Task.Delay(950);
+            check(main.SelectedVariant == AgentVariant.Light && main.IsVariantSizeTransitioning && layer.IsStandalone(main) && switchToLight.ElapsedMilliseconds < 200,
+                "Light switch starts immediately but keeps the Pro host until its visible resize animation finishes");
+            var lightWidths = new List<double>();
+            for (var frame = 0; frame < 8; frame++) { await Task.Delay(70); lightWidths.Add(main.PresentedWidth); }
+            check(lightWidths.DistinctBy(value => Math.Round(value)).Count() >= 3 && lightWidths.Zip(lightWidths.Skip(1)).All(pair => pair.First >= pair.Second),
+                "Light switch contains multiple monotonic animated width frames");
+            await WaitForVariantSizeAsync(main);
             check(main.Width == 360 && main.PresentedHeight == 44 && main.ProResizeGrip.Visibility == Visibility.Collapsed && main.Request.Text == "保留这份草稿", "Light restores compact window and keeps draft");
             _ = DesktopLayer.Verify(main); check(!layer.IsStandalone(main), "Light returns to the desktop layer after flattening and shortening");
-            check(layer.VisibleBounds(main) is not null, "Light reserves its compact desktop footprint again");
+            var restoredLightBounds = layer.VisibleBounds(main);
+            check(restoredLightBounds == originalLightBounds,
+                $"Light returns to its exact original desktop anchor: original={originalLightBounds}, restored={restoredLightBounds}, logical=({main.Left},{main.Top})");
             _ = DesktopLayer.Verify(main);
             var switchToPro = System.Diagnostics.Stopwatch.StartNew();
             main.ProVariant.IsChecked = true;
-            check(Math.Abs(main.Width - width) < 1 && Math.Abs(main.PresentedHeight - height) < 1 && layer.IsStandalone(main) && switchToPro.ElapsedMilliseconds < 200,
-                "Pro switch atomically restores the independent app host without a long resize transition");
-            await Task.Delay(950);
-            check(Math.Abs(main.Width - width) < 1 && Math.Abs(main.PresentedHeight - height) < 1, "returning to Pro restores saved size");
+            check(main.SelectedVariant == AgentVariant.Pro && main.IsVariantSizeTransitioning && !layer.IsStandalone(main) && switchToPro.ElapsedMilliseconds < 200,
+                "Pro switch starts immediately but stays on the desktop host until its resize animation finishes");
+            await WaitForVariantSizeAsync(main);
+            var restoredProBounds = ShellDesktopIcons.Bounds(new System.Windows.Interop.WindowInteropHelper(main).Handle);
+            check(Math.Abs(main.Width - width) < 1 && Math.Abs(main.PresentedHeight - height) < 1 && layer.IsStandalone(main) &&
+                restoredProBounds == resizedProBounds,
+                $"returning to Pro animates to its saved independent size and screen anchor: original={resizedProBounds}, restored={restoredProBounds}, logical=({main.Left},{main.Top})");
             SendMessage(new System.Windows.Interop.WindowInteropHelper(main).Handle, 0x0112, new IntPtr(0xF060), IntPtr.Zero);
-            check(main.SelectedVariant == AgentVariant.Light && main.Width == 360 && main.PresentedHeight == 44 && !layer.IsStandalone(main),
-                "system close exits the normal Pro app surface to Light instead of closing Aurora");
-            main.ProVariant.IsChecked = true;
+            check(main.SelectedVariant == AgentVariant.Light && main.IsVariantSizeTransitioning, "system close starts the Pro-to-Light transition");
+            await WaitForVariantSizeAsync(main);
+            check(main.Width == 360 && main.PresentedHeight == 44 && !layer.IsStandalone(main) && layer.VisibleBounds(main) == originalLightBounds,
+                "system close exits the normal Pro app surface to the correctly anchored Light window");
+            main.ProVariant.IsChecked = true; await WaitForVariantSizeAsync(main);
             main.ProExit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            check(main.SelectedVariant == AgentVariant.Light && main.Width == 360 && main.PresentedHeight == 44 && !layer.IsStandalone(main),
-                "exiting Pro returns to Light instead of closing Aurora");
+            check(main.SelectedVariant == AgentVariant.Light && main.IsVariantSizeTransitioning, "the visible Pro close button starts the Light return animation");
+            await WaitForVariantSizeAsync(main);
+            check(main.Width == 360 && main.PresentedHeight == 44 && !layer.IsStandalone(main) && layer.VisibleBounds(main) == originalLightBounds,
+                "exiting Pro returns to the correctly anchored Light window instead of closing Aurora");
         }
         finally { main.Close(); }
+    }
+    private static async Task WaitForVariantSizeAsync(MainWindow main)
+    {
+        var timeout = System.Diagnostics.Stopwatch.StartNew();
+        while (main.IsVariantSizeTransitioning && timeout.Elapsed < TimeSpan.FromSeconds(3)) await Task.Delay(25);
     }
     private sealed class NoExternal : ClearDesk.Core.IExternalActions
     {

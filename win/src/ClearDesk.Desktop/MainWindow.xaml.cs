@@ -133,10 +133,18 @@ public partial class MainWindow : Window
         {
             acceptingProgress = false;
             IsThinking = false;
-            try { if (!_closeAfterRequest && !quitting) await SettleMarkAsync(); }
+            try { if (!_closeAfterRequest && !_exitToLightAfterRequest && !quitting) await SettleMarkAsync(); }
             finally
             {
                 ResetMark(); _request = null; EndActivity();
+                if (_exitToLightAfterRequest)
+                {
+                    var animateExit = _exitToLightAnimate;
+                    _exitToLightAfterRequest = false;
+                    _exitToLightAnimate = false;
+                    _queuedSteering.Clear();
+                    ExitProToLight(animateExit);
+                }
                 if (_newTaskConversationResetPending)
                 {
                     _newTaskConversationResetPending = false;

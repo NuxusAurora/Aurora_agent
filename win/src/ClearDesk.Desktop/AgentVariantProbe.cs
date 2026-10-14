@@ -47,17 +47,39 @@ internal static class AgentVariantProbe
             async Task CaptureTransition(string name, bool pro)
             {
                 var samples = new List<(double Angle, double Growth)>();
+                var captures = new List<(string Name, BitmapSource Bitmap)>();
                 var elapsed = System.Diagnostics.Stopwatch.StartNew();
+                if (SystemParameters.ClientAreaAnimation)
+                {
+                    // PNG encoding can take longer than the 300 ms spin-only
+                    // phase on a busy desktop. Sample that phase before capture.
+                    await Task.Delay(120);
+                    await main.Dispatcher.InvokeAsync(main.UpdateLayout, DispatcherPriority.Render);
+                    var earlyGrowth = main.UpperRightRay.Opacity;
+                    samples.Add((main.VariantRotation.Angle, earlyGrowth));
+                    transitions.Add(new { name, frame = -1, elapsed_ms = elapsed.Elapsed.TotalMilliseconds, angle = main.VariantRotation.Angle,
+                        growth = earlyGrowth, bottom = main.BottomRay.Opacity, left = main.UpperLeftRay.Opacity, active = main.IsVariantTransitioning });
+                }
                 for (var frame = 0; frame < 36; frame++)
                 {
-                    await Render(name + "-" + frame.ToString("D2"));
+                    await main.Dispatcher.InvokeAsync(main.UpdateLayout, DispatcherPriority.Render);
                     var growth = main.UpperRightRay.Opacity;
                     samples.Add((main.VariantRotation.Angle, growth));
                     var matrix = main.CenterHexagon.RenderTransform.Value;
                     Require(matrix.M12 == 0 && matrix.M21 == 0, "切换时中心六边形被旋转。");
                     Require(Math.Abs(main.UpperRightVariantScale.ScaleX - growth) < 0.00001 && Math.Abs(main.UpperRightVariantScale.ScaleY - growth) < 0.00001, "角块淡入与生长不同步。");
                     transitions.Add(new { name, frame, elapsed_ms = elapsed.Elapsed.TotalMilliseconds, angle = main.VariantRotation.Angle, growth, bottom = main.BottomRay.Opacity, left = main.UpperLeftRay.Opacity, active = main.IsVariantTransitioning });
+                    if (frame is 0 or 12 or 24 or 35)
+                    {
+                        var bitmap = main.CapturePanel(); bitmap.Freeze();
+                        captures.Add((name + "-" + frame.ToString("D2"), bitmap));
+                    }
                     await Task.Delay(25);
+                }
+                foreach (var capture in captures)
+                {
+                    var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(capture.Bitmap));
+                    using var stream = File.Create(Path.Combine(output, capture.Name + ".png")); encoder.Save(stream);
                 }
                 if (SystemParameters.ClientAreaAnimation)
                 {
@@ -130,6 +152,11 @@ internal static class AgentVariantProbe
             }
             await main.RunRequestAsync("取消"); await pending; await Render("pro-cancelled");
             Require(!main.IsBusy && main.LightVariant.IsEnabled && main.ProVariant.IsEnabled && Clean(), "取消后切换未恢复或遗留新角块动画。");
+            var exitPending = main.RunRequestAsync("等待"); await Task.Delay(250);
+            main.ProExit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await exitPending; await SettleVariant();
+            Require(main.SelectedVariant == AgentVariant.Light && !main.IsBusy && main.VariantMotionClean, "Pro 忙碌时点击关闭没有取消请求并回到 Light。");
+            main.ProVariant.IsChecked = true; await SettleVariant();
             // Corrupt/missing preferences and an unwritable destination preserve a safe choice.
             var storage = Path.Combine(output, "storage"); Directory.CreateDirectory(storage);
             File.WriteAllText(Path.Combine(storage, "agent-variant.txt"), "unrecognized");

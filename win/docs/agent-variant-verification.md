@@ -1,6 +1,18 @@
 # Aurora-light / Aurora-pro · 2026-10-12
 
+## 2026-10-14 实机回执修订：恢复动画与精确归位
+
+用户实机截图确认上一轮虽不再直接消失，但 Pro→Light 没有尺寸动画、Light 归位偏移，且 Pro 忙碌时顶部“×”没有回到 Light。根因分别为：上一轮把尺寸切换强制改为无动画；动画帧的可见高度经 DPI 对齐后偶尔比实际 HWND 高 `0.066` 逻辑像素，触发 `DesktopLayer.Reveal` 越界并终止进程；`SetParent` 后反读 `Window.Left/Top` 得到子窗口坐标，覆盖了宿主保存的屏幕锚点；顶部“×”复用普通模式选择，因忙碌保护被拒绝。
+
+现在尺寸动画全过程留在当前宿主，最终帧先提交目标尺寸、裁剪与屏幕锚点，再切换桌面/独立窗口所有权。动画分配高度向上取整，避免 DPI 半像素越界。`ResizeSurface` 显式接收屏幕锚点，`SetStandalone` 使用切换前保存的屏幕坐标；两条路径都不再在换父窗口后反读 WPF 坐标。顶部“×”与 `SC_CLOSE` 共用退出 Pro 边界：空闲时播放回 Light 动画；请求中先取消、清理请求和排队调整，再播放动画并回到 Light。普通模式选择的忙碌保护保持不变。
+
+隔离 Release 发布、`--work-smoke` 与 `--variant-smoke` 通过。真实原生坐标回归读回：初始 Light 与三条返回路径（模式选择、系统关闭、顶部“×”）最终均为同一 `IconRect`；双向切换均采到至少三帧单向尺寸变化，Pro 重返保存的尺寸和屏幕锚点。忙碌请求中点击“×”会取消请求、清理动画并落到 Light。实际过渡帧已检查，沿用既有单色标志、圆角输入面和先旋转后收放节奏，没有新增装饰或说明文案。
+
+解耦复查通过，范围为 `MainWindow.AgentVariant`、`MainWindow.ProSize`、请求 finally 与 `DesktopLayer.SetStandalone`。偏好仍由 `AgentVariantPreferences` 单点拥有；请求取消只设置明确的“清理后回 Light”意图，真正模式提交仍走 `SelectAgentVariant`；原生父子关系和屏幕锚点仍只由 DesktopLayer 管理。无新增 Core、规划器、网关或全局共享状态依赖。
+
 ## 2026-10-14 Pro 独立窗口退出与无卡顿切换
+
+> 本节记录第一轮修复及当时证据；其中“无尺寸动画的原子切换”已被上节实机回执修订，不代表当前实现。
 
 用户反馈 Pro→Light 切换卡顿后入口消失，Light→Pro 也有卡顿；并明确要求 Pro 像普通应用一样，关闭 Pro 或点击切换都回到 Light，而不是退出 Aurora。
 

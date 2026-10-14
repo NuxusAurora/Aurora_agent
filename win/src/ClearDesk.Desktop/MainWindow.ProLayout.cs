@@ -56,7 +56,7 @@ public partial class MainWindow
         ChatSurface.Background = (Brush)FindResource(pro ? "ProSurface" : "InputSurface");
     }
     private async void ProSend_OnClick(object sender, RoutedEventArgs e) => await RunRequestAsync(Request.Text);
-    private void ProExit_OnClick(object sender, RoutedEventArgs e) => SelectAgentVariant(AgentVariant.Light, false);
+    private void ProExit_OnClick(object sender, RoutedEventArgs e) => ExitProToLight(SystemParameters.ClientAreaAnimation);
     private void ProNewTask_OnClick(object sender, RoutedEventArgs e)
         => BeginNewTask();
     private void ProjectToggle_OnClick(object sender, RoutedEventArgs e) =>

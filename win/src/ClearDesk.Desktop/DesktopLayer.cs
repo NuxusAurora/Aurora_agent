@@ -149,7 +149,9 @@ public sealed partial class DesktopLayer
             SetStyle(handle, -20, new IntPtr((host.ExtendedStyle & ~AppWindow & ~0x8L) | ToolWindow));
             _hosts[window] = host with { Standalone = false };
         }
-        Place(window, window.Left, window.Top);
+        // SetParent changes how WPF interprets Left/Top. The host record is the
+        // last screen-space anchor committed before ownership changed.
+        Place(window, host.X, host.Y);
         if (!standalone) ShowWindow(host.Handle, 4);
     }
 
