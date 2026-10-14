@@ -22,6 +22,7 @@ internal static class AgentVariantProbe
             async Task Render(string? name = null)
             {
                 await main.Dispatcher.InvokeAsync(main.UpdateLayout, DispatcherPriority.ApplicationIdle);
+                for (var attempt = 0; !main.IsBusy && main.ThinkingRotation.HasAnimatedProperties && attempt < 100; attempt++) await Task.Delay(16);
                 if (name is null) return;
                 var bitmap = main.CapturePanel();
                 var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));

@@ -1,5 +1,15 @@
 # 聊天记录验证 · 2026-10-12
 
+## 点击开合旋转减速 · 2026-10-13
+
+按用户要求，将`MainWindow.MessageExpansion`的完整一圈反向旋转从360ms延长至720ms，保留SineEase缓入缓出及260ms高度过渡。连续点击从当前角度衔接，思考和模式切换优先，系统减少动画及关闭清理保持。三个既有探针改为等待真实点击动画结束，保留功能断言，不再假定400/450ms后必已完成。
+
+独立main基线快照只加入本次源码，Release完整包与自包含单文件构建通过。实际WPF的message、message-close、variant及24项token-reminder检查通过；light/pro测得705.6ms/732.0ms，完整一圈及连续点击清理通过。已查看展开中和收起后的WPF PNG，沿用现有深灰表面、系统字体和几何标志，仅调整动效节奏。控件渲染与角度采样不等于整段真实桌面录像，本轮未切换系统减少动画设置。
+
+本机`artifacts/app`及`artifacts/exe/Aurora.exe`已更新；旧more-functions单文件PID21564正常关闭，新PID32868可见运行，旧候选原样保留。部署脚本验证既有账号/聊天/组件等文件摘要保持；回退包为`artifacts/backups/chat-click-slower-20261013-a39f/`，保护数据备份在`%LOCALAPPDATA%/AuroraDeploymentBackups/chat-click-slower-20261013-a39f/`。独立候选及运行/部署/控件回执在`artifacts/chat-click-slower/`；main提交后复验输出位于该目录的`evidence/after/`。服务器版本及Mac未修改。
+
+解耦复查：通过，范围为MarkToggle点击→MessageExpansion时钟、StartThinking/模式切换抢占及CloseMessageExpansion清理路径。运行时代码只改时长，状态、代次保护和资源归属仍在现有显示层，不新增依赖、配置或持久状态；测试等待仍在显式探针边界内。
+
 点击输入条左侧标志，在其上方展开当前运行会话的记录，再点收起。记录包含用户原话、真实回复及每项执行结果、澄清、失败和取消；成功回执仅在展开的记录内显示。宽度保持360，默认收起高度44，下沿固定。展开的输入仍可编辑，草稿不因收起消失；新消息只在正在读末尾时跟随滚动。历史只在当前进程内保留，重启清空。
 
 设计使用现有深灰表面、浅色文字和系统字体，角色以11号次级文字区分，正文14号/21行高，消息间隔16。记录与输入用单条细线分隔，右侧滚动条使用同一色板；没有加入标题、工具栏、卡片装饰或额外功能按钮。按ios-hig-design的层级与克制原则、widgetkit的紧凑尺寸/空与失败状态、avoid-ai-design的app-component范围完成复查。空记录、完整提示、取消记录、长输入及收起的实际WPF渲染已检查；这些渲染不等于完整桌面像素或真实鼠标验收。

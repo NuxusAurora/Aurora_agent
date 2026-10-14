@@ -24,6 +24,10 @@ internal static class TokenReminderProbe
         try
         {
             void Check(bool value, string name) { if (!value) throw new InvalidOperationException(name); checks.Add(name); }
+            async Task SettleClick()
+            {
+                for (var attempt = 0; main.ThinkingRotation.HasAnimatedProperties && attempt < 100; attempt++) await Task.Delay(16);
+            }
             async Task Render(string? name = null)
             {
                 await main.Dispatcher.InvokeAsync(main.UpdateLayout, DispatcherPriority.ApplicationIdle);
@@ -88,7 +92,8 @@ internal static class TokenReminderProbe
             fail = false; current = quota; await main.RefreshTokenReminderAsync();
             main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var watch = Stopwatch.StartNew();
-            do { await Task.Delay(12); angles.Add(main.ThinkingRotation.Angle); main.RepositionTokenReminder(); } while (watch.ElapsedMilliseconds < 330);
+            do { await Task.Delay(12); angles.Add(main.ThinkingRotation.Angle); main.RepositionTokenReminder(); } while (main.ThinkingRotation.HasAnimatedProperties && watch.ElapsedMilliseconds < 2000);
+            var clickDuration = watch.Elapsed.TotalMilliseconds;
             await Task.Delay(150); await Render("expanded");
             Check(main.HistoryExpanded && main.MessageMotionClean && main.ThinkingRotation.Angle == 0 &&
                 (!SystemParameters.ClientAreaAnimation || angles.Min() < -300), "click to expand completes a full revolution and cleans the clock");
@@ -99,13 +104,14 @@ internal static class TokenReminderProbe
             var from = main.ThinkingRotation.Angle;
             main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(!SystemParameters.ClientAreaAnimation || Math.Abs(main.ThinkingRotation.Angle - from) < 12, "rapid icon click retains current angle before full-turn transition");
-            await Task.Delay(450);
+            await SettleClick();
             Check(main.MessageMotionClean && main.ThinkingRotation.Angle == 0, "rapid reversal ends upright with no stale clock");
             main.ProVariant.IsChecked = true; await Task.Delay(850);
-            main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(450);
+            main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await SettleClick();
             var proAngles = new List<double>();
             main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); watch.Restart();
-            do { await Task.Delay(12); proAngles.Add(main.ThinkingRotation.Angle); } while (watch.ElapsedMilliseconds < 330);
+            do { await Task.Delay(12); proAngles.Add(main.ThinkingRotation.Angle); } while (main.ThinkingRotation.HasAnimatedProperties && watch.ElapsedMilliseconds < 2000);
+            var proClickDuration = watch.Elapsed.TotalMilliseconds;
             await Task.Delay(120);
             Check(main.SelectedVariant == AgentVariant.Pro && main.HistoryExpanded && main.MessageMotionClean &&
                 (!SystemParameters.ClientAreaAnimation || proAngles.Min() < -300), "pro mark also expands with a complete revolution");
@@ -124,7 +130,7 @@ internal static class TokenReminderProbe
             main.Close(); Check(main.TokenReminderClean, "close releases polling, callback, popup and subscriptions");
             pending.SetResult(quota); await lateQuery;
             Check(main.TokenReminderClean, "late query result cannot reopen popup after close");
-            File.WriteAllText(Path.Combine(output, "reminder.json"), JsonSerializer.Serialize(new { checks = checks.Count, names = checks, angles, proAngles }, JsonData.Options));
+            File.WriteAllText(Path.Combine(output, "reminder.json"), JsonSerializer.Serialize(new { checks = checks.Count, names = checks, angles, proAngles, click_duration_ms = clickDuration, pro_click_duration_ms = proClickDuration }, JsonData.Options));
             Application.Current.Shutdown();
         }
         catch (Exception error) { File.WriteAllText(Path.Combine(output, "error.txt"), error.ToString()); Application.Current.Shutdown(1); }

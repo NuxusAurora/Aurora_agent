@@ -137,7 +137,7 @@ public partial class MainWindow
         // Opposite to the clockwise thinking motion, ending at the mark's symmetry.
         var generation = ++_messageMotionGeneration;
         var target = Math.Floor(from / MarkRestingInterval) * MarkRestingInterval - 360;
-        var motion = new DoubleAnimation(from, target, TimeSpan.FromMilliseconds(360))
+        var motion = new DoubleAnimation(from, target, TimeSpan.FromMilliseconds(720))
         { EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } };
         motion.Completed += (_, _) =>
         {

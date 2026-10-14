@@ -83,8 +83,8 @@ internal static class MessageExpandProbe
                 await main.Dispatcher.InvokeAsync(main.UpdateLayout, settle ? DispatcherPriority.ApplicationIdle : DispatcherPriority.Normal);
                 if (settle)
                 {
-                    for (var attempt = 0; !main.ChatBoundsMotionClean && attempt < 100; attempt++) await Task.Delay(16);
-                    Require(main.ChatBoundsMotionClean, "开合动画没有结束。");
+                    for (var attempt = 0; (!main.ChatBoundsMotionClean || !main.IsBusy && main.ThinkingRotation.HasAnimatedProperties) && attempt < 100; attempt++) await Task.Delay(16);
+                    Require(main.ChatBoundsMotionClean && (main.IsBusy || !main.ThinkingRotation.HasAnimatedProperties), "开合动画没有结束。");
                     main.UpdateLayout();
                 }
                 CheckViewport();

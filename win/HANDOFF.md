@@ -1,5 +1,9 @@
 # Handoff
 
+<!-- aurora-chat-click-slower:start -->
+- 2026-10-13 点击标志开合旋转减速：完整一圈从360ms改为720ms，保留缓入缓出、快速点击衔接和原260ms高度过渡。隔离Release、实际WPF开合/活动关闭/模式及24项提醒检查通过，light/pro实测约0.72秒，解耦复查通过。本机完整包与单文件已更新并正常重启，持久数据保持；候选、main复验、回退及视觉边界见[聊天记录验证](docs/chat-history-verification.md#点击开合旋转减速--2026-10-13)。
+<!-- aurora-chat-click-slower:end -->
+
 <!-- aurora-gateway-invalid-request:start -->
 ## 聊天400修复已部署（2026-10-13）
 
