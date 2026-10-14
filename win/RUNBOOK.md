@@ -1,5 +1,11 @@
 # 运行说明
 
+<!-- aurora-unified-release:start -->
+## 当前正式版
+
+持续任务、Aurora独立浏览器、实际截图操作、账号密码恢复、个人API key创建/撤销和账号/key双登录均已部署。正式入口仍为artifacts/app/Aurora.exe和artifacts/exe/Aurora.exe；个人key页为http://127.0.0.1:5284/client/#keys。任务命令为「任务状态 / 暂停任务 / 继续任务 / 取消任务」；恢复仍需账号登录及本人密码。发布脚本、实际验证、受保护备份和版本边界见[统一正式版验证](docs/unified-release-verification.md)。下文候选阶段描述保留为历史记录，以此正式发布记录为准。
+<!-- aurora-unified-release:end -->
+
 <!-- aurora-startup-motion:start -->
 ## 启动动画与欢迎
 

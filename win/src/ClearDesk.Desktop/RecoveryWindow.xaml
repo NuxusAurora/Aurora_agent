@@ -4,7 +4,6 @@
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
   <StackPanel>
    <TextBlock Text="恢复 Aurora 的修改" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,10"/>
-   <TextBlock Text="恢复已记录的文件和桌面设置。你或其他程序后续修改的内容会保留，无法撤销的操作会列在结果中。" TextWrapping="Wrap" FontSize="14" LineHeight="22"/>
    <TextBlock x:Name="SummaryText" FontSize="13" Foreground="#55585F" Margin="0,12,0,0" TextWrapping="Wrap"/>
   </StackPanel>
   <StackPanel Grid.Row="1" Margin="0,18,0,0">

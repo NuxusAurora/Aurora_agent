@@ -1,6 +1,10 @@
 # Handoff
 
 ## Completed
+
+<!-- aurora-unified-release:start -->
+- 2026-10-13 正式版统一发布：持续任务、独立浏览器、截图闭环、账号密码恢复和API key创建/账号-key双登录已更新客户端完整包/单文件与生产网关。354项组合网关、两包实际交互/登录/恢复及真实模型浏览器/截图读回通过，原数据保护与服务健康通过；用户重新登录后的DPAPI会话和可用额度已验证，最终正式PID19964可见挂载桌面。恢复说明段落删去，内核未改；后续并发源码未混入发布。路径、证据、测试账号撤销、回退及保留项集中见[统一正式版验证](docs/unified-release-verification.md)。
+<!-- aurora-unified-release:end -->
 <!-- aurora-startup-motion:start -->
 - 2026-10-13 启动展开与欢迎语：右端小球包住标志，旋转并将深色背景块/圆角边框同步向左展开；首次欢迎指挥官，后续使用已有Aurora账号名。独立自包含候选、真实WPF逐帧与姓名/隐藏恢复/关闭专项、原聊天/打字/模式回归和预览通过，解耦复查通过。候选与动图在artifacts/startup-motion，未覆盖统一发布占用的正式包；范围、标记、复验与限制见[启动验证](docs/startup-motion-verification.md)。
 <!-- aurora-startup-motion:end -->

@@ -1,5 +1,11 @@
 # Aurora账号与DeepSeek网关
 
+<!-- aurora-unified-release:start -->
+## 当前正式网关（2026-10-13）
+
+current已切换到aurora-gateway-upload-unified-20261013-ee8586f，持续任务/browser/visual新协议、恢复密码接口及API key端点均已启用；服务active、health正常，仍只监听服务器回环5284。Windows正式包同步更新，用户重新登录后的原账号连接通过。个人网页API keys可创建/复制/撤销；账号与key共享真实额度并分别记来源。部署入口scripts/server/deploy-release.sh、受保护备份、客户端替换脚本及实际模型证据集中见[统一正式版验证](unified-release-verification.md)。下文未部署/未配置及旧路由说明属于历史阶段，不代表当前状态。
+<!-- aurora-unified-release:end -->
+
 <!-- aurora-api-key-login:start -->
 Windows客户端API key与双登录入口的当前源码、候选、验证及服务器待同步状态见[API key与登录验证](api-key-login-verification.md)。本次候选未部署生产，下面旧账号入口描述仍对应原服务器版本。
 <!-- aurora-api-key-login:end -->
