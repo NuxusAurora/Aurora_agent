@@ -18,7 +18,25 @@
 
 现用 `artifacts/app`、`artifacts/exe` 的 1.0.2 摘要保持。开始时实际运行的 `artifacts/more-functions/exe/Aurora.exe` 在本任务期间发生外部更新，1.0.2 → 1.0.5，现有更新回执 UTC 2026-10-14T08:13:19 指向该目录；本任务未调用更新安装助手、未写该目录、未恢复或重启现用版本。事实见 `existing-version-observations.json`。进程状态独立记录，不将外部变化当作安装器验证通过证据。
 
-限制：安装向导视觉未人工验收；本机已有 WebView2，缺运行时分支未在全新系统实际执行。安装包未代码签名，不声称通过 SmartScreen 信誉验证。当前安装器使用英文标准向导。未上传服务器或发布。
+安装向导与缺 WebView2 的隔离系统补验已完成，见下一节。安装包未代码签名，不声称通过 SmartScreen 信誉验证。当前安装器使用英文标准向导。未上传服务器或发布。
+
+## Windows Sandbox 补验（2026-10-14）
+
+验证同一交付安装包，SHA-256 `D7ED8AAEFF9F206674B3C57D6C2F77D1CFC13870CB0E6AAB83D41CE95FD9C0B5`，未重建或替换宿主客户端。证据集中在 `artifacts/installer-20261014/sandbox-evidence/`。
+
+- 全新 Windows Sandbox：Windows 11 26100，WDAGUtilityAccount；初始没有有效 WebView2 运行时登记，网络适配器为空。宿主只映射本任务只读输入及可写证据目录，不映射账号或用户数据。`initial-system.json` 与 `wizard-ready.json` 记录初始状态。
+- 向导实际显示与操作通过：目录页、快捷方式页、安装确认页及完成页文字/按钮可见且无截断；Back/Next 保留目录和快捷方式勾选。桌面快捷方式默认不选；勾选后创建 Aurora 图标。完成页启动选项默认不选，Finish 后没有启动 Aurora。六张 `wizard-*.jpg` 保存目录、选项、确认、完成及取消画面；本轮采用 computer-use 技能操作标准 Windows 控件，不修改 UI 源码。
+- 离线补装通过：实际提取包内 `WebView2-x64.exe`，安装 WebView2 155.0.4283.45 后完成 Aurora 安装。`runtime-after-install.json`、运行时目录证据与 `wizard-install.log` 记录实际结果。未启用网络或安装额外宿主运行时。
+- 全新系统脚本 23 项通过：安装、默认不启动、六类外置数据保留、自包含客户端专项、已有运行时下重装、卸载保留数据及共享 WebView2。`result.json`、`checks.json` 及三个安装/卸载日志为回执；安装后的 `client-smoke/checks.json` 含 34 项客户端检查。
+- 实际 WebView2 加载通过：交付版 `--desktop-create-smoke` 串行完成八项真实浏览器断言，保存 `webview-smoke/custom-widget.png` 与 `custom-widget-dark.png`；实际画面已检查。包括 HTML 加载、JavaScript 点击、宿主接口禁用、文件/网络限制、状态恢复和深色更新。现有完整桌面探针随后在公网壁纸搜索断言退出（断网导致），`error.txt` 保留原错误；仅将已完成的八项浏览器断言计为通过，不称整个桌面探针通过。`webview-result.json` 明确记录这一边界。
+- 安装前取消通过：向导取消确认后退出码为 2，无应用文件和卸载登记，原测试数据摘要保留。`cancel-result.json` 与 `wizard-cancel.log` 为回执。
+- 宿主保持：`host-file-baseline.json` 与 `host-file-after.json` 核对 app、exe、more-functions 三处现用程序摘要全部不变；本轮没有调用现用客户端更新器、安装、替换或重启现用版本。沙盒与任务缓存在保存证据后清理。
+
+复验脚本：`tests/InstallerSandboxChecks.ps1` 在 WDAGUtilityAccount 中运行，输入固定 `C:\InstallerInput`，证据固定 `C:\Evidence`。将交付安装包和测试脚本映射为只读输入，证据目录单独映射可写，沙盒关闭网络。用 Windows Sandbox 官方 `wsb start --config <XML>` / `wsb connect` 建立客体，再只调用一次 `wsb exec ... -r ExistingLogin` 执行脚本，观察向导并完成。完成页点击 Finish 前，执行 `tests/InstallerSandboxWebViewChecks.ps1` 进行真实 WebView2 验证；主脚本结束卸载后，执行 `tests/InstallerWizardCancelChecks.ps1` 并操作 Cancel 确认。所有脚本拒绝宿主用户名/非沙盒路径。
+
+解耦补充复查通过：仅新增沙盒验收脚本与更新证据说明；安装器、客户端、更新协议及数据契约均未修改。沙盒负责测试依赖和应用的生命周期，宿主仅拥有只读输入、证据与可回收缓存；失败不会触及现用程序。范围限本次测试调用链。
+
+测试环境说明：第一次 `.wsb` 启动回执延迟后额外调用 exec，造成两个向导争用日志；该实例整体关闭，重新通过 CLI 创建无自动 LogonCommand 的单实例沙盒后通过。这个环境启动问题未修改交付安装器。
 
 ## 复建
 
