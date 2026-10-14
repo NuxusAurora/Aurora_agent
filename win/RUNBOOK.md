@@ -25,7 +25,7 @@ Windows空闲5分钟后显示一条提示，12秒自动收起，点×或开始�
 
 输入「记住以后只用中文回答」或明确表达稳定喜好，由模型提取当前用户原话为候选，本机验证/保存。可询问「你记住了什么」，明确说「忘记我对界面的偏好」删除对应记忆。「开始新对话」在本机归档活动对话，不需模型请求；长期记忆与显示记录保留。
 
-源码入口为PlannerConversation/UserMemoryStore/GatewayPlanner、Protocol的UserMemory.cs及网关ProviderModels/GatewayEngine。数据位于当前Windows数据根的gateway-context/planner-context.json、gateway-context/archive/及memory/user-memory.json；不在agent-workspace，不开放给文件工具。模型规格每5分钟重新查询/models，不猜固定窗口；长对话超出模型窗口时保留记录并报错。账本额度及工具审批/操作超时保持。
+源码入口为PlannerConversation/UserMemoryStore/GatewayPlanner、Protocol的UserMemory.cs及网关ProviderModels/GatewayEngine。最新Markdown版本在当前Windows数据根使用soul.md管理人格、memory.md管理长期记忆；原JSON仅作保留迁移来源。对话仍在gateway-context/planner-context.json及gateway-context/archive/；不在agent-workspace，不开放给文件工具。格式、迁移、实时读取与配套更新见[人格与记忆Markdown](docs/soul-memory-md-verification.md)。模型规格每5分钟重新查询/models，不猜固定窗口；长对话超出模型窗口时保留记录并报错。账本额度及工具审批/操作超时保持。
 
 独立候选为artifacts/memory-library/app/Aurora.exe及gateway/，需要配套网关；正式运行版/生产服务尚未由此任务更新。复验命令、数据兼容和实际证据集中见[记忆库验证](docs/memory-library-verification.md)。
 <!-- aurora-memory-library:end -->

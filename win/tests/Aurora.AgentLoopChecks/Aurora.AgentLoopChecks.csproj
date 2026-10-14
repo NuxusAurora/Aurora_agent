@@ -7,6 +7,9 @@
     <Compile Include="../../src/ClearDesk.Desktop/PlannerConversation.cs" Link="PlannerConversation.cs" />
     <Compile Include="../../src/ClearDesk.Desktop/GatewayPlanner.cs" Link="GatewayPlanner.cs" />
     <Compile Include="../../src/ClearDesk.Desktop/UserMemoryStore.cs" Link="UserMemoryStore.cs" />
+    <Compile Include="../../src/ClearDesk.Desktop/MemoryMarkdown.cs" Link="MemoryMarkdown.cs" />
+    <Compile Include="../../src/ClearDesk.Desktop/MarkdownFile.cs" Link="MarkdownFile.cs" />
+    <Compile Include="../../src/ClearDesk.Desktop/SoulStore.cs" Link="SoulStore.cs" />
     <Compile Include="../../src/Aurora.Tools/InteractionVerification.cs" Link="InteractionVerification.cs" />
   </ItemGroup>
 </Project>
