@@ -1,7 +1,7 @@
 # 运行说明
 
 <!-- aurora-thinking-forward-stop:start -->
-AI回复结束后，角块沿原方向停到前方120°/60°对称正位。源码为MainWindow.xaml.cs的SettleMarkAsync，`--typing-smoke <独立目录>`同时检查请求收尾方向与既有打字行为。独立修复包、逐帧证据、复验及现用客户端状态见[请求同向归位](docs/thinking-forward-stop-verification.md)。
+AI回复结束后，角块沿原方向停到前方120°/60°对称正位。服务器修复版为1.0.3，本机保留旧版，手动「更多功能→更新→安装并重启」生效。源码为MainWindow.xaml.cs的SettleMarkAsync；`--typing-smoke <独立目录>`检查收尾和打字行为。兼容发布、逐帧证据及安装待验收见[请求同向归位](docs/thinking-forward-stop-verification.md)。
 <!-- aurora-thinking-forward-stop:end -->
 
 <!-- aurora-desktop-organization:start -->

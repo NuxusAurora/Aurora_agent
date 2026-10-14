@@ -1,7 +1,7 @@
 # Handoff
 
 <!-- aurora-thinking-forward-stop:start -->
-- 2026-10-13 回复结束回转定位并修复：旧SettleMarkAsync选择最近正位，前半段会反转；改为前方对称正位。独立完整包/单文件各12个light/pro收尾相位与27项打字/关闭检查通过，最新main组合复验及交付范围见[请求同向归位](docs/thinking-forward-stop-verification.md)。当前运行客户端尚未替换。
+- 2026-10-13 回复结束回转已修复并发布服务器1.0.3：原收尾选择最近正位导致反转，现持续向前归位。正式包12个收尾相位、28项打字、33项菜单/更新及23项安装助手检查通过，main合并后复验与解耦检查通过。f1a6770兼容发布保持现有网关契约；服务器完整读回大小/摘要/版本校验通过，本机app/exe及PID32868保持1.0.2供手动更新。证据与实际安装待验收见[请求同向归位](docs/thinking-forward-stop-verification.md)。
 <!-- aurora-thinking-forward-stop:end -->
 
 <!-- aurora-desktop-organization:start -->
