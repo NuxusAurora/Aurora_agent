@@ -1,4 +1,10 @@
 # Aurora账号与DeepSeek网关
+
+<!-- aurora-gateway-invalid-request:start -->
+## 当前网关与1.0.2聊天400修复（2026-10-13）
+
+用户确认后`current`已切换为`aurora-gateway-upload-invalid-request-20261013-e7c2`，采用已提交main 91f6417完整网关，支持现用1.0.2的`soul`人格字段。415项回归、原DPAPI会话、同版本客户端Protocol真实light回复与9579 Token实际结算/预留0通过；数据及Nginx/credentials/更新清单摘要保持，仍为5284代理/5286业务回环。下方旧current说明属于历史；具体发布、证据、备份及回退限制见[聊天400验证](gateway-invalid-request-verification.md)。
+<!-- aurora-gateway-invalid-request:end -->
 <!-- aurora-manual-update-host:start -->
 ## 当前回环入口与手动更新（2026-10-13）
 

@@ -1,5 +1,11 @@
 # Handoff
 
+<!-- aurora-gateway-invalid-request:start -->
+## 聊天400修复已部署（2026-10-13）
+
+已复现并修复1.0.2的`soul`字段被旧生产网关拒绝。用户确认后部署已提交main 91f6417完整网关，415项回归通过；原DPAPI会话、同版本客户端Protocol真实模型“连接成功”、9579 Token精确结算/预留0及数据/配置保护通过，解耦复查通过。未含桌面整理活动改动，本机程序及Mac保持。交付、证据、部署、受保护备份与旧账本回退限制集中见[聊天400验证](docs/gateway-invalid-request-verification.md)。
+<!-- aurora-gateway-invalid-request:end -->
+
 ## Completed
 <!-- aurora-more-functions:start -->
 - 2026-10-13 右上角入口改为「更多功能」，收纳登录/恢复并增加更新/重启/关闭。1.0.2已发布自有服务器，经现有SSH隧道完整下载及校验通过；只有点击更新才检查/下载/安装，具备取消、校验、备份及失败回退。完整包34项/单文件33项WPF/HTTP、23项真实助手、40项登录/25项恢复及聊天回归通过，实际预览与解耦复查通过；本机现用程序未自动替换。发布产物、部署、恢复和验证集中见[更多功能验证](docs/more-functions-verification.md)。
