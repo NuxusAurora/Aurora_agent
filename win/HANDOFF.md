@@ -1,7 +1,7 @@
 # Handoff
 
 <!-- aurora-streaming-steering:start -->
-- 2026-10-14 Windows 流式当前动作和插话已实现：进度只更新一条短状态，执行中输入新要求并按 Enter 可调整原任务方向；等待旧请求/工具清理后继续，保留实际结果，拒绝旧回调。行为、入口、复验及解耦结论见[流式与插话验证](docs/streaming-steering-verification.md)。未部署网关或替换现用客户端。
+- 2026-10-14 Windows 1.0.7与配套流式网关已发布111.229.103.70，源码cf75452；两项部署成功回执及自动检查通过。本机仍1.0.5/PID11088，现用及备用程序摘要保持。流式当前动作、插话、一键批准、发布证据和回退集中见[流式与插话验证](docs/streaming-steering-verification.md)。用户自行点击「更多功能→更新」安装验收，无需回传确认。
 <!-- aurora-streaming-steering:end -->
 
 - 2026-10-14 标准 Windows 1.0.5 安装包已生成；隔离安装/升级/重装/卸载 40 项通过，保留用户数据。产物、复建、客户端检查、现用版本外部变化和未验证项集中见[安装包验证](docs/installer-verification.md)。未发布服务器。
