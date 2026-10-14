@@ -14,6 +14,10 @@ AI回复结束后，角块沿原方向停到前方120°/60°对称正位。源�
 
 展开聊天→右上角「更多功能」：登录、恢复、更新、重启、关闭。只有点击更新才检查自有服务器的新版本；发现新版后可「安装并重启」，下载可取消。登录时不自动检查或下载。入口、1.0.2产物、服务器部署、验证与回退见[更多功能验证](docs/more-functions-verification.md)。
 <!-- aurora-more-functions:end -->
+<!-- aurora-server-release-workflow:start -->
+
+后续新版本默认仅发布自有服务器，候选使用`artifacts/client-updates/<版本>-<唯一标识>/`，本机现用旧版保持。发布不执行本地部署或重启；用户手动点击更新验收。构建、上传、读回、本机保持及失败处理统一见[服务器发布与旧版更新验收流程](docs/server-release-workflow.md)，优先于下方历史本机正式包发布记录。
+<!-- aurora-server-release-workflow:end -->
 <!-- aurora-token-reminder:start -->
 ## Token提醒与整圈展开
 

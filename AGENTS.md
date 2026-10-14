@@ -1,5 +1,9 @@
 # Aurora 双平台工作区
 
+<!-- aurora-server-release-workflow:start -->
+- 用户最新要求 Windows 新版本默认仅发布到自有服务器，本机保留旧版用于测试「更多功能→更新」。候选构建必须使用独立目录，不覆盖 win/artifacts/app、win/artifacts/exe 或任何现用 Aurora.exe，不运行本地 deploy-client.ps1、不替换或重启现用客户端。发布后只读回服务器清单/包并记录本机仍为旧版；真实安装由用户手动点击，未经另行明确要求不代点更新。完整操作与验收见 win/docs/server-release-workflow.md；此条优先于历史直接更新本机正式包的发布流程，Mac保持独立。
+<!-- aurora-server-release-workflow:end -->
+
 <!-- aurora-desktop-organization:start -->
 - Windows整桌整理先询问风格；明确风格后，未附加要求时执行风格壁纸、真实最近8个软件底栏、隐藏图标、习惯组件和任务栏自动隐藏，并在结束汇报所有实际结果。用户附加要求优先，不足8个不凑数；此条授权确认过的近期软件入口登记，优先于旧仅桌面拖入限制。入口、能力兼容和验收保留项见win/docs/desktop-organization-verification.md；Mac不修改。
 <!-- aurora-desktop-organization:end -->

@@ -1,5 +1,9 @@
 # Aurora · Windows 桌面 Agent
 
+<!-- aurora-server-release-workflow:start -->
+- Windows 新版本默认仅发布自有服务器，本机保留旧版测「更多功能→更新」。独立构建和验收候选，不覆盖 artifacts/app、artifacts/exe 或现用 Aurora.exe，不运行 scripts/deploy-client.ps1、不替换或重启现用客户端。上传后读回清单/包并核对本机旧版保持；安装由用户手动点击，未经另行明确要求不代点。操作与验收集中见 docs/server-release-workflow.md；此条优先于历史直接更新本机正式包的发布流程。
+<!-- aurora-server-release-workflow:end -->
+
 <!-- aurora-desktop-organization:start -->
 - 整桌整理先询问风格；明确风格后，默认风格壁纸、真实最近8个软件底栏、隐藏图标、习惯组件及任务栏自动隐藏，结束汇报实际结果，附加要求优先。近期软件入口可经本机完整目标确认登记，覆盖旧仅显式桌面拖入限制；路径不进模型、候选请求结束清理，底栏复用外观事务。详情、数据范围及验收限制见docs/desktop-organization-verification.md。
 <!-- aurora-desktop-organization:end -->
