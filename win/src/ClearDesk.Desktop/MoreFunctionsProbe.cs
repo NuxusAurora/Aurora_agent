@@ -131,10 +131,10 @@ internal static class MoreFunctionsProbe
             for (var cycle = 0; cycle < 3; cycle++)
             {
                 await ClickAsync(main.MoreFunctions);
-                await main.Dispatcher.InvokeAsync(main.UpdateLayout, DispatcherPriority.ApplicationIdle);
+                for (var openWait = 0; openWait < 40 && !main.MoreFunctionsMenu.IsOpen; openWait++) await Task.Delay(25);
                 Check(main.MoreFunctionsMenu.IsOpen, "real mouse opens menu cycle " + cycle);
                 await ClickAsync(main.MoreFunctions);
-                await main.Dispatcher.InvokeAsync(main.UpdateLayout, DispatcherPriority.ApplicationIdle);
+                for (var closeWait = 0; closeWait < 40 && main.MoreFunctionsMenu.IsOpen; closeWait++) await Task.Delay(25);
                 Check(!main.MoreFunctionsMenu.IsOpen, "real second mouse click dismisses without reopening cycle " + cycle);
                 Check(main.MoreGestureClean, "mouse release clears menu gesture guard cycle " + cycle);
                 for (var captureWait = 0; captureWait < 20 && System.Windows.Input.Mouse.Captured is not null; captureWait++) await Task.Delay(25);
