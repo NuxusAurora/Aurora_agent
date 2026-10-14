@@ -109,7 +109,7 @@ public partial class MainWindow : Window
         {
             IsThinking = false;
             try { if (!_closeAfterRequest && !quitting) await SettleMarkAsync(); }
-            finally { ResetMark(); _request = null; if (_closeAfterRequest) Close(); else { ShowConversationWarning(); QueueMessageRefresh(); } }
+            finally { ResetMark(); _request = null; if (_closeAfterRequest) Close(); else { ShowConversationWarning(); QueueMessageRefresh(); _ = RefreshTokenReminderAsync(); } }
         }
         return (null, null);
     }

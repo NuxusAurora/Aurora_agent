@@ -86,6 +86,7 @@ await AdminPasswordChecks.RunAsync(root, Check);
 await BrowserLoginChecks.RunAsync(root, Check);
 await RegistrationChecks.RunAsync(root, Check);
 await ApiKeyChecks.RunAsync(root, Check);
+await TokenReminderChecks.RunAsync(root, Check);
 var ledgerPath = Path.Combine(root, "ledger-unit");
 IssuedToken durable;
 using (var ledger = new TokenLedger(ledgerPath, clock))
@@ -208,7 +209,8 @@ using (var message = new HttpRequestMessage(HttpMethod.Post,"v1/plan"))
 using (var response = await Send(HttpMethod.Post, "admin/tokens", admin, new IssueTokenRequest("no-budget",1,90,["light"])))
 {
     var low = (await response.Content.ReadFromJsonAsync<IssuedToken>(JsonData.Options))!;
-    Check(await Code(HttpMethod.Post,"v1/plan",low.Token,inputRequest) == HttpStatusCode.PaymentRequired && callCount == providerCalls, "HTTP quota prevents paid call");
+    Check(await Code(HttpMethod.Post,"v1/plan",low.Token,inputRequest) == HttpStatusCode.OK && callCount + 1 == providerCalls, "HTTP positive low balance allows paid call");
+    Check(await Code(HttpMethod.Post,"v1/plan",low.Token,inputRequest) == HttpStatusCode.PaymentRequired && callCount + 1 == providerCalls, "HTTP exhausted quota prevents next paid call");
     Check(await Code(HttpMethod.Post,"v1/plan",low.Token,inputRequest with {Variant="pro"}) == HttpStatusCode.Forbidden, "HTTP variant restriction");
 }
 foreach (var failedMode in new[] { "invalid", "shell", "truncated", "bad_usage", "error" })

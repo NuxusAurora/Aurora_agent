@@ -65,14 +65,11 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
             var inputBound = checked(Encoding.UTF8.GetByteCount(JsonSerializer.Serialize(textBound)) + imageCount * 2048L +
                 (toolsEnabled ? Encoding.UTF8.GetByteCount(JsonSerializer.Serialize(definitions)) : 0) + 1024L);
             var limits = await _models.GetAsync(model, settings.Key, cancellation);
-            var quota = ledger.Inspect(access);
-            var available = quota.TokenLimit - quota.UsedTokens - quota.ReservedTokens;
-            // Only the provider's declared output maximum and real account balance constrain output.
-            // Byte estimation is for quota reservation, never for pruning/rejecting model context.
-            var outputBudget = Math.Min(limits.MaxOutputTokens, available - inputBound);
-            if (outputBudget <= 0) throw new GatewayFailure(402, "quota", "账户剩余额度不足以覆盖当前对话输入。");
+            // The provider owns its output limit. Low balance is a reminder, not an
+            // artificial input/output minimum; the ledger still rejects exhausted accounts.
+            var outputBudget = limits.MaxOutputTokens;
             var maximum = checked(inputBound + outputBudget);
-            reservation = ledger.Reserve(access, request.Variant, maximum);
+            reservation = ledger.ReserveRequest(access, request.Variant, maximum);
             cancellation.ThrowIfCancellationRequested();
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
             var maxThinking = request.Variant == "pro" && (request.DesktopCreationAvailable || !request.LocalToolsAvailable);

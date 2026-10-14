@@ -47,8 +47,8 @@ internal static class MemoryGatewayChecks
         check(!JsonSerializer.Serialize(request with { UserMemoryAvailable = false, UserMemory = null }, JsonData.Options).Contains("user_memory"), "legacy request omits optional memory capability fields");
         var tiny = ledger.Issue(new("quota", 25000, 90, ["light"]));
         await engine.PlanAsync(tiny.Token, request with { UserMemoryAvailable = false, UserMemory = null }, default);
-        check(provider.OutputBudget < 25000 && provider.OutputBudget > 0 && ledger.Inspect(tiny.Token).UsedTokens == 30,
-            "real remaining quota bounds reservation without restoring a fixed application token cap");
+        check(provider.OutputBudget == 98765 && ledger.Inspect(tiny.Token).UsedTokens == 30,
+            "positive low quota retains provider output maximum and settles actual usage");
         using var brokenProvider = new Provider { Mode = "bad-metadata" }; using var brokenHttp = new HttpClient(brokenProvider);
         using var brokenEngine = new GatewayEngine(brokenHttp, options, ledger);
         try { await brokenEngine.PlanAsync(issued.Token, request, default); check(false, "metadata accepted"); }

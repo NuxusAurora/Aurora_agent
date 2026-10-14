@@ -1,4 +1,12 @@
 # 运行说明
+<!-- aurora-token-reminder:start -->
+## Token提醒与整圈展开
+
+个人网页 `/client/#usage` 的「低额度提醒」可保存数额，默认10000 Token，0关闭。低余额气泡显示在Aurora上方，可点「隐藏」；右键Aurora图标→「显示 Token 提醒」恢复，数额变更最多30秒同步。余额为正可继续请求，耗尽后的付费请求仍拒绝；点击标志展开聊天，light/pro均完整旋转一圈。
+
+入口为TokenLedger/ClientAccess、独立 `/v1/token-reminder` / GatewayClient、MainWindow.TokenReminder与DesktopLayer.Popup、MainWindow.MessageExpansion。完整客户端/配套网关候选为 `artifacts/token-reminder/app/` / `gateway/`，未替换正式运行版本；独立复验命令、持久化、实际预览、结算边界与证据集中见[Token提醒验证](docs/token-reminder-verification.md)。
+<!-- aurora-token-reminder:end -->
+
 
 <!-- aurora-all-features-release:start -->
 ## 当前完整正式版（2026-10-13）

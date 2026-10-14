@@ -87,6 +87,10 @@ table{border-collapse:collapse;width:100%;font-size:14px;white-space:nowrap;text
 @media(prefers-reduced-motion:reduce){button{transition:none}}
 @media(max-width:420px){.sidebar nav{overflow:visible;gap:0}.sidebar nav .nav-item{width:auto;flex:1;padding:10px 8px;font-size:13px}.sidebar nav .nav-item svg{display:none}}
 :root { --key-border: var(--line); }
+.reminder-form{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:0 0 24px;padding:16px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:14px}
+.reminder-form label{font-weight:550}.reminder-form label span,.reminder-form small{color:var(--muted);font-weight:400}.reminder-form input{width:160px;min-height:42px;border:1px solid var(--line);border-radius:5px;padding:8px 12px;background:var(--panel-soft);color:var(--text);font:inherit;font-variant-numeric:tabular-nums}
+.reminder-form input:focus-visible{outline:2px solid var(--light);outline-offset:3px}.reminder-form p{color:var(--text);font-size:13px}.reminder-form input:disabled{opacity:.5}
+@media(max-width:420px){.reminder-form label{width:100%}.reminder-form input{flex:1;min-width:0}.reminder-form p{width:100%}}
 .key-form { max-width:600px; margin:0 0 24px; padding:22px 0; border-top:1px solid var(--key-border); border-bottom:1px solid var(--key-border); }
 .key-form label { display:block; margin-bottom:8px; }
 .key-form input { width:100%; box-sizing:border-box; min-height:42px; background:var(--panel-soft); color:var(--text); border:1px solid var(--key-border); border-radius:5px; padding:10px 12px; font:inherit; }

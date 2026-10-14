@@ -9,6 +9,21 @@ const pageNames = {usage:"用量信息", keys:"API keys", recharge:"充值", bil
 let csrf = "", loading = false, connecting = false, usageLoading = false, events = null, asOf = null, selected = [], grouping = "model";
 let charts = [];
 let keysLoading = false, keyMutation = false, pendingRevoke = null;
+let reminderSaving = false, reminderDirty = false;
+$("reminder-value").addEventListener("input", () => { reminderDirty = true; $("reminder-status").textContent = ""; });
+$("reminder-form").addEventListener("submit", async event => {
+ event.preventDefault(); if (reminderSaving || !csrf) return;
+ const threshold = Number($("reminder-value").value);
+ if (!$("reminder-form").reportValidity() || !Number.isSafeInteger(threshold)) return;
+ reminderSaving = true; $("reminder-save").disabled = $("reminder-value").disabled = true;
+ $("reminder-status").textContent = "正在保存…";
+ try {
+  const quota = await api("reminder", "PUT", {reminder_threshold:threshold});
+  $("reminder-value").value = quota.reminder_threshold; reminderDirty = false;
+  $("reminder-status").textContent = threshold === 0 ? "提醒已关闭" : "已保存";
+ } catch (error) { $("reminder-status").textContent = errorText(error); }
+ finally { reminderSaving = false; $("reminder-save").disabled = $("reminder-value").disabled = !csrf; }
+});
 function clearKeySecret() { $("key-secret").value = ""; $("key-result").hidden = true; $("key-copy").textContent = "复制"; }
 function destroyCharts() { for (const chart of charts) chart.destroy(); charts = []; }
 const requests = new Set();
@@ -64,6 +79,8 @@ async function load() {
  loading = true; $("connect").disabled = $("refresh").disabled = $("retry").disabled = $("logout").disabled = true;
  try {
   const profile = await api("session"), q = profile.quota; csrf = profile.csrf;
+  if (!reminderDirty && !reminderSaving) $("reminder-value").value = profile.reminder_threshold ?? 10000;
+  if (!reminderSaving) $("reminder-save").disabled = $("reminder-value").disabled = false;
   $("username").textContent = profile.username; $("username").title = profile.username; $("avatar").textContent = profile.username[0].toUpperCase();
   $("recharge-username").textContent = profile.username;
   const remaining = Math.max(0, q.token_limit - q.used_tokens - q.reserved_tokens);

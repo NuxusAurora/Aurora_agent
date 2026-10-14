@@ -53,6 +53,7 @@ public static class BrowserLoginSite
             });
         }
         app.MapGet("/client/session", (HttpContext context, ClientAccess access) => Results.Json(access.Profile(context), JsonData.Options));
+        app.MapPut("/client/reminder", (HttpContext context, ReminderUpdate request, ClientAccess access, TokenLedger ledger) => Results.Json(access.UpdateReminder(context, ledger, request), JsonData.Options));
         app.MapGet("/client/usage", (HttpContext context, ClientAccess access, TokenLedger ledger) => Results.Json(access.Usage(context, ledger), JsonData.Options));
         app.MapGet("/client/keys", (HttpContext context, ClientAccess access, ApiKeyStore keys) => Results.Json(keys.List(access.ReadIdentity(context)), JsonData.Options));
         app.MapPost("/client/keys", (HttpContext context, CreateApiKeyRequest request, ClientAccess access, ApiKeyStore keys) => Results.Json(keys.Create(access.CommandIdentity(context), request), JsonData.Options));
