@@ -35,7 +35,7 @@ public partial class MainWindow
         if (speaker == "Aurora") EndActivity();
         // Preserve a reader's position when they are browsing older messages.
         _historyScrollToEnd |= !_historyExpanded || HistoryScroll.ScrollableHeight - HistoryScroll.VerticalOffset < 24;
-        _chatHistory.Add(new(speaker, text));
+        _chatHistory.Add(new(speaker == "你" && _personalization is not null ? UserDisplayName : speaker, text, speaker == "你"));
         _chatStore?.Save(_chatHistory.Where(message => !ReferenceEquals(message, _activityMessage)));
         ShowConversationWarning();
         QueueMessageRefresh();

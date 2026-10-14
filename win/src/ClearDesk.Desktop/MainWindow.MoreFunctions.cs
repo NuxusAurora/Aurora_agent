@@ -24,6 +24,7 @@ public partial class MainWindow
     {
         if (MoreFunctionsMenu is null) return;
         RefreshToolApproval();
+        PersonalizationSettings.IsEnabled = _personalization is not null && !IsBusy && _connectionWindow is null && _personalizationWindow is null;
         RecoverySettings.IsEnabled = RecoveryMenu.IsEnabled = _recovery is not null && !IsBusy && _connectionWindow is null;
         RestartApplication.IsEnabled = _restartApplication is not null && !_recoveryOpen && _updateWindow is null && !_applicationActionPending;
         UpdateApplication.IsEnabled = _createUpdateWindow is not null && !IsBusy && _connectionWindow is null;

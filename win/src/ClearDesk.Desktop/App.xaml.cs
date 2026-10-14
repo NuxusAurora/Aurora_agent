@@ -119,6 +119,7 @@ public partial class App : Application
             nativeWallpaper.BindLayout(() => controller.Snapshot, () => screen, Reserved);
             var variants = new AgentVariantPreferences(dataRoot, _recovery);
             var workFiles = new Aurora.Work.WorkWorkspace(dataRoot);
+            var personalization = new PersonalizationPreferences(dataRoot);
             try { workFiles.LoadLatest(); } catch (Exception error) when (error is IOException or InvalidDataException or System.Text.Json.JsonException) { warning += "\n工作记录无法读取；原文件保留。"; }
             _toolApprovalPolicy = new(async (operation, cancellation) =>
             {
@@ -139,7 +140,8 @@ public partial class App : Application
                 _nativeTools ??= new(dataRoot, ApproveToolAsync, new IsolatedDesktopTools(Path.Combine(dataRoot, "agent-workspace")), ToolProtectedRoots(), wallpaper: wallpaper, recovery: _recovery, browser: _browserTools,
                     organization: new DesktopOrganizationTools(entries, _looks, Dispatcher, _recovery), work: workFiles, approvalPolicy: _toolApprovalPolicy);
                 return new GatewayPlanner(new(_gatewayHttp, gateway.Endpoint, gateway.Token), dataRoot,
-                    () => variants.Current, icons.DescribeConfiguration, _looks.DescribeConfiguration, entries.Ids, tools: _nativeTools);
+                    () => variants.Current, icons.DescribeConfiguration, _looks.DescribeConfiguration, entries.Ids, tools: _nativeTools,
+                    displayName: () => personalization.NameFor(gateway.Username));
             }
             IPlanner planner;
             GatewaySettings? startupSettings = null;
@@ -152,6 +154,7 @@ public partial class App : Application
             var inputScreen = messageTest ? screen with { Height = Math.Max(240, screen.Height / 2) } : screen;
             var window = new MainWindow(controller, _host, planner, inputScreen, warning, variants, new ChatHistoryStore(dataRoot));
             window.BindProWindowSize(new(dataRoot, "pro-chat"));
+            window.BindPersonalization(personalization, startupSettings?.Username);
             window.BindWorkFiles(workFiles, async (id, path, cancellation) =>
             {
                 if (_nativeTools is null) throw new InvalidOperationException("请先登录。");

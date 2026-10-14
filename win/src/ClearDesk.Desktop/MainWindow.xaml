@@ -3,6 +3,7 @@
   <Window.Resources>
     <SolidColorBrush x:Key="InputSurface" Color="#1D2026"/>
     <SolidColorBrush x:Key="ProSurface" Color="#181818"/>
+    <SolidColorBrush x:Key="AgentAccent" Color="#F0F2F5"/>
     <SolidColorBrush x:Key="InputInk" Color="#F0F2F5"/>
     <SolidColorBrush x:Key="InputMuted" Color="#AFB7C3"/>
     <SolidColorBrush x:Key="InputStroke" Color="#373C45"/>
@@ -116,14 +117,15 @@
           <Grid x:Name="VariantPicker" Margin="0,0,0,14" AutomationProperties.Name="Aurora 模式">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="74"/></Grid.ColumnDefinitions>
             <RadioButton x:Name="LightVariant" GroupName="AuroraVariant" Style="{StaticResource VariantChoice}" Margin="0,0,3,0" Checked="Variant_OnChecked" AutomationProperties.Name="Aurora-light" AutomationProperties.HelpText="使用三角标志。">
-              <StackPanel Orientation="Horizontal"><Viewbox Width="18" Height="18" Margin="0,0,5,0"><Grid Width="32" Height="32"><Path Data="{StaticResource LightMarkGeometry}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/></Grid></Viewbox><TextBlock Text="Aurora-light" VerticalAlignment="Center"/></StackPanel>
+              <StackPanel Orientation="Horizontal"><Viewbox Width="18" Height="18" Margin="0,0,5,0"><Grid Width="32" Height="32"><Path Data="{StaticResource LightMarkGeometry}" Fill="{DynamicResource AgentAccent}"/></Grid></Viewbox><TextBlock Text="Aurora-light" VerticalAlignment="Center"/></StackPanel>
             </RadioButton>
             <RadioButton x:Name="ProVariant" Grid.Column="1" GroupName="AuroraVariant" Style="{StaticResource VariantChoice}" Margin="3,0,0,0" Checked="Variant_OnChecked" AutomationProperties.Name="Aurora-pro" AutomationProperties.HelpText="使用六角太阳标志。">
-              <StackPanel Orientation="Horizontal"><Viewbox Width="18" Height="18" Margin="0,0,5,0"><Grid Width="32" Height="32"><Path Data="{StaticResource ProMarkGeometry}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"/></Grid></Viewbox><TextBlock Text="Aurora-pro" VerticalAlignment="Center"/></StackPanel>
+              <StackPanel Orientation="Horizontal"><Viewbox Width="18" Height="18" Margin="0,0,5,0"><Grid Width="32" Height="32"><Path Data="{StaticResource ProMarkGeometry}" Fill="{DynamicResource AgentAccent}"/></Grid></Viewbox><TextBlock Text="Aurora-pro" VerticalAlignment="Center"/></StackPanel>
             </RadioButton>
             <Button x:Name="MoreFunctions" Grid.Column="2" Content="更多功能" Margin="4,0,0,0" Height="36" Style="{StaticResource MoreButton}" Click="MoreFunctions_OnClick" AutomationProperties.Name="更多功能">
               <Button.ContextMenu><ContextMenu x:Name="MoreFunctionsMenu" Style="{StaticResource MoreMenu}" Placement="Bottom" Opened="MoreFunctionsMenu_OnOpened" Closed="MoreFunctionsMenu_OnClosed">
                 <MenuItem x:Name="TokenSettings" Header="登录" IsEnabled="False" Click="TokenSettings_OnClick" AutomationProperties.Name="Aurora登录"/>
+                <MenuItem x:Name="PersonalizationSettings" Header="个性化" IsEnabled="False" Click="Personalization_OnClick"/>
                 <MenuItem x:Name="RecoverySettings" Header="恢复" IsEnabled="False" Click="Recovery_OnClick"/>
                 <MenuItem x:Name="WorkResults" Header="任务与成果" IsEnabled="False" Click="WorkResults_OnClick"/>
                 <MenuItem x:Name="OneClickApproval" Header="一键批准：已关闭" IsEnabled="False" Click="OneClickApproval_OnClick" AutomationProperties.Name="一键批准"/>
@@ -150,18 +152,34 @@
             <ItemsControl x:Name="HistoryItems">
               <ItemsControl.ItemTemplate><DataTemplate>
                 <StackPanel Margin="0,0,8,16">
-                  <TextBlock Text="{Binding Speaker}" FontSize="11" Foreground="{StaticResource InputMuted}" Margin="0,0,0,4"/>
+                  <TextBlock x:Name="SpeakerLabel" FontSize="11" Foreground="{StaticResource InputMuted}" Margin="0,0,0,4">
+                    <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Text" Value="{Binding Speaker}"/><Style.Triggers>
+                      <DataTrigger Binding="{Binding Speaker}" Value="你"><Setter Property="Text" Value="{Binding UserDisplayName, RelativeSource={RelativeSource AncestorType=Window}}"/></DataTrigger>
+                      <DataTrigger Binding="{Binding IsUserMessage}" Value="True"><Setter Property="HorizontalAlignment" Value="Right"/></DataTrigger>
+                    </Style.Triggers></Style></TextBlock.Style>
+                  </TextBlock>
+                  <Border CornerRadius="16">
+                    <Border.Style><Style TargetType="Border"><Setter Property="Background" Value="Transparent"/><Style.Triggers>
+                      <DataTrigger Binding="{Binding IsUserMessage}" Value="True">
+                        <Setter Property="Background" Value="{Binding UserBubbleBrush, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                        <Setter Property="Padding" Value="14,10"/><Setter Property="HorizontalAlignment" Value="Right"/><Setter Property="MaxWidth" Value="720"/>
+                      </DataTrigger>
+                    </Style.Triggers></Style></Border.Style>
                   <TextBox Text="{Binding Text, Mode=OneWay}" IsReadOnly="True" IsReadOnlyCaretVisible="False" IsUndoEnabled="False"
-                           FontSize="14" TextBlock.LineHeight="21" TextWrapping="Wrap" AcceptsReturn="True" Foreground="{StaticResource InputInk}"
+                           FontSize="14" TextBlock.LineHeight="21" TextWrapping="Wrap" AcceptsReturn="True"
                            Background="Transparent" BorderThickness="0" Padding="0" Cursor="IBeam" SelectionBrush="#586273" SelectionOpacity="0.8"
                            IsInactiveSelectionHighlightEnabled="True" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled"
-                           AutomationProperties.Name="{Binding Speaker}" PreviewMouseWheel="HistoryText_OnPreviewMouseWheel">
+                           AutomationProperties.Name="{Binding Text, ElementName=SpeakerLabel}" PreviewMouseWheel="HistoryText_OnPreviewMouseWheel">
+                    <TextBox.Style><Style TargetType="TextBox"><Setter Property="Foreground" Value="{StaticResource InputInk}"/><Style.Triggers>
+                      <DataTrigger Binding="{Binding IsUserMessage}" Value="True"><Setter Property="Foreground" Value="{Binding UserBubbleInk, RelativeSource={RelativeSource AncestorType=Window}}"/></DataTrigger>
+                    </Style.Triggers></Style></TextBox.Style>
                     <TextBox.Template><ControlTemplate TargetType="TextBox"><ScrollViewer x:Name="PART_ContentHost" Focusable="False"/></ControlTemplate></TextBox.Template>
                     <TextBox.ContextMenu><ContextMenu>
                       <MenuItem Header="复制" Command="ApplicationCommands.Copy" CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
                       <MenuItem Header="全选" Command="ApplicationCommands.SelectAll" CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
                     </ContextMenu></TextBox.ContextMenu>
                   </TextBox>
+                  </Border>
                 </StackPanel>
               </DataTemplate></ItemsControl.ItemTemplate>
             </ItemsControl>
@@ -184,26 +202,26 @@
         <Grid Width="32" Height="32">
           <Grid x:Name="ThinkingFeet" RenderTransformOrigin="0.5,0.5">
             <Grid.RenderTransform><TransformGroup><RotateTransform x:Name="ThinkingRotation"/><RotateTransform x:Name="VariantRotation"/></TransformGroup></Grid.RenderTransform>
-            <Path x:Name="TopFoot" Fill="{StaticResource InputInk}" Data="M 16,1 L 20.3301,8.5 L 11.6699,8.5 Z">
+            <Path x:Name="TopFoot" Fill="{DynamicResource AgentAccent}" Data="M 16,1 L 20.3301,8.5 L 11.6699,8.5 Z">
               <Path.RenderTransform><ScaleTransform x:Name="TopFootScale" CenterX="16" CenterY="6"/></Path.RenderTransform>
             </Path>
-            <Path Fill="{StaticResource InputInk}" Data="M 28.9904,23.5 L 20.3301,23.5 L 24.6603,16 Z">
+            <Path Fill="{DynamicResource AgentAccent}" Data="M 28.9904,23.5 L 20.3301,23.5 L 24.6603,16 Z">
               <Path.RenderTransform><ScaleTransform x:Name="RightFootScale" CenterX="24.6603" CenterY="21"/></Path.RenderTransform>
             </Path>
-            <Path Fill="{StaticResource InputInk}" Data="M 3.0096,23.5 L 7.3397,16 L 11.6699,23.5 Z">
+            <Path Fill="{DynamicResource AgentAccent}" Data="M 3.0096,23.5 L 7.3397,16 L 11.6699,23.5 Z">
               <Path.RenderTransform><ScaleTransform x:Name="LeftFootScale" CenterX="7.3397" CenterY="21"/></Path.RenderTransform>
             </Path>
-            <Path x:Name="UpperRightRay" Visibility="Collapsed" Fill="{StaticResource InputInk}" Data="M 28.9904,8.5 L 24.6603,16 L 20.3301,8.5 Z">
+            <Path x:Name="UpperRightRay" Visibility="Collapsed" Fill="{DynamicResource AgentAccent}" Data="M 28.9904,8.5 L 24.6603,16 L 20.3301,8.5 Z">
               <Path.RenderTransform><TransformGroup><ScaleTransform x:Name="UpperRightRayScale" CenterX="24.6603" CenterY="11"/><ScaleTransform x:Name="UpperRightVariantScale" CenterX="24.6603" CenterY="11"/></TransformGroup></Path.RenderTransform>
             </Path>
-            <Path x:Name="BottomRay" Visibility="Collapsed" Fill="{StaticResource InputInk}" Data="M 16,31 L 11.6699,23.5 L 20.3301,23.5 Z">
+            <Path x:Name="BottomRay" Visibility="Collapsed" Fill="{DynamicResource AgentAccent}" Data="M 16,31 L 11.6699,23.5 L 20.3301,23.5 Z">
               <Path.RenderTransform><TransformGroup><ScaleTransform x:Name="BottomRayScale" CenterX="16" CenterY="26"/><ScaleTransform x:Name="BottomVariantScale" CenterX="16" CenterY="26"/></TransformGroup></Path.RenderTransform>
             </Path>
-            <Path x:Name="UpperLeftRay" Visibility="Collapsed" Fill="{StaticResource InputInk}" Data="M 3.0096,8.5 L 11.6699,8.5 L 7.3397,16 Z">
+            <Path x:Name="UpperLeftRay" Visibility="Collapsed" Fill="{DynamicResource AgentAccent}" Data="M 3.0096,8.5 L 11.6699,8.5 L 7.3397,16 Z">
               <Path.RenderTransform><TransformGroup><ScaleTransform x:Name="UpperLeftRayScale" CenterX="7.3397" CenterY="11"/><ScaleTransform x:Name="UpperLeftVariantScale" CenterX="7.3397" CenterY="11"/></TransformGroup></Path.RenderTransform>
             </Path>
           </Grid>
-          <Path x:Name="CenterHexagon" Fill="{StaticResource InputInk}" Data="M 12.5,9.9378 L 19.5,9.9378 L 23,16 L 19.5,22.0622 L 12.5,22.0622 L 9,16 Z">
+          <Path x:Name="CenterHexagon" Fill="{DynamicResource AgentAccent}" Data="M 12.5,9.9378 L 19.5,9.9378 L 23,16 L 19.5,22.0622 L 12.5,22.0622 L 9,16 Z">
             <Path.RenderTransform><TransformGroup><ScaleTransform x:Name="CenterScale" CenterX="16" CenterY="16"/><RotateTransform x:Name="MessageRotation" CenterX="16" CenterY="16"/></TransformGroup></Path.RenderTransform>
           </Path>
         </Grid>

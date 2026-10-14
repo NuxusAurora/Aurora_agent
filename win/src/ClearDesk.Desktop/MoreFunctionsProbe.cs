@@ -65,7 +65,7 @@ internal static class MoreFunctionsProbe
             main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(400);
             main.MoreFunctions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await main.Dispatcher.InvokeAsync(main.UpdateLayout, DispatcherPriority.ApplicationIdle);
             Check(main.MoreFunctions.Content.ToString() == "更多功能" && main.MoreFunctions.IsVisible, "entry uses requested name and is visible");
-            Check(main.MoreFunctionsMenu.IsOpen && main.MoreFunctionsMenu.Items.OfType<MenuItem>().Select(item => item.Header.ToString()).SequenceEqual(new[] { "登录", "恢复", "一键批准：已关闭", "更新", "重启", "关闭" }), "single menu contains existing actions and one-click approval");
+            Check(main.MoreFunctionsMenu.IsOpen && main.MoreFunctionsMenu.Items.OfType<MenuItem>().Select(item => item.Header.ToString()).SequenceEqual(new[] { "登录", "个性化", "恢复", "任务与成果", "一键批准：已关闭", "更新", "重启", "关闭" }), "single menu contains personalization, work results and existing actions");
             Check(main.TokenSettings.IsEnabled && !main.RecoverySettings.IsEnabled && main.UpdateApplication.IsEnabled && main.RestartApplication.IsEnabled && main.CloseApplication.IsEnabled, "available and unavailable actions have accurate states");
             Capture(main.ChatSurface, "expanded"); Capture((FrameworkElement)VisualTreeHelper.GetChild(main.MoreFunctionsMenu, 0), "menu");
             Check(main.LightVariant.ActualWidth >= 110 && main.ProVariant.ActualWidth >= 110 && main.MoreFunctions.ActualWidth >= 68, "labels have space in 360 wide panel");

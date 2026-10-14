@@ -55,6 +55,7 @@ public partial class MainWindow
         var planner = _createConnectionPlanner(settings);
         GatewaySettings.Save(_gatewayDataRoot, settings);
         _planner = planner;
+        ApplyPersonalization(settings?.Username);
         ResetTokenReminder();
         ClearFeedback(); ShowConversationWarning();
     }

@@ -2,7 +2,11 @@ using System.IO;
 
 namespace ClearDesk.Desktop;
 
-public sealed record ChatMessage(string Speaker, string Text);
+public sealed record ChatMessage(string Speaker, string Text,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool IsUser = false)
+{
+    [System.Text.Json.Serialization.JsonIgnore] public bool IsUserMessage => IsUser || Speaker == "你";
+}
 
 // Full transcript storage is independent of semantic conversation and user memory.
 public sealed class ChatHistoryStore

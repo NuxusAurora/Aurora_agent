@@ -20,11 +20,12 @@ internal static class WorkGatewayChecks
         var data = Path.Combine(root, "loop");
         var work = new WorkWorkspace(data);
         using var runtime = new NativeToolRuntime(data, work: work);
-        var planner = new GatewayPlanner(new(http, new(gateway.Urls.Single()), token), data, () => AgentVariant.Pro, tools: runtime);
+        var planner = new GatewayPlanner(new(http, new(gateway.Urls.Single()), token), data, () => AgentVariant.Pro, tools: runtime, displayName: () => "Jacky");
         var reply = await planner.PlanAsync("制作验收Word报告", DesktopState.Initial, new(0, 0, 1600, 1000), default);
         planner.ReportExecution("制作验收Word报告", true, reply.Reply);
         check(reply.Reply == "已交付验收报告" && work.Snapshot?.Status == "completed" && work.Snapshot.Artifacts.Single().Reviewed, "real HTTP Gateway -> named tools -> actual Word -> reviewed goal completion");
         check(provider.SawWork && provider.SawPrompt, "gateway advertises Pro schemas and work instructions");
+        check(provider.SawNickname, "nickname reaches provider as bounded personality data without credential fields");
         provider.FalseSuccess = true;
         var incomplete = new GatewayPlanner(new(http, new(gateway.Urls.Single()), token), Path.Combine(root, "false"), () => AgentVariant.Pro, tools: runtime);
         try { await incomplete.PlanAsync("制作未完成报告", DesktopState.Initial, new(0, 0, 1600, 1000), default); check(false, "false success rejected"); }
@@ -35,7 +36,7 @@ internal static class WorkGatewayChecks
     }
     private sealed class Provider : HttpMessageHandler
     {
-        internal bool SawWork, SawPrompt, FalseSuccess;
+        internal bool SawWork, SawPrompt, SawNickname, FalseSuccess;
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             if (request.RequestUri!.AbsolutePath.EndsWith("/models")) return new(HttpStatusCode.OK) { Content = new StringContent("{\"data\":[{\"id\":\"deepseek-flash\",\"context_window\":1000000,\"max_output_tokens\":32768}]}") };
@@ -43,6 +44,7 @@ internal static class WorkGatewayChecks
             var messages = body.RootElement.GetProperty("messages");
             SawWork |= body.RootElement.GetProperty("tools").ToString().Contains("create_office");
             SawPrompt |= messages[0].GetProperty("content").GetString()!.Contains("Aurora-pro工作流程");
+            SawNickname |= messages[0].GetProperty("content").GetString()!.Contains("昵称JSON：\"Jacky\"");
             var progress = messages.EnumerateArray().Count(m => m.GetProperty("role").GetString() == "tool");
             Console.WriteLine("FIXTURE provider round " + progress);
             string? name = null; object? arguments = null;

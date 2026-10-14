@@ -79,6 +79,9 @@ internal static class WorkWindowProbe
         try
         {
             main.BindProWindowSize(new(data, "pro-chat"));
+            var personalization = new PersonalizationPreferences(data);
+            main.BindPersonalization(personalization, "jacky");
+            check(main.UserDisplayName == "jacky", "public login name is default user display name");
             main.BindWorkFiles(work, (id, path, token) => { work.Export(id, path, token); return Task.CompletedTask; });
             main.Show(); layer.Attach(main, main.Left, main.Top, 6, 16, viewportHeight: main.PresentedHeight, avoidTaskbar: true);
             main.BindSurfaceResize((width, height) => layer.ResizeSurface(main, width, height));
@@ -96,10 +99,37 @@ internal static class WorkWindowProbe
             check(main.SelectedVariant == AgentVariant.Pro && main.HistoryExpanded && Math.Abs(main.Width - area.Width) < 1 && Math.Abs(main.PresentedHeight - area.Height) < 1, "clicking Pro changes icon and expands full desktop work area");
             check(main.UpperRightRay.Visibility == Visibility.Visible && main.ProResizeGrip.Visibility == Visibility.Visible && main.Request.Text == "保留这份草稿", "expanded Pro retains icon, resize handle and draft");
             _ = DesktopLayer.Verify(main); check(true, "Pro expansion preserves actual Explorer desktop hosting and clipping");
+            Exception? personalizationError = null;
+            _ = main.Dispatcher.BeginInvoke(new Action(async () =>
+            {
+                var dialog = Application.Current.Windows.OfType<PersonalizationWindow>().Single();
+                try
+                {
+                    check(dialog.Colors.Children.Count == 8 && dialog.LoginLabel.Text.Contains("jacky"), "personalization exposes nickname and eight basic colors with fixed login name");
+                    dialog.Nickname.Text = "Jacky"; ((RadioButton)dialog.Colors.Children[1]).IsChecked = true;
+                    await Task.Delay(200); Capture(dialog, Path.Combine(output, "personalization.png"));
+                    dialog.Save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                }
+                catch (Exception error) { personalizationError = error; dialog.Close(); }
+            }), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            main.PersonalizationSettings.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            if (personalizationError is not null) throw personalizationError;
+            await Task.Delay(100);
+            check(main.UserDisplayName == "Jacky" && personalization.NameFor("jacky") == "Jacky" && new PersonalizationPreferences(data).For("jacky").Color == "#3B82F6", "nickname and color save independently of login and survive reload");
+            check(((SolidColorBrush)main.TopFoot.Fill).Color == (Color)ColorConverter.ConvertFromString("#3B82F6") && main.UserBubbleBrush == main.TopFoot.Fill, "theme updates actual logo path and user bubble from same preference");
+            check(main.UserBubbleInk == Brushes.White, "colored user bubble uses white text as requested");
+            await main.RunRequestAsync("核对三种成果");
+            check(main.ChatHistory.Last(m => m.IsUserMessage).Speaker == "Jacky", "new user message records current nickname with explicit user role");
+            main.Request.Text = "保留这份草稿";
+            await Task.Delay(250);
             Capture(main, Path.Combine(output, "pro-chat.png"));
             check(main.ProSidebar.Visibility == Visibility.Visible && main.ProjectMore.Opacity == 0 && !main.ProjectMore.IsHitTestVisible, "Codex-style sidebar hides project actions at rest");
             main.ProjectMore.Focus(); await Task.Delay(100);
             check(main.ProjectMore.Opacity == 1 && main.ProjectAdd.IsHitTestVisible, "project row keyboard focus reveals accessible actions");
+            Capture(main, Path.Combine(output, "pro-project-actions.png"));
+            main.ProjectMore.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(100);
+            check(main.ProjectActionsMenu.IsOpen && main.ProjectActionsMenu.Items.OfType<MenuItem>().Count() == 5, "project more action opens real current-task commands");
+            main.ProjectActionsMenu.IsOpen = false;
             main.Request.Focus();
             check(main.Request.AcceptsReturn && main.ProSend.Visibility == Visibility.Visible && main.ComposerToolbar.Height.Value == 36, "Pro uses multiline composer with send action");
             main.ProjectEntries.Visibility = Visibility.Collapsed;

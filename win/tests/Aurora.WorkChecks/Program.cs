@@ -130,6 +130,16 @@ Check(!Json(NativeToolCatalog.DefinitionsFor(true, true, true, true, true)).Cont
 File.AppendAllText(work.ArtifactPath(modified.Id), "tamper");
 Reject(() => work.ArtifactPath(modified.Id), "changed bytes invalidate artifact identity");
 Reject(work.RequireCompletion, "tampered artifact cannot complete");
+var profiles = new ClearDesk.Desktop.PersonalizationPreferences(Path.Combine(root, "profile"));
+Check(profiles.NameFor("jacky") == "jacky" && profiles.For("jacky").Color == "#F0F2F5", "personalization defaults to login and original mark color");
+profiles.Save("jacky", "小杰", "#3B82F6");
+var profilesReloaded = new ClearDesk.Desktop.PersonalizationPreferences(Path.Combine(root, "profile"));
+Check(profilesReloaded.NameFor("jacky") == "小杰" && profilesReloaded.NameFor("alice") == "alice" && profilesReloaded.For("alice").Color == "#F0F2F5", "nickname and theme persist per login without changing other accounts");
+Reject(() => profiles.Save("jacky", "bad\nname", "#3B82F6"), "control characters cannot become displayed nickname");
+Reject(() => profiles.Save("jacky", "小杰", "url(remote)"), "theme accepts only fixed local palette colors");
+Check(profiles.NameFor("jacky") == "小杰", "invalid personalization does not publish partial preference");
+profiles.Save("jacky", "jacky", "#F0F2F5");
+Check(profiles.NameFor("jacky") == "jacky" && profiles.For("jacky").Nickname is null, "restore default follows login name and clears nickname override");
 await WorkGatewayChecks.Run(root, Check);
 File.WriteAllText(Path.Combine(root, "checks.json"), Json(new { passed = true, count = checks.Count, checks }));
 Console.WriteLine("TOTAL " + checks.Count);
