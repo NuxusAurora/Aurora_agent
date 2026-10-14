@@ -30,6 +30,12 @@ Windows空闲5分钟后显示一条提示，12秒自动收起，点×或开始�
 独立候选为artifacts/memory-library/app/Aurora.exe及gateway/，需要配套网关；正式运行版/生产服务尚未由此任务更新。复验命令、数据兼容和实际证据集中见[记忆库验证](docs/memory-library-verification.md)。
 <!-- aurora-memory-library:end -->
 
+<!-- aurora-prompt-structure:start -->
+## 基础执行提示词
+
+基础执行原则位于`src/Aurora.Gateway/Prompts/execution.md`，管理目标澄清、能力诚实与结果验证；作为服务端内嵌资源，修改后重新构建/部署网关。`GatewayPrompt.Build`统一按请求能力组装基础规则、协议、工具、记忆和人格，`GatewayEngine`只消费结果。soul/memory仍为本机独立文件，不替换服务端执行规则；自定义/空人格不混入固定默认问候。候选为`artifacts/prompt-structure/`，复验与限制见[提示词结构验证](docs/prompt-structure-verification.md)。
+<!-- aurora-prompt-structure:end -->
+
 <!-- aurora-selective-recovery:start -->
 ## 可选恢复
 

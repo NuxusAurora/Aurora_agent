@@ -1,5 +1,7 @@
 # soul.md 与 memory.md（2026-10-13）
 
+后续[提示词职责整理](prompt-structure-verification.md)已修正整份系统提示里残留的固定问候，并将基础执行规则集中到服务端execution.md；以下文件与存储约定保持。
+
 Windows新增两份独立Markdown。源码和完整客户端/配套网关候选已实现；本任务不替换正在运行的客户端、个人数据或生产网关。
 
 ## 文件与操作

@@ -16,6 +16,13 @@ using Microsoft.Extensions.Hosting;
 
 if (args is ["--export-chat-requests", var chatDirectory]) { await ChatReplyChecks.ExportAsync(chatDirectory); return; }
 if (args is ["--verify-chat-replies", var chatResults]) { ChatReplyChecks.Verify(chatResults); return; }
+if (args is ["--prompt", var promptDirectory])
+{
+    Directory.CreateDirectory(promptDirectory); var checks = new List<string>();
+    await SoulGatewayChecks.Run(promptDirectory, (ok, label) => { if (!ok) throw new Exception(label); checks.Add(label); Console.WriteLine("PASS " + label); });
+    File.WriteAllText(Path.Combine(promptDirectory, "prompt-results.json"), JsonSerializer.Serialize(new { passed = checks.Count, checks, real_model = false }, JsonData.Options));
+    Console.WriteLine($"{checks.Count} prompt checks passed; mock provider only."); return;
+}
 if (args is ["--api-key-preview", var keyPreview]) { await ApiKeyChecks.RunAsync(keyPreview, (_,_)=>{}, preview:true); return; }
 if (args is ["--api-key", var keyDirectory])
 {
