@@ -1,5 +1,13 @@
 # 运行说明
 
+<!-- aurora-chat-restraint-selection:start -->
+## 问候与文字选择
+
+问候、感谢和普通闲聊只回应当前原话；“早上好aurora”回复“早上好，指挥官。”。明确要求建议或操作时保留相应能力。展开聊天后可拖选文字、Ctrl+C或右键复制/全选，正文只读。
+
+源码为`GatewayPrompt.cs`、`MainWindow.xaml`正文和`MainWindow.ChatHistory.cs`滚轮；检查入口为`MessageExpandProbe`、`InputProbe`及GatewayChecks的`ChatReplyChecks`。独立完整客户端/配套网关在`artifacts/chat-restraint-selection/app/`与`gateway/`，未由本任务替换正式版本。真实模型样本、WPF预览、复验命令和发布条件集中见[问候与文字选择](docs/chat-restraint-selection-verification.md)。
+<!-- aurora-chat-restraint-selection:end -->
+
 <!-- aurora-api-key-login:start -->
 ## 登录账号与 API key
 

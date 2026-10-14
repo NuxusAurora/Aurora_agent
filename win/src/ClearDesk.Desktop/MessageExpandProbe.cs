@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -213,6 +214,24 @@ internal static class MessageExpandProbe
             Require(!main.MessageOverflow && !main.MessageExpanded && main.MarkToggle.IsEnabled && main.MessageMotionClean, "短句错误启动展开提示。");
             Click(); await Render();
             Require(main.HistoryExpanded && main.PresentedHeight > 44 && !main.MessageExpanded && main.ChatHistory.Single().Text == "请稍后再试。", "短句时不能查看聊天记录。");
+            var messageBody = Descendants(main.HistoryItems).OfType<TextBox>().SingleOrDefault();
+            Require(messageBody is { IsReadOnly: true } && messageBody.IsVisible, "聊天正文不能选中或不是只读文字。");
+            messageBody!.Focus();
+            messageBody.Select(1, 3);
+            Require(messageBody.SelectedText == "稍后再", "聊天正文不能部分选择。");
+            await Render("text-selected");
+            Require(ApplicationCommands.Copy.CanExecute(null, messageBody) && !ApplicationCommands.Paste.CanExecute(null, messageBody) && !ApplicationCommands.Cut.CanExecute(null, messageBody), "文字复制或只读命令状态错误。");
+            var clipboard = Clipboard.GetDataObject();
+            try
+            {
+                ApplicationCommands.Copy.Execute(null, messageBody);
+                Require(Clipboard.GetText() == "稍后再", "复制没有写入选中文字。");
+            }
+            finally { if (clipboard is null) Clipboard.Clear(); else Clipboard.SetDataObject(clipboard, true); }
+            ApplicationCommands.SelectAll.Execute(null, messageBody);
+            Require(messageBody.SelectedText == main.ChatHistory.Single().Text && main.ChatHistory.Single().Text == "请稍后再试。", "全选改变了聊天记录或缺失文字。");
+            messageBody.Select(0, 0);
+            main.Request.Focus();
             Click(); await Task.Delay(400); await Render();
             const string sentence = "可以把时钟放到左上角，歌词放到右侧，再在底栏里保留 Codex、Bilibili、Word 和 VS Code。你也可以继续告诉我每个组件的位置、大小和颜色，我会按你的要求逐项调整，并保留这段完整说明。";
             main.ShowExternalError(sentence);
@@ -261,6 +280,11 @@ internal static class MessageExpandProbe
             Require(main.HistoryScroll.VerticalOffset > 0, "超长记录不可滚动查看末尾。");
             Require(main.HistoryScroll.ScrollableHeight > 0, "超长聊天记录不能滚动。");
             main.HistoryScroll.ScrollToTop(); await Render();
+            var longBody = Descendants(main.HistoryItems).OfType<TextBox>().Single(value => value.Text == enormous);
+            longBody.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, -120) { RoutedEvent = Mouse.PreviewMouseWheelEvent });
+            await Render();
+            Require(main.HistoryScroll.VerticalOffset > 0, "在聊天文字上滚轮不能滚动整份记录。");
+            main.HistoryScroll.ScrollToTop(); await Render();
             main.ShowExternalError("滚动位置应保留。"); await Render();
             Require(main.HistoryScroll.VerticalOffset == 0, "新消息打断了旧记录的浏览位置。");
             Click(); await Task.Delay(400); await Render();
@@ -296,6 +320,8 @@ internal static class MessageExpandProbe
                 empty_history_opens = true, history_preserves_success_clarification_and_errors = true,
                 history_scroll_preserves_reader_position = true, cancellation_is_recorded = true,
                 history_keeps_draft = true, isolated_probe_history = true,
+                history_text_selects = true, history_text_copies = true, history_text_read_only = true,
+                history_text_wheel_scrolls_transcript = true,
                 resize_frames_checked = resizeFrames.Count, exposed_resize_frames = exposedResizeFrames,
                 redraw_always_enabled_including_failure = true, input_fixed_in_first_frame = true,
                 viewport_frames_checked = viewportFrames.Count, native_extent_fixed = true,
@@ -309,5 +335,12 @@ internal static class MessageExpandProbe
             await InputProbe.RunAsync(Path.Combine(output, "input"), main, controller);
         }
         catch (Exception error) { File.WriteAllText(Path.Combine(output, "error.txt"), error.ToString()); Application.Current.Shutdown(1); }
+    }
+
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+    {
+        yield return root;
+        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+            foreach (var child in Descendants(VisualTreeHelper.GetChild(root, index))) yield return child;
     }
 }

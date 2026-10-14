@@ -14,6 +14,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Hosting;
 
+if (args is ["--export-chat-requests", var chatDirectory]) { await ChatReplyChecks.ExportAsync(chatDirectory); return; }
+if (args is ["--verify-chat-replies", var chatResults]) { ChatReplyChecks.Verify(chatResults); return; }
 if (args is ["--api-key-preview", var keyPreview]) { await ApiKeyChecks.RunAsync(keyPreview, (_,_)=>{}, preview:true); return; }
 if (args is ["--api-key", var keyDirectory])
 {
@@ -130,7 +132,7 @@ await Status(() => Task.Run(() => GatewayValidation.Endpoint("https://user:secre
 var fakeBuilder = WebApplication.CreateBuilder();
 fakeBuilder.Logging.ClearProviders(); fakeBuilder.WebHost.UseUrls("http://127.0.0.1:0");
 await using var fake = fakeBuilder.Build();
-string mode = "ok", seenModel = "", seenConversation = "";
+string mode = "ok", seenModel = "", seenConversation = "", seenSystem = "";
 int providerCalls = 0;
 var providerSecret = TokenLedger.Secret();
 fake.MapPost("/chat/completions", async (Microsoft.AspNetCore.Http.HttpContext context) =>
@@ -138,6 +140,7 @@ fake.MapPost("/chat/completions", async (Microsoft.AspNetCore.Http.HttpContext c
     Interlocked.Increment(ref providerCalls);
     using var body = await JsonDocument.ParseAsync(context.Request.Body, cancellationToken: context.RequestAborted);
     seenModel = body.RootElement.GetProperty("model").GetString()!;
+    seenSystem = body.RootElement.GetProperty("messages")[0].GetProperty("content").GetString()!;
     var data = body.RootElement.GetProperty("messages")[1].GetProperty("content").GetString()!;
     seenConversation = JsonSerializer.Deserialize<GatewayRequest>(data, JsonData.Options)!.Conversation;
     if (context.Request.Headers.Authorization != "Bearer " + providerSecret) throw new Exception("wrong upstream key");
@@ -183,8 +186,10 @@ Check(inspected.Id == issued.Info.Id && inspected.UsedTokens == 0 && inspected.R
 await Status(() => new GatewayClient(http, endpoint, "aurora_invalid").InspectTokenAsync(default), "client token verification rejects unauthorized token");
 var result = await client.PlanAsync(inputRequest, default);
 Check(seenModel == "deepseek-flash" && result.UsedTokens == 30 && result.Plan.Actions[0].Kind == "set_cat_count", "real HTTP light route and metering");
+Check(seenSystem.Contains("早上好，指挥官。") && seenSystem.Contains("不要主动推荐、安排或追问新任务"), "light provider receives restrained conversation policy and greeting example");
 await client.PlanAsync(inputRequest with { Variant = "pro" }, default);
 Check(seenModel == "deepseek-flash", "real HTTP pro uses fixed Flash route");
+Check(seenSystem.Contains("早上好，指挥官。") && seenSystem.Contains("用户明确提出操作需求时才规划动作或调用工具"), "pro provider keeps explicit operation support with the same conversation policy");
 Check(await Code(HttpMethod.Post, "v1/plan", "wrong", inputRequest) == HttpStatusCode.Unauthorized, "plan requires Aurora token");
 var callCount = providerCalls;
 Check(await Code(HttpMethod.Post, "v1/plan", issued.Token, inputRequest with { Request = new string('x',4001) }) == HttpStatusCode.BadRequest && callCount == providerCalls, "oversized input never reaches provider");

@@ -61,7 +61,17 @@
               <ItemsControl.ItemTemplate><DataTemplate>
                 <StackPanel Margin="0,0,8,16">
                   <TextBlock Text="{Binding Speaker}" FontSize="11" Foreground="{StaticResource InputMuted}" Margin="0,0,0,4"/>
-                  <TextBlock Text="{Binding Text}" FontSize="14" LineHeight="21" TextWrapping="Wrap" Foreground="{StaticResource InputInk}"/>
+                  <TextBox Text="{Binding Text, Mode=OneWay}" IsReadOnly="True" IsReadOnlyCaretVisible="False" IsUndoEnabled="False"
+                           FontSize="14" TextBlock.LineHeight="21" TextWrapping="Wrap" AcceptsReturn="True" Foreground="{StaticResource InputInk}"
+                           Background="Transparent" BorderThickness="0" Padding="0" Cursor="IBeam" SelectionBrush="#586273" SelectionOpacity="0.8"
+                           IsInactiveSelectionHighlightEnabled="True" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled"
+                           AutomationProperties.Name="{Binding Speaker}" PreviewMouseWheel="HistoryText_OnPreviewMouseWheel">
+                    <TextBox.Template><ControlTemplate TargetType="TextBox"><ScrollViewer x:Name="PART_ContentHost" Focusable="False"/></ControlTemplate></TextBox.Template>
+                    <TextBox.ContextMenu><ContextMenu>
+                      <MenuItem Header="复制" Command="ApplicationCommands.Copy" CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                      <MenuItem Header="全选" Command="ApplicationCommands.SelectAll" CommandTarget="{Binding PlacementTarget, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                    </ContextMenu></TextBox.ContextMenu>
+                  </TextBox>
                 </StackPanel>
               </DataTemplate></ItemsControl.ItemTemplate>
             </ItemsControl>

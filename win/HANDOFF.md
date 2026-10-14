@@ -1,6 +1,9 @@
 # Handoff
 
 ## Completed
+<!-- aurora-chat-restraint-selection:start -->
+- 2026-10-13 问候与文字选择：问候只回复“早上好，指挥官。”，不主动推荐任务，普通已答复对话不留待继续状态；聊天正文可选中/复制且只读。356网关/30持续任务、14个真实Flash样本及实际WPF选中高亮/滚动/输入/96帧开合/关闭通过，解耦复查通过。独立完整客户端/网关候选在artifacts/chat-restraint-selection，未替换运行版或部署生产，其他活动改动保留；来源、命令及模型采样保留项见[问候与文字选择](docs/chat-restraint-selection-verification.md)。
+<!-- aurora-chat-restraint-selection:end -->
 
 <!-- aurora-api-key-login:start -->
 - 2026-10-13 API key与双登录入口：个人网页支持创建/一次显示复制/撤销；桌面「登录」选择账号或key，账号直接用额度且用量显示「登录使用」，key无需账号Cookie直接连接同一额度。38项key专项纳入354项网关回归、33项WPF、36项客户端及图表8/来源CSV11项通过，真实宽/窄屏创建复制撤销已检查，解耦复查通过。独立候选和证据在artifacts/api-key-login，未替换运行版或部署生产；当前服务器需后续更新配套完整包。范围、存储、命令及恢复/历史限制集中见[API key与登录验证](docs/api-key-login-verification.md)。

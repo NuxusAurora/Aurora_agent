@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Windows;
+using System.Windows.Input;
 
 namespace ClearDesk.Desktop;
 
@@ -47,6 +48,14 @@ public partial class MainWindow
         HistoryScroll.UpdateLayout();
         HistoryScroll.ScrollToEnd();
         _historyScrollToEnd = false;
+    }
+
+    private void HistoryText_OnPreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        // A message has no independent viewport; keep wheel scrolling on the transcript.
+        HistoryScroll.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta)
+            { RoutedEvent = Mouse.MouseWheelEvent });
+        e.Handled = true;
     }
 
     private void CloseChatHistory()
