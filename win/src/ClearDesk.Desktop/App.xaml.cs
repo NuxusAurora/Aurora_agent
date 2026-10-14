@@ -54,6 +54,7 @@ public partial class App : Application
         if (e.Args is ["--recovery-smoke", var recoveryOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = RecoveryProbe.RunAsync(Path.GetFullPath(recoveryOutput)); return; }
         if (e.Args is ["--native-tools-smoke", var toolOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = NativeToolsProbe.RunAsync(Path.GetFullPath(toolOutput)); return; }
         if (e.Args is ["--desktop-create-smoke", var createOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = DesktopCreationProbe.RunAsync(Path.GetFullPath(createOutput)); return; }
+        if (e.Args is ["--desktop-organization-smoke", var organizationOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = DesktopOrganizationProbe.RunAsync(Path.GetFullPath(organizationOutput)); return; }
         var dockHitTest = e.Args.Length == 2 && e.Args[0] == "--dock-hit-smoke";
         var variantTest = e.Args.Length == 2 && e.Args[0] == "--variant-smoke";
         var typingTest = e.Args.Length == 2 && e.Args[0] == "--typing-smoke";
@@ -81,6 +82,7 @@ public partial class App : Application
                 if (GatewaySettings.Load(dataRoot) != settings) throw new InvalidOperationException("客户端账号已变化，请重新验证。");
             });
             _recovery.Register("icons", new RecoveryIcons());
+            _recovery.Register("taskbar", new TaskbarSettings());
             var settingsRecovery = new DesktopSettingsRecovery(dataRoot, _recovery); _recovery.Register("settings", settingsRecovery);
             var nativeWallpaper = new WindowsWallpaper();
             var wallpaper = new RecoveryWallpaper(nativeWallpaper, _recovery); _recovery.Register("wallpaper", wallpaper);
@@ -118,7 +120,8 @@ public partial class App : Application
                 _gatewayHttp ??= new(new System.Net.Http.SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
                     { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
                 _browserTools ??= new(dataRoot, Path.Combine(dataRoot, "agent-workspace"), Dispatcher);
-                _nativeTools ??= new(dataRoot, ApproveToolAsync, new IsolatedDesktopTools(Path.Combine(dataRoot, "agent-workspace")), ToolProtectedRoots(), wallpaper: wallpaper, recovery: _recovery, browser: _browserTools);
+                _nativeTools ??= new(dataRoot, ApproveToolAsync, new IsolatedDesktopTools(Path.Combine(dataRoot, "agent-workspace")), ToolProtectedRoots(), wallpaper: wallpaper, recovery: _recovery, browser: _browserTools,
+                    organization: new DesktopOrganizationTools(entries, _looks, Dispatcher, _recovery));
                 return new GatewayPlanner(new(_gatewayHttp, gateway.Endpoint, gateway.Token), dataRoot,
                     () => variants.Current, icons.DescribeConfiguration, _looks.DescribeConfiguration, entries.Ids, tools: _nativeTools);
             }

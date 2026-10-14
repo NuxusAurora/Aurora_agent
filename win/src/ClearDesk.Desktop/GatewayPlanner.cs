@@ -25,6 +25,8 @@ public sealed class GatewayPlanner : IPlanner
     private string _runId = "";
     private string _submittedRequest = "";
     private string _checkpointWarning = "";
+    private readonly List<string> _toolOutcomes = [];
+    public string ToolExecutionSummary => string.Join("\n", _toolOutcomes);
     public GatewayPlanner(GatewayClient client, string dataRoot, Func<AgentVariant> variant,
         Func<string>? icons = null, Func<string>? looks = null, Func<string[]>? dockIds = null, TimeSpan? timeout = null, ILocalToolRuntime? tools = null)
     {
@@ -59,6 +61,7 @@ public sealed class GatewayPlanner : IPlanner
     public async Task<ActionPlan> PlanAsync(string request, DesktopState state, ScreenArea screen, CancellationToken cancellation)
     {
         cancellation.ThrowIfCancellationRequested();
+        _toolOutcomes.Clear();
         _reportEnabled = false;
         if (request.Trim() is "开始新对话" or "新对话") { _conversation.StartNew(); return new("新对话已开始。", []); }
         if (request.Trim() is "任务状态" or "查看任务") return new(TaskStatus, []);
@@ -68,6 +71,11 @@ public sealed class GatewayPlanner : IPlanner
         _submittedRequest = request;
         var checkpoint = request.Trim() is "继续任务" or "继续上次任务" or "恢复任务" ? _tasks.Resume() : _tasks.Start(request);
         request = checkpoint.Request; _activeRequest = request; _stopReason = null; _reportEnabled = true; _goalComplete = false; _runId = Guid.NewGuid().ToString("N")[..8];
+        foreach (var step in checkpoint.Steps.Where(step => step.State == "success"))
+        {
+            var summary = ToolOutcomeSummary.Describe(step.Call, new(step.Call.Id, true, step.Output));
+            if (summary.Length != 0) _toolOutcomes.Add(summary);
+        }
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         timeout.CancelAfter(_timeout);
         // Capture the persisted product choice at request start, never consult WPF controls.
@@ -76,6 +84,7 @@ public sealed class GatewayPlanner : IPlanner
             _looks?.Invoke() ?? "底栏和模板未接入。", _dockIds?.Invoke() ?? DockSettings.AllowedItems, _tools is not null,
             NativeToolsAvailable: _tools is INativeLocalToolRuntime,
             DesktopCreationAvailable: _tools is INativeLocalToolRuntime { DesktopCreationAvailable: true },
+            DesktopOrganizationAvailable: _tools is INativeLocalToolRuntime { DesktopOrganizationAvailable: true },
             TaskExecutionAvailable: true,
             BrowserToolsAvailable: _tools is INativeLocalToolRuntime { BrowserToolsAvailable: true },
             VisualToolsAvailable: _tools is INativeLocalToolRuntime { VisualToolsAvailable: true },
@@ -95,7 +104,8 @@ public sealed class GatewayPlanner : IPlanner
                 var context = _conversation.Describe();
                 var taskContext = _tasks.Context();
                 context += "\n" + taskContext;
-                result = await _client.PlanAsync(input with { Conversation = context, ToolHistory = history.Count == 0 ? null : [.. history] }, timeout.Token);
+                result = await _client.PlanAsync(input with { Conversation = context, LookConfiguration = _looks?.Invoke() ?? input.LookConfiguration,
+                    DockItemIds = _dockIds?.Invoke() ?? input.DockItemIds, ToolHistory = history.Count == 0 ? null : [.. history] }, timeout.Token);
                 if (_tools is INativeLocalToolRuntime modelRuntime) modelRuntime.ModelTurnCompleted();
                 if (result.ToolCalls is not { Length: > 0 } calls) break;
                 if (_tools is null || history.Any(turn => turn.Results.Any(value => !value.Success)))
@@ -150,6 +160,8 @@ public sealed class GatewayPlanner : IPlanner
         var arguments = call.Name == "task_progress" ? NativeToolCatalog.Arguments(call) : default;
         var result = call.Name == "task_progress" ? new LocalToolResult(call.Id, true, _tasks.ReadSteps(arguments.GetProperty("start_index").GetInt32(), arguments.GetProperty("count").GetInt32())) : await _tools!.ExecuteAsync(request, call, cancellation);
         if (result.Id != call.Id) throw new InvalidDataException("本机工具返回了不匹配的身份。");
+        var summary = ToolOutcomeSummary.Describe(call, result);
+        if (summary.Length != 0) _toolOutcomes.Add(summary);
         _tasks.After(result with { Id = _runId + "_" + result.Id }, (_tools as INativeLocalToolRuntime)?.PendingVerification ?? "");
         if (result.Success && observation) _tasks.Observed();
         return result;

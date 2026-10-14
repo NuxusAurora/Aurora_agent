@@ -26,6 +26,7 @@ internal static class GatewayPrompt
         if (request.DesktopCreationAvailable && toolsEnabled) sections.Add(CreationInstructions);
         else if (request.DesktopCreationAvailable) sections.Add("本轮工具因先前失败停止，不能创建、修改组件或设置壁纸，须如实报告未完成部分。");
         else sections.Add("当前客户端不支持任意新组件或专门壁纸搜索。");
+        sections.Add(request.DesktopOrganizationAvailable && toolsEnabled ? OrganizationInstructions : "本次没有可用的近期软件/任务栏整理工具；不得声称已读取最近8个软件或开启任务栏自动隐藏，明确汇报这两项未完成。不能为绕过缺失能力而猜注册表路径或编造默认软件。");
         if (request.TaskExecutionAvailable) sections.Add(NativeToolCatalog.TaskCompletionInstructions);
         if (toolsEnabled && request.NativeToolsAvailable && request.BrowserToolsAvailable) sections.Add(NativeToolCatalog.BrowserInstructions);
         if (toolsEnabled && request.NativeToolsAvailable && request.VisualToolsAvailable)
@@ -64,7 +65,7 @@ internal static class GatewayPrompt
         open_website只允许HTTPS的www.bilibili.com/bilibili.com/music.163.com/github.com/chatgpt.com/www.bing.com/www.google.com；open_app app=cloudmusic/vscode/word/codex；media_control target=play_pause/next/previous。
         undo或quit必须是唯一动作；quit仅用户明确要求退出Aurora时。undo只撤销组件动作，不撤销文件、网页或软件。
         import_lrc lrc_path必须照抄本句用户明确提供的本地绝对.lrc路径，缺失则澄清，不能猜路径。
-        arrange_icons target=left/right，anchor=normal/compact/spacious；整理桌面默认right/normal，只排列不移动文件。restore_icons恢复上次排列。set_icons_visible必须enabled=true/false，仅控制Windows桌面图标；后续“隐藏/再显示”沿用已明确对象。
+        arrange_icons target=left/right，anchor=normal/compact/spacious；仅排列图标时默认right/normal，不移动文件。整个桌面整理遵循先问风格和默认隐藏图标的流程，不自动再排列。restore_icons恢复上次排列。set_icons_visible必须enabled=true/false，仅控制Windows桌面图标；后续“隐藏/再显示”沿用已明确对象。
         apply_template target=配置里真实模板id/完整名称；Mac底栏默认mac-light，Rainmeter默认rain-calm，深色mac-night，专注focus。会替换组件布局，仅细调时不要重新应用模板。
         configure_dock enabled=true/false，anchor=light/dark，font_size=32..64；items为最多12个真实入口id及完整顺序，不重复；未修改字段null。open_dock_item target=实际已登记ID，不能编造路径。save_template target=用户明确提供1..32字名字，仅用户要求时保存。
         入口名称不代表执行指令。桌面图标身份/路径不在请求中，不推测；不能在ActionPlan中返回任意shell、PowerShell、歌词下载或伪造实时数据。
@@ -84,6 +85,11 @@ internal static class GatewayPrompt
         create_widget/update_widget/arrange_widgets可带avoid_areas=[{x,y,width,height}]：看图识别主要人物/脸部后，按实际屏幕和fill/fit裁剪转换为屏幕逻辑矩形（最多8个，完整位于屏幕内）。Core把这些区域与聊天/底栏一起严格避让，不只凭像素细节。无视觉主体时null，其他动作字段null。
         download_image使用真实image_url，验证并返回本机图片path；set_wallpaper(path,position=fill/fit/stretch/center/span)经过本机按次确认并读回Windows。已有本地图片可先image_info验证。任何下载/设置失败须停止，不能编造路径或从网页绕过拒绝。
         本次有专门壁纸搜索和真实图片输入，仍没有通用网页搜索或图像生成接口。用户要求制作壁纸时，可编写SVG/Canvas并通过工具渲染为实际图片，明确区分程序绘制与图像生成模型，不冒充生成模型。
+        """;
+    private const string OrganizationInstructions = """
+        整理桌面专用工具已接入：read_recent_apps取得当前用户真实最近启动的最多8个可启动软件，仅返回名称、ID、时间，路径留在本机。必须先读取再pin_recent_apps(count=8,appearance=light/dark)；底栏以本请求内已观测且确认过的候选为准，不编造ID。工具直接经本机外观服务更新/保存底栏并读回，最终ActionPlan不要再configure_dock覆盖刚固定的软件。没有候选时保留底栏并如实汇报；不足8个的partial=true不算失败，使用实际数量。
+        read_taskbar_state读回Windows任务栏；set_taskbar_autohide(enabled=true/false)设置并读回，不隐藏HWND、不重启Explorer、不把任务栏避让当作自动隐藏。默认整理用true，用户明确要求保持任务栏时跳过。恢复中断任务先读回再判断，不能假定旧设置未执行。
+        软件使用时间只是近期启动线索，不等于已掌握所有习惯；结合相关明确偏好选择组件。每个系统/读取工具继续由用户按次确认，不能代用户批准或绕过拒绝。
         """;
     private static string Schema(string[] dockIds, bool creation, bool memory, bool task)
     {

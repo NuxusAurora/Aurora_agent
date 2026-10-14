@@ -7,6 +7,7 @@ public interface INativeLocalToolRuntime : ILocalToolRuntime
 {
     Task<IAsyncDisposable> OpenRequestAsync(CancellationToken cancellation);
     bool DesktopCreationAvailable => false;
+    bool DesktopOrganizationAvailable => false;
     bool BrowserToolsAvailable => false;
     bool VisualToolsAvailable => false;
     string PendingVerification => "";
@@ -44,13 +45,13 @@ public static partial class NativeToolCatalog
         new("analyze_wallpaper", "Analyze local image detail/density after the chosen crop, together with current widget count, real sizes and reserved chat/dock bounds. Returns a proposed non-overlapping layout or a fit failure. This pixel heuristic is not semantic vision: also use view_image to recognize subjects/faces.", [Text("path"), new("position", "string", true, 20, Choices: ["fill", "fit", "stretch", "center"])]),
         new("set_wallpaper", "Set a decoded local image as the Windows desktop wallpaper after explicit per-operation confirmation. Position is fill/fit/stretch/center/span. Read back the OS setting; cancellation/failed verification attempts to restore previous monitor wallpapers and position. Does not belong to component undo.", [Text("path"), new("position", "string", true, 20, Choices: ["fill", "fit", "stretch", "center", "span"])])
     ];
-    private static IEnumerable<Tool> All => Catalog.Concat(InteractionCatalog);
+    private static IEnumerable<Tool> All => Catalog.Concat(InteractionCatalog).Concat(OrganizationCatalog);
     public static string[] Names => All.Select(tool => tool.Name).ToArray();
     public static bool Contains(string name) => All.Any(tool => tool.Name == name);
     public static readonly string[] DesktopCreationTools = ["search_wallpapers", "download_image", "image_info", "view_image", "analyze_wallpaper", "set_wallpaper"];
     public static object[] Definitions => DefinitionsFor(false);
-    public static object[] DefinitionsFor(bool desktopCreation, bool browser = false, bool visual = false, bool task = false) => All.Where(tool =>
-        (desktopCreation || !DesktopCreationTools.Contains(tool.Name)) && (browser || !IsBrowser(tool.Name)) && (visual || !IsVisual(tool.Name)) && (task || !IsTask(tool.Name))).Select(tool => (object)new
+    public static object[] DefinitionsFor(bool desktopCreation, bool browser = false, bool visual = false, bool task = false, bool organization = false) => All.Where(tool =>
+        (desktopCreation || !DesktopCreationTools.Contains(tool.Name)) && (organization || !IsOrganization(tool.Name)) && (browser || !IsBrowser(tool.Name)) && (visual || !IsVisual(tool.Name)) && (task || !IsTask(tool.Name))).Select(tool => (object)new
     {
         type = "function", function = new
         {
@@ -96,10 +97,10 @@ public static partial class NativeToolCatalog
         if (tool.Fields.Any(field => field.Required && !seen.Contains(field.Name))) throw new InvalidDataException("工具缺少必填参数。");
         return root.Clone();
     }
-    public static void ValidateMode(LocalToolCall[] calls, bool native, bool desktopCreation = false, bool browser = false, bool visual = false, bool task = false)
+    public static void ValidateMode(LocalToolCall[] calls, bool native, bool desktopCreation = false, bool browser = false, bool visual = false, bool task = false, bool organization = false)
     {
         if (calls.Any(call => native ? !Contains(call.Name) || !desktopCreation && DesktopCreationTools.Contains(call.Name) ||
-            !browser && IsBrowser(call.Name) || !visual && IsVisual(call.Name) || !task && IsTask(call.Name) : call.Name != LocalTools.Name))
+            !organization && IsOrganization(call.Name) || !browser && IsBrowser(call.Name) || !visual && IsVisual(call.Name) || !task && IsTask(call.Name) : call.Name != LocalTools.Name))
             throw new InvalidDataException("工具与本机运行时的能力不匹配。");
     }
 }

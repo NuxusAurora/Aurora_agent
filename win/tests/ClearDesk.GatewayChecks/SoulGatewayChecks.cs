@@ -47,6 +47,15 @@ internal static class SoulGatewayChecks
             "full native capabilities receive matching browser, visual and task instructions and tool definitions");
         check(!provider.System.Contains("没有Codex、插件、图像生成、搜索引擎或视觉模型") && !provider.ToolJson.Contains("This text-only model cannot see"),
             "image-capable prompt and actual tool descriptions do not contradict pixel input support");
+        check(provider.System.Contains("没有明确风格前只给这一必要澄清") && provider.System.Contains("不调用工具、task_complete=false") &&
+            provider.System.Contains("按真实最近启动时间") && provider.System.Contains("全部行为结束后必须向用户汇报"),
+            "provider receives style-first desktop organization, actual recency and mandatory final report rules");
+        check(!provider.Names.Contains("pin_recent_apps") && provider.System.Contains("本次没有可用的近期软件/任务栏整理工具"),
+            "legacy creation client gets honest organization limitations instead of unsupported tools");
+        await engine.PlanAsync(token.Token, native with { DesktopOrganizationAvailable = true }, default);
+        check(provider.Names.IsSupersetOf(new[] { "read_recent_apps", "pin_recent_apps", "read_taskbar_state", "set_taskbar_autohide" }) &&
+            provider.System.Contains("最终ActionPlan不要再configure_dock覆盖") && provider.System.Contains("默认整理用true"),
+            "organization-capable client gets matching schemas, preserved recent dock and verified taskbar guidance");
         var browser = native with { DesktopCreationAvailable = false, VisualToolsAvailable = false, TaskExecutionAvailable = false };
         await engine.PlanAsync(token.Token, browser, default);
         check(provider.Names.Contains("browser_open") && !provider.Names.Overlaps(new[] { "observe_window", "view_image", "task_progress" }) &&

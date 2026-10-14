@@ -36,6 +36,7 @@ public interface IPlanner
     string TaskStatus => "没有待继续的任务。";
     void ResetConversation() { }
     string ConversationWarning => "";
+    string ToolExecutionSummary => "";
 }
 public interface IStateStore { void Save(DesktopState state); }
 public interface IWidgetHost { void Apply(DesktopState state); }

@@ -64,15 +64,15 @@ public partial class MainWindow : Window
         StopTypingMotion();
         text = text.Trim();
         if (text.Length == 0) return (null, null);
-        if (_recoveryOpen) { ShowExternalError("è¯·å…ˆå…³é—­æ¢å¤çª—å£ï¼Œå†æ‰§è¡Œæ–°çš„æ“ä½œã€‚"); return (null, null); }
-        if (text is "æ¢å¤å…¨éƒ¨" or "æ¢å¤æ‰€æœ‰ä¿®æ”¹" or "æ¢å¤Auroraçš„ä¿®æ”¹" or "æ¢å¤ Aurora çš„ä¿®æ”¹") { Request.Clear(); OpenRecovery(); return (null, null); }
-        RecordChat("ä½ ", text);
+        if (_recoveryOpen) { ShowExternalError("ÇëÏÈ¹Ø±Õ»Ö¸´´°¿Ú£¬ÔÙÖ´ĞĞĞÂµÄ²Ù×÷¡£"); return (null, null); }
+        if (text is "»Ö¸´È«²¿" or "»Ö¸´ËùÓĞĞŞ¸Ä" or "»Ö¸´AuroraµÄĞŞ¸Ä" or "»Ö¸´ Aurora µÄĞŞ¸Ä") { Request.Clear(); OpenRecovery(); return (null, null); }
+        RecordChat("Äã", text);
         if (_request is not null)
         {
-            if (text is "ä»»åŠ¡çŠ¶æ€" or "æŸ¥çœ‹ä»»åŠ¡") { Request.Clear(); ShowFeedback(_planner.TaskStatus); }
-            else if (text is "æš‚åœ" or "æš‚åœä»»åŠ¡") { Request.Clear(); try { _planner.PauseTask(); } catch (Exception error) { ShowExternalError(error.Message); } finally { _request.Cancel(); } Status.Text = "æ­£åœ¨æš‚åœâ€¦"; }
-            else if (text is "å–æ¶ˆ" or "åœæ­¢" or "ç®—äº†" or "å–æ¶ˆä»»åŠ¡") { Request.Clear(); try { _planner.CancelTask(); } catch (Exception error) { ShowExternalError(error.Message); } finally { _request.Cancel(); } Status.Text = "æ­£åœ¨åœæ­¢â€¦"; }
-            else { Request.Clear(); ShowExternalError("æ­£åœ¨å¤„ç†ä¸Šä¸€å¥ï¼Œå¯ä»¥è¯´ã€Œå–æ¶ˆã€ã€‚"); }
+            if (text is "ÈÎÎñ×´Ì¬" or "²é¿´ÈÎÎñ") { Request.Clear(); ShowFeedback(_planner.TaskStatus); }
+            else if (text is "ÔİÍ£" or "ÔİÍ£ÈÎÎñ") { Request.Clear(); try { _planner.PauseTask(); } catch (Exception error) { ShowExternalError(error.Message); } finally { _request.Cancel(); } Status.Text = "ÕıÔÚÔİÍ£¡­"; }
+            else if (text is "È¡Ïû" or "Í£Ö¹" or "ËãÁË" or "È¡ÏûÈÎÎñ") { Request.Clear(); try { _planner.CancelTask(); } catch (Exception error) { ShowExternalError(error.Message); } finally { _request.Cancel(); } Status.Text = "ÕıÔÚÍ£Ö¹¡­"; }
+            else { Request.Clear(); ShowExternalError("ÕıÔÚ´¦ÀíÉÏÒ»¾ä£¬¿ÉÒÔËµ¡¸È¡Ïû¡¹¡£"); }
             return (null, null);
         }
         Request.Clear();
@@ -80,7 +80,7 @@ public partial class MainWindow : Window
         using var request = new CancellationTokenSource();
         var quitting = false;
         _request = request;
-        Status.Text = "æ­£åœ¨ç†è§£â€¦";
+        Status.Text = "ÕıÔÚÀí½â¡­";
         Result.Text = text;
         try
         {
@@ -89,24 +89,24 @@ public partial class MainWindow : Window
             var plan = await _planner.PlanAsync(text, snapshot, _screen, request.Token);
             request.Token.ThrowIfCancellationRequested();
             quitting = plan.Actions is [{ Kind: "quit" }];
-            if (plan.Actions.Length == 0) { ShowFeedback(plan.Reply); RecordChat("Aurora", plan.Reply); _planner.ReportExecution(text, true, string.IsNullOrWhiteSpace(plan.Reply) ? "å·¥å…·è½®æ­£å¸¸ç»“æŸï¼Œæ²¡æœ‰æœ¬åœ°åŠ¨ä½œã€‚" : plan.Reply); Status.Text = "ç­‰ä½ è¡¥å……"; return (plan, null); }
-            Status.Text = "æ­£åœ¨è°ƒæ•´â€¦";
+            if (plan.Actions.Length == 0) { var reply = WithToolResults(plan.Reply); ShowFeedback(reply); RecordChat("Aurora", reply); _planner.ReportExecution(text, true, string.IsNullOrWhiteSpace(reply) ? "¹¤¾ßÂÖÕı³£½áÊø£¬Ã»ÓĞ±¾µØ¶¯×÷¡£" : reply); Status.Text = "µÈÄã²¹³ä"; return (plan, null); }
+            Status.Text = "ÕıÔÚµ÷Õû¡­";
             _planner.PrepareExecution(text);
             var report = await _controller.ExecuteAsync(plan, snapshot.Revision, request.Token, text);
-            _planner.ReportExecution(text, report.Success, report.Message);
+            _planner.ReportExecution(text, report.Success, WithToolResults(report.Message));
             Result.Text = report.Success && plan.Actions.Any(action => action.Kind == "apply_template") ?
                 string.Join(" ", report.Results.Where(result => result.Kind is "apply_template" or "configure_dock" or "save_template").Select(result => result.Message)) :
-                report.Success && report.Results.Length > 3 ? "å·²æŒ‰ä½ çš„è¦æ±‚è°ƒæ•´æ¡Œé¢ã€‚" :
+                report.Success && report.Results.Length > 3 ? "ÒÑ°´ÄãµÄÒªÇóµ÷Õû×ÀÃæ¡£" :
                 report.Success ? string.Join(" ", report.Results.Select(x => x.Message)) :
                 string.Join(" ", report.Results.Where(x => !x.Success).Select(x => x.Message));
-            Status.Text = report.Success ? "å¥½äº†" : "æœ‰æ“ä½œæœªå®Œæˆ";
-            RecordChat("Aurora", string.Join(Environment.NewLine, report.Results.Select(result => result.Success ? result.Message : "æœªå®Œæˆï¼š" + result.Message)));
+            Status.Text = report.Success ? "ºÃÁË" : "ÓĞ²Ù×÷Î´Íê³É";
+            RecordChat("Aurora", WithToolResults(string.Join(Environment.NewLine, report.Results.Select(result => result.Success ? result.Message : "Î´Íê³É£º" + result.Message))));
             if (!report.Success) ShowFeedback(Result.Text);
             else ClearFeedback();
             return (plan, report);
         }
-        catch (OperationCanceledException) { Status.Text = "å·²åœæ­¢"; ClearFeedback(); Result.Text = "å·²åœæ­¢å‰©ä½™æ“ä½œã€‚å·²å®Œæˆçš„ç»„ä»¶è°ƒæ•´å¯ä»¥è¯´ã€Œæ’¤é”€ã€ã€‚"; _planner.RecordOutcome(text, "è¯·æ±‚å·²å–æ¶ˆï¼Œä¸èƒ½å‡å®šå·²å®Œæˆçš„ç³»ç»Ÿæ“ä½œå›æ»šã€‚"); RecordChat("Aurora", Result.Text); }
-        catch (Exception error) { Status.Text = "æš‚æœªå®Œæˆ"; _planner.RecordOutcome(text, "æ‰§è¡Œæœªå®Œæˆï¼š" + error.Message); ShowExternalError(error.Message); }
+        catch (OperationCanceledException) { Status.Text = "ÒÑÍ£Ö¹"; ClearFeedback(); Result.Text = WithToolResults("ÒÑÍ£Ö¹Ê£Óà²Ù×÷¡£ÒÑÍê³ÉµÄ×é¼şµ÷Õû¿ÉÒÔËµ¡¸³·Ïú¡¹¡£"); _planner.RecordOutcome(text, Result.Text); RecordChat("Aurora", Result.Text); }
+        catch (Exception error) { Status.Text = "ÔİÎ´Íê³É"; var outcome = WithToolResults(error.Message); _planner.RecordOutcome(text, "Ö´ĞĞÎ´Íê³É£º" + outcome); ShowExternalError(outcome); }
         finally
         {
             IsThinking = false;
@@ -115,6 +115,7 @@ public partial class MainWindow : Window
         }
         return (null, null);
     }
+    private string WithToolResults(string message) => string.Join(Environment.NewLine, new[] { _planner.ToolExecutionSummary, message }.Where(value => !string.IsNullOrWhiteSpace(value)));
     private void StartThinking()
     {
         StopMessageMotion();
@@ -206,7 +207,7 @@ public partial class MainWindow : Window
         Directory.CreateDirectory(output);
         try
         {
-            const string first = "è®©æ­Œè¯å˜æˆä¸¤ä»½ï¼Œåœ¨è¾¹ä¸ŠåŠ ä¸€åªå°çŒ«ï¼Œæ‰“å¼€bilibili";
+            const string first = "ÈÃ¸è´Ê±ä³ÉÁ½·İ£¬ÔÚ±ßÉÏ¼ÓÒ»Ö»Ğ¡Ã¨£¬´ò¿ªbilibili";
             Request.Text = first;
             var firstRun = await RunRequestAsync(Request.Text);
             var plan = firstRun.Plan ?? throw new InvalidOperationException(Result.Text);
@@ -214,8 +215,8 @@ public partial class MainWindow : Window
             if (!report.Success) throw new InvalidOperationException(report.Message);
             var state = _controller.Snapshot;
             if (state.Widgets.Count(x => x.Kind == "lyrics") != 2 || state.Widgets.Count(x => x.Kind == "cat") != 1 || !plan.Actions.Any(x => x.Kind == "open_website"))
-                throw new InvalidOperationException("çœŸå® AI æœªæ­£ç¡®ç†è§£å¤åˆæŒ‡ä»¤ã€‚");
-            Result.Text = "å·²æ”¾å¥½ä¸¤ä»½æ­Œè¯å’Œä¸€åªå°çŒ«ï¼Œå¹¶å‘é€ Bilibili æ‰“å¼€è¯·æ±‚ã€‚"; Status.Text = "å¥½äº†";
+                throw new InvalidOperationException("ÕæÊµ AI Î´ÕıÈ·Àí½â¸´ºÏÖ¸Áî¡£");
+            Result.Text = "ÒÑ·ÅºÃÁ½·İ¸è´ÊºÍÒ»Ö»Ğ¡Ã¨£¬²¢·¢ËÍ Bilibili ´ò¿ªÇëÇó¡£"; Status.Text = "ºÃÁË";
             await Dispatcher.InvokeAsync(() => { UpdateLayout(); foreach (var window in _host.Windows) window.UpdateLayout(); }, System.Windows.Threading.DispatcherPriority.Render);
             VerifyConversationOnly(this);
             Capture(this, Path.Combine(output, "main.png"));
@@ -224,28 +225,28 @@ public partial class MainWindow : Window
                 NativeProbe.Verify(window); VerifyConversationOnly(window);
                 Capture(window, Path.Combine(output, window.Model.Id + ".png"));
             }
-            const string adjustment = "åªæŠŠç¬¬äºŒä»½æ­Œè¯æ”¾å¤§åˆ°28å·ï¼Œå†æŠŠå°çŒ«æ”¾åœ¨ç¬¬ä¸€ä»½æ­Œè¯ä¸‹æ–¹";
+            const string adjustment = "Ö»°ÑµÚ¶ş·İ¸è´Ê·Å´óµ½28ºÅ£¬ÔÙ°ÑĞ¡Ã¨·ÅÔÚµÚÒ»·İ¸è´ÊÏÂ·½";
             var fineRun = await RunRequestAsync(adjustment);
             var follow = fineRun.Plan ?? throw new InvalidOperationException(Result.Text);
             var adjusted = fineRun.Report ?? throw new InvalidOperationException(Result.Text);
             var changed = _controller.Snapshot;
             if (!adjusted.Success || changed.Widgets.Single(x => x.Id == "lyrics-2").FontSize != 28 || changed.Widgets.Single(x => x.Id == "lyrics-1").FontSize != state.Widgets.Single(x => x.Id == "lyrics-1").FontSize || changed.Widgets.Single(x => x.Id == "cat-1").Y != Math.Min(_screen.Y + _screen.Height - 188, changed.Widgets.Single(x => x.Id == "lyrics-1").Y + 210))
-                throw new InvalidOperationException("çœŸå® AI ç»†è°ƒã€ç›¸é‚»å®šä½æˆ–å®ä¾‹éš”ç¦»å¤±è´¥ã€‚");
-            var undoRun = await RunRequestAsync("æ’¤é”€åˆšæ‰çš„ä¿®æ”¹");
+                throw new InvalidOperationException("ÕæÊµ AI Ï¸µ÷¡¢ÏàÁÚ¶¨Î»»òÊµÀı¸ôÀëÊ§°Ü¡£");
+            var undoRun = await RunRequestAsync("³·Ïú¸Õ²ÅµÄĞŞ¸Ä");
             var undo = undoRun.Plan ?? throw new InvalidOperationException(Result.Text);
             var restored = undoRun.Report ?? throw new InvalidOperationException(Result.Text);
-            if (!restored.Success || undo.Actions is not [{ Kind: "undo" }] || !_controller.Snapshot.Widgets.SequenceEqual(state.Widgets)) throw new InvalidOperationException("å¯¹è¯æ’¤é”€å¤±è´¥ã€‚");
-            var pending = RunRequestAsync("å†åŠ ä¸€ä»½æ­Œè¯");
+            if (!restored.Success || undo.Actions is not [{ Kind: "undo" }] || !_controller.Snapshot.Widgets.SequenceEqual(state.Widgets)) throw new InvalidOperationException("¶Ô»°³·ÏúÊ§°Ü¡£");
+            var pending = RunRequestAsync("ÔÙ¼ÓÒ»·İ¸è´Ê");
             await Task.Delay(250);
-            await RunRequestAsync("å–æ¶ˆ");
+            await RunRequestAsync("È¡Ïû");
             await pending;
-            if (Status.Text != "å·²åœæ­¢" || !_controller.Snapshot.Widgets.SequenceEqual(state.Widgets)) throw new InvalidOperationException("å¯¹è¯å–æ¶ˆæ²¡æœ‰ç”Ÿæ•ˆã€‚");
-            if (Directory.EnumerateDirectories(Path.Combine(output, "data", "ai-jobs")).Any()) throw new InvalidOperationException("å–æ¶ˆå AI ä¸´æ—¶ç›®å½•æœªæ¸…ç†ã€‚");
+            if (Status.Text != "ÒÑÍ£Ö¹" || !_controller.Snapshot.Widgets.SequenceEqual(state.Widgets)) throw new InvalidOperationException("¶Ô»°È¡ÏûÃ»ÓĞÉúĞ§¡£");
+            if (Directory.EnumerateDirectories(Path.Combine(output, "data", "ai-jobs")).Any()) throw new InvalidOperationException("È¡Ïûºó AI ÁÙÊ±Ä¿Â¼Î´ÇåÀí¡£");
             var lrcPath = Path.Combine(output, "original-test.lrc");
-            File.WriteAllText(lrcPath, "[00:00.00]Auroraæµ‹è¯•åŸåˆ›æ­Œè¯");
-            var import = await _controller.ExecuteAsync(new("", [new("import_lrc", LrcPath: lrcPath)]), _controller.Snapshot.Revision, userRequest: "å¯¼å…¥ " + lrcPath);
+            File.WriteAllText(lrcPath, "[00:00.00]Aurora²âÊÔÔ­´´¸è´Ê");
+            var import = await _controller.ExecuteAsync(new("", [new("import_lrc", LrcPath: lrcPath)]), _controller.Snapshot.Revision, userRequest: "µ¼Èë " + lrcPath);
             var lyricWindows = _host.Windows.Where(x => x.Model.Kind == "lyrics").ToArray();
-            if (!import.Success || lyricWindows.Length != 2 || lyricWindows.Any(x => x.Line.Text != "Auroraæµ‹è¯•åŸåˆ›æ­Œè¯")) throw new InvalidOperationException("åŸç”Ÿæ­Œè¯å¯¼å…¥æœªåŒæ­¥æ˜¾ç¤ºï¼›æ­¤éªŒæ”¶éœ€å·²æœ‰æ­Œæ›²çš„ç½‘æ˜“äº‘åª’ä½“ä¼šè¯ã€‚");
+            if (!import.Success || lyricWindows.Length != 2 || lyricWindows.Any(x => x.Line.Text != "Aurora²âÊÔÔ­´´¸è´Ê")) throw new InvalidOperationException("Ô­Éú¸è´Êµ¼ÈëÎ´Í¬²½ÏÔÊ¾£»´ËÑéÊÕĞèÒÑÓĞ¸èÇúµÄÍøÒ×ÔÆÃ½Ìå»á»°¡£");
             File.WriteAllText(Path.Combine(output, "smoke.json"), JsonSerializer.Serialize(new { passed = true, conversation_only = true, chat_cancellation = true, native_lrc_import = true, plan, report, state, follow, undo, windows = _host.Windows.Select(NativeProbe.Verify) }, JsonData.Options));
             var exit = await _controller.ExecuteAsync(new("", [new("quit")]), _controller.Snapshot.Revision);
             if (!exit.Success) throw new InvalidOperationException(exit.Message);
@@ -256,7 +257,7 @@ public partial class MainWindow : Window
     private static void VerifyConversationOnly(DependencyObject root)
     {
         if (root is Button button && !(Window.GetWindow(button) is MainWindow main && button == main.MarkToggle) || root is Slider or ComboBox || root is Window { ResizeMode: not ResizeMode.NoResize })
-            throw new InvalidOperationException("ç•Œé¢ä»ç„¶åŒ…å«æ‰‹åŠ¨è°ƒæ•´æ§ä»¶ã€‚");
+            throw new InvalidOperationException("½çÃæÈÔÈ»°üº¬ÊÖ¶¯µ÷Õû¿Ø¼ş¡£");
         for (var n = 0; n < VisualTreeHelper.GetChildrenCount(root); n++) VerifyConversationOnly(VisualTreeHelper.GetChild(root, n));
     }
     private static void Capture(Window window, string path)
@@ -295,10 +296,10 @@ public partial class MainWindow : Window
                 var cleaned = _request is null && !IsThinking && _markClock is null && MessageMotionClean && !ThinkingRotation.HasAnimatedProperties && ThinkingRotation.Angle == 0 && MarkScales.All(scale => !scale.HasAnimatedProperties && scale.ScaleX == 1 && scale.ScaleY == 1) && (!Directory.Exists(jobs) || !Directory.EnumerateDirectories(jobs).Any());
                 File.WriteAllText(Path.Combine(output, "close-smoke.json"), JsonSerializer.Serialize(new { passed = cleaned, waited_for_request_cleanup = cleaned, thinking_stopped_before_close = cleaned, scale_clocks_removed_before_close = cleaned }, JsonData.Options));
             };
-            var pending = RunRequestAsync("å†åŠ ä¸€ä»½æ­Œè¯");
+            var pending = RunRequestAsync("ÔÙ¼ÓÒ»·İ¸è´Ê");
             await Task.Delay(250);
             Close();
-            if (!IsVisible) throw new InvalidOperationException("å…³é—­æ²¡æœ‰ç­‰å¾…è¯·æ±‚æ¸…ç†ã€‚");
+            if (!IsVisible) throw new InvalidOperationException("¹Ø±ÕÃ»ÓĞµÈ´ıÇëÇóÇåÀí¡£");
             await pending;
         }
         catch (Exception error) { File.WriteAllText(Path.Combine(output, "error.txt"), error.ToString()); Application.Current.Shutdown(1); }
@@ -315,19 +316,19 @@ public partial class MainWindow : Window
                 await Dispatcher.InvokeAsync(() => { UpdateLayout(); foreach (var window in _host.Windows) window.UpdateLayout(); }, System.Windows.Threading.DispatcherPriority.Render);
             }
             await Apply(new("set_lyrics_count", Count: 2), new("set_cat_count", Count: 1));
-            if (_host.Windows.Count(x => x.Model.Kind == "lyrics") != 2) throw new InvalidOperationException("æ­¤æ­Œè¯å®¹å™¨éªŒæ”¶éœ€å·²æœ‰æ­Œæ›²ï¼›æ— åª’ä½“ä¼šè¯è¯·è¿è¡Œ --music-visibility-smoke éªŒè¯æ˜¾ç¤ºç”Ÿå‘½å‘¨æœŸã€‚");
+            if (_host.Windows.Count(x => x.Model.Kind == "lyrics") != 2) throw new InvalidOperationException("´Ë¸è´ÊÈİÆ÷ÑéÊÕĞèÒÑÓĞ¸èÇú£»ÎŞÃ½Ìå»á»°ÇëÔËĞĞ --music-visibility-smoke ÑéÖ¤ÏÔÊ¾ÉúÃüÖÜÆÚ¡£");
             await Apply(new("move_widget", Target: "lyrics-2", Anchor: "absolute", X: 100, Y: 300), new("set_font", Target: "lyrics-2", FontSize: 28));
             foreach (var window in _host.Windows) { NativeProbe.VerifyPlacement(window); NativeProbe.Verify(window); }
             var beforeRemoval = _controller.Snapshot;
             var catContainer = NativeProbe.Container(_host.Windows.Single(x => x.Model.Id == "cat-1"));
             await Apply(new DesktopAction("set_cat_count", Count: 0));
-            if (NativeProbe.IsWindow(catContainer)) throw new InvalidOperationException("åˆ é™¤ç»„ä»¶æ²¡æœ‰é”€æ¯è‡ªå·±çš„åŸç”Ÿå®¹å™¨ã€‚");
+            if (NativeProbe.IsWindow(catContainer)) throw new InvalidOperationException("É¾³ı×é¼şÃ»ÓĞÏú»Ù×Ô¼ºµÄÔ­ÉúÈİÆ÷¡£");
             await Apply(new DesktopAction("undo"));
-            if (!_controller.Snapshot.Widgets.SequenceEqual(beforeRemoval.Widgets)) throw new InvalidOperationException("æ’¤é”€åˆ é™¤æ²¡æœ‰æ¢å¤é…ç½®ã€‚");
+            if (!_controller.Snapshot.Widgets.SequenceEqual(beforeRemoval.Widgets)) throw new InvalidOperationException("³·ÏúÉ¾³ıÃ»ÓĞ»Ö¸´ÅäÖÃ¡£");
             foreach (var window in _host.Windows) { NativeProbe.VerifyPlacement(window); NativeProbe.Verify(window); }
             var containers = _host.Windows.Select(NativeProbe.Container).ToArray();
             await Apply(new("set_cat_count", Count: 0), new("set_lyrics_count", Count: 0));
-            if (_host.Windows.Count != 0 || containers.Any(NativeProbe.IsWindow)) throw new InvalidOperationException("æ¸…ç©ºç»„ä»¶æ²¡æœ‰é‡Šæ”¾å®¹å™¨ã€‚");
+            if (_host.Windows.Count != 0 || containers.Any(NativeProbe.IsWindow)) throw new InvalidOperationException("Çå¿Õ×é¼şÃ»ÓĞÊÍ·ÅÈİÆ÷¡£");
             File.WriteAllText(Path.Combine(output, "host-smoke.json"), JsonSerializer.Serialize(new { passed = true, native_move = true, native_container_deleted = true, undo_recreates_widget = true, clear_widgets_releases_containers = true, main_native = DesktopLayer.Verify(this) }, JsonData.Options));
             Application.Current.Shutdown(0);
         }

@@ -101,6 +101,7 @@ using (var web = new NativeToolRuntime(Path.Combine(root, "web"), (_, _) => Task
 }
 Check(!Directory.EnumerateFiles(runtime.Workspace, ".aurora-*.tmp", SearchOption.AllDirectories).Any(), "file tool leaves no temporary commit artifacts");
 await WallpaperChecks.Run(root, Check);
+await OrganizationChecks.Run(root, Check);
 File.WriteAllText(Path.Combine(root, "checks.json"), JsonSerializer.Serialize(new { passed = checks.Count, checks, codex_called = false }, new JsonSerializerOptions { WriteIndented = true }));
 Console.WriteLine($"{checks.Count} native checks passed.");
 

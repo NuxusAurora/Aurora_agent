@@ -42,7 +42,7 @@ internal static class NativeToolChecks
         catch (InvalidOperationException error) { check(error.Message.Contains("未批准"), "failed native operation cannot be replaced by a model success reply"); }
         foreach (var name in NativeToolCatalog.Names)
         {
-            var definition = NativeToolCatalog.DefinitionsFor(true, true, true, true).Single(item => JsonSerializer.Serialize(item).Contains("\"name\":\"" + name + "\""));
+            var definition = NativeToolCatalog.DefinitionsFor(true, true, true, true, true).Single(item => JsonSerializer.Serialize(item).Contains("\"name\":\"" + name + "\""));
             check(JsonSerializer.Serialize(definition).Contains("\"additionalProperties\":false"), "closed argument schema: " + name);
         }
         var request = new GatewayRequest("读取", "light", DesktopState.Initial, screen, "[]", "", "", [], false, NativeToolsAvailable: true);

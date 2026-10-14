@@ -22,6 +22,12 @@ if (args.Contains("--restart-read"))
     File.WriteAllText(Path.Combine(root, "restart.json"), JsonSerializer.Serialize(checks)); Console.WriteLine("PASS restart"); return;
 }
 var data = Path.Combine(root, "journal");
+var interruptedTaskbar = new TaskJournal(Path.Combine(root, "taskbar-interruption")); interruptedTaskbar.Start("设置任务栏自动隐藏");
+interruptedTaskbar.Before(new("taskbar", "set_taskbar_autohide", "{\"enabled\":true}")); interruptedTaskbar.Resume();
+Check(!interruptedTaskbar.IsFreshObservation(new("wrong", "read_file", "{\"path\":\"unrelated.txt\"}"), "") && interruptedTaskbar.IsFreshObservation(new("right", "read_taskbar_state", "{}"), ""), "interrupted taskbar requires real taskbar observation, not unrelated file reads");
+var interruptedDock = new TaskJournal(Path.Combine(root, "dock-interruption")); interruptedDock.Start("固定最近软件");
+interruptedDock.Before(new("dock", "pin_recent_apps", "{\"count\":8,\"appearance\":\"light\"}")); interruptedDock.Resume();
+Check(!interruptedDock.IsFreshObservation(new("wrong", "read_taskbar_state", "{}"), "") && interruptedDock.IsFreshObservation(new("right", "read_recent_apps", "{}"), ""), "interrupted dock requires fresh dock/candidate observation, not unrelated taskbar reads");
 await MemoryLibraryChecks.Run(root, Check);
 await MarkdownMemoryChecks.Run(root, Check);
 var first = new TaskJournal(data); first.Start("原始目标"); first.Before(new("c1", "read_file", "{\"path\":\"a.txt\"}"));

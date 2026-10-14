@@ -12,6 +12,7 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
     private readonly IBrowserToolAdapter? _browser;
     private readonly InteractionVerification _verification = new();
     private readonly IWallpaperAdapter? _wallpaper;
+    private readonly IDesktopOrganizationAdapter? _organization;
     private readonly RecoveryJournal? _recovery;
     private readonly HttpClient _http;
     private readonly HttpClient _wallhavenHttp;
@@ -22,6 +23,7 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
     public string Workspace => _paths.Workspace;
     public string WorkspaceRoot => Workspace;
     public bool DesktopCreationAvailable => _wallpaper is not null;
+    public bool DesktopOrganizationAvailable => _organization is not null;
     public bool BrowserToolsAvailable => _browser is not null;
     public bool VisualToolsAvailable => _desktop?.VisualToolsAvailable == true && _wallpaper is not null;
     public string PendingVerification => _verification.Pending;
@@ -36,7 +38,7 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
     {
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellation, _closing.Token);
         await _requests.WaitAsync(lifetime.Token);
-        try { _desktop?.Reset(); _browser?.Reset(); _verification.Reset(); return new RequestScope(this); }
+        try { _desktop?.Reset(); _browser?.Reset(); _organization?.Reset(); _verification.Reset(); return new RequestScope(this); }
         catch { _requests.Release(); throw; }
     }
     private sealed class RequestScope(NativeToolRuntime owner) : IAsyncDisposable
@@ -44,14 +46,15 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
         private bool _closed;
         public ValueTask DisposeAsync()
         {
-            if (!_closed) { _closed = true; try { owner._desktop?.Reset(); owner._browser?.Reset(); owner._verification.Reset(); } finally { owner._requests.Release(); } }
+            if (!_closed) { _closed = true; try { owner._desktop?.Reset(); owner._browser?.Reset(); owner._organization?.Reset(); owner._verification.Reset(); } finally { owner._requests.Release(); } }
             return ValueTask.CompletedTask;
         }
     }
     public NativeToolRuntime(string dataRoot, Func<ToolApproval, CancellationToken, Task<bool>>? approve = null,
-        IDesktopToolAdapter? desktop = null, IEnumerable<string>? protectedRoots = null, HttpMessageHandler? webHandler = null, IWallpaperAdapter? wallpaper = null, RecoveryJournal? recovery = null, IBrowserToolAdapter? browser = null)
+        IDesktopToolAdapter? desktop = null, IEnumerable<string>? protectedRoots = null, HttpMessageHandler? webHandler = null, IWallpaperAdapter? wallpaper = null, RecoveryJournal? recovery = null, IBrowserToolAdapter? browser = null, IDesktopOrganizationAdapter? organization = null)
     {
         _paths = new(dataRoot, protectedRoots); _approve = approve; _desktop = desktop; _wallpaper = wallpaper; _recovery = recovery; _browser = browser;
+        _organization = organization;
         _http = new(webHandler ?? WebTool.CreateHandler())
             { Timeout = TimeSpan.FromSeconds(20) };
         // Only the fixed trusted wallpaper service uses the user's system proxy.
@@ -67,7 +70,7 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
         await _execution.WaitAsync(token);
         try
         {
-            LocalTools.ValidateCalls([call]); NativeToolCatalog.ValidateMode([call], true, DesktopCreationAvailable, BrowserToolsAvailable, VisualToolsAvailable);
+            LocalTools.ValidateCalls([call]); NativeToolCatalog.ValidateMode([call], true, DesktopCreationAvailable, BrowserToolsAvailable, VisualToolsAvailable, organization: DesktopOrganizationAvailable);
             if (string.IsNullOrWhiteSpace(userRequest)) throw new ArgumentException("工具缺少原始用户请求。");
             var arguments = NativeToolCatalog.Arguments(call);
             var path = arguments.TryGetProperty("path", out var value) ? _paths.Resolve(value.GetString()!) : null;
@@ -84,6 +87,7 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
                 if (call.Name == "view_image") details += "\n\n将图片缩略图上传到Aurora网关及DeepSeek，用于看图分析。";
                 else if (call.Name == "browser_upload") details = await _browser!.DescribeAsync(call.Name, arguments, token) + details + "\n\n将此文件交给网页；提交表单仍需另一项操作确认。";
                 else if (NativeToolCatalog.IsBrowser(call.Name)) details = await _browser!.DescribeAsync(call.Name, arguments, token) + details;
+                else if (NativeToolCatalog.IsOrganization(call.Name)) details = _organization!.Describe(call.Name, arguments) + details;
                 else if (_desktop is not null && !NativeToolCatalog.DesktopCreationTools.Contains(call.Name)) details = await _desktop.DescribeAsync(call.Name, arguments, token) + details;
                 if (_approve is null || !await _approve(new(userRequest, call.Name, details), token))
                     return new(call.Id, false, "用户未批准本次Aurora工具操作，未执行。后续工具和组件修改已停止。", FailureKind: "denied");
@@ -117,7 +121,7 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
             if (call.Name is "run_shell" or "open_url" or "invoke_control" or "set_control_value" or "fetch_url" or "search_wallpapers" or "download_image")
                 _recovery?.RecordIrreversible("工具 " + call.Name + "：无法可靠逆转终端、网络或其他应用的副作用");
             if (call.Name == "capture_window") _recovery?.RecordIrreversible("本地截图产物：独立工具进程产生的截图文件未纳入文件回放，恢复时保留");
-            var output = NativeToolCatalog.IsBrowser(call.Name) ? await _browser!.ExecuteAsync(call.Name, arguments, token) : call.Name switch
+            var output = NativeToolCatalog.IsOrganization(call.Name) ? await _organization!.ExecuteAsync(call.Name, arguments, token) : NativeToolCatalog.IsBrowser(call.Name) ? await _browser!.ExecuteAsync(call.Name, arguments, token) : call.Name switch
             {
                 "list_files" or "read_file" or "write_file" or "edit_file" or "search_files" => await FileTools.ExecuteAsync(call.Name, path!, arguments, _paths, token, _recovery),
                 "run_shell" => await ShellTool.RunAsync(path!, arguments, token),
@@ -147,7 +151,7 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
             return new(call.Id, false, "Aurora工具未完成：" + error.Message[..Math.Min(500, error.Message.Length)], FailureKind:
                 error is UnauthorizedAccessException ? "policy" : error is FileNotFoundException or DirectoryNotFoundException ? "unavailable" : error is TimeoutException ? "timeout" : "execution");
         }
-        finally { try { if (_disposed) _desktop?.Reset(); } finally { _execution.Release(); } }
+        finally { try { if (_disposed) { _desktop?.Reset(); _organization?.Reset(); } } finally { _execution.Release(); } }
     }
     private static string FileDetails(string tool, JsonElement arguments) => tool == "write_file"
         ? "覆盖已有文件：" + (arguments.GetProperty("overwrite").GetBoolean() ? "允许" : "不允许") + "\n\n文件内容：\n" + arguments.GetProperty("content").GetString()
@@ -155,6 +159,6 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
     public void Dispose()
     {
         if (_disposed) return; _disposed = true; _closing.Cancel(); _http.Dispose(); if (!ReferenceEquals(_wallhavenHttp, _http)) _wallhavenHttp.Dispose();
-        if (_execution.Wait(0)) { _desktop?.Reset(); _execution.Release(); }
+        if (_execution.Wait(0)) { _desktop?.Reset(); _organization?.Reset(); _execution.Release(); }
     }
 }

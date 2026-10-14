@@ -7,7 +7,9 @@ public sealed record DockSettings(bool Enabled, string Style, double IconSize, s
     public static DockSettings Initial => new(true, "light", 44, ["codex", "bilibili", "word", "vscode", "cloudmusic"]);
     public DockSettings Copy() => this with { Items = [.. Items] };
     public static readonly string[] AllowedItems = ["codex", "bilibili", "word", "vscode", "cloudmusic"];
-    public static bool IsItemId(string? item) => item is not null && (AllowedItems.Contains(item) || item.Length == 24 && item.StartsWith("desktop-", StringComparison.Ordinal) && item[8..].All(character => character is >= '0' and <= '9' or >= 'a' and <= 'f'));
+    public static bool IsItemId(string? item) => item is not null && (AllowedItems.Contains(item) ||
+        item.Length == 24 && item.StartsWith("desktop-", StringComparison.Ordinal) && item[8..].All(character => character is >= '0' and <= '9' or >= 'a' and <= 'f') ||
+        item.Length == 23 && item.StartsWith("recent-", StringComparison.Ordinal) && item[7..].All(character => character is >= '0' and <= '9' or >= 'a' and <= 'f'));
     public DockSettings Validate()
     {
         if (Style is not ("light" or "dark") || !double.IsFinite(IconSize) || IconSize is < 32 or > 64 ||

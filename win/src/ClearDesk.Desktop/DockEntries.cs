@@ -10,7 +10,7 @@ namespace ClearDesk.Desktop;
 internal sealed record DockEntry(string Id, string Name, string Target);
 internal sealed record DockEntryFile(int Version, DockEntry[] Entries);
 
-// Only explicit local desktop drops can add targets. AI receives IDs/names, not paths.
+// Explicit desktop drops or confirmed observed recent apps add targets. Paths stay local.
 internal sealed class DockEntries
 {
     private readonly string _path;
@@ -64,12 +64,28 @@ internal sealed class DockEntries
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
         _entries = [.. next];
     }
-    internal string LaunchTarget(string id) => Normalize(Resolve(id).Target, true);
+    internal string[] RegisterRecent(RecentApplication[] apps)
+    {
+        if (apps.Length is < 1 or > 8) throw new ArgumentException("近期软件数量无效。");
+        var next = _entries.ToList(); var ids = new List<string>();
+        foreach (var app in apps)
+        {
+            var target = RecentApplications.Resolve(app.Target, app.LastUsed) ?? throw new ArgumentException("近期软件入口已失效。");
+            if (!target.Application.Equals(app.Application, StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("确认后近期软件目标发生变化。");
+            var id = RecentIdentity(target.Target);
+            if (next.All(entry => entry.Id != id)) next.Add(new(id, app.Name, target.Target));
+            ids.Add(id);
+        }
+        if (next.Count > 200) throw new ArgumentException("已登记入口超过200个。");
+        Restore([.. next]); return [.. ids];
+    }
+    internal string LaunchTarget(string id) => id.StartsWith("recent-", StringComparison.Ordinal) ? RecentApplications.ValidateTarget(Resolve(id).Target, true) : Normalize(Resolve(id).Target, true);
     private DockEntry Validate(DockEntry entry)
     {
         if (entry is null || string.IsNullOrWhiteSpace(entry.Name) || entry.Name.Length > 80 || entry.Name.Any(char.IsControl)) throw new InvalidDataException("底栏入口名称不可用。");
-        var target = Normalize(entry.Target, false);
-        if (entry.Id != Identity(target)) throw new InvalidDataException("底栏入口身份不可用。");
+        var recent = entry.Id.StartsWith("recent-", StringComparison.Ordinal);
+        var target = recent ? RecentApplications.ValidateTarget(entry.Target, false) : Normalize(entry.Target, false);
+        if (entry.Id != (recent ? RecentIdentity(target) : Identity(target))) throw new InvalidDataException("底栏入口身份不可用。");
         return entry with { Target = target };
     }
     private string Normalize(string target, bool requireExists)
@@ -86,6 +102,7 @@ internal sealed class DockEntries
         return path;
     }
     private static string Identity(string target) => "desktop-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(target.ToUpperInvariant())))[..16].ToLowerInvariant();
+    internal static string RecentIdentity(string target) => "recent-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(target.ToUpperInvariant())))[..16].ToLowerInvariant();
 }
 
 internal interface IDockLauncher { string Open(string id); }
