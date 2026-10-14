@@ -131,8 +131,10 @@ internal static class MoreFunctionsProbe
             for (var cycle = 0; cycle < 3; cycle++)
             {
                 await ClickAsync(main.MoreFunctions);
+                await main.Dispatcher.InvokeAsync(main.UpdateLayout, DispatcherPriority.ApplicationIdle);
                 Check(main.MoreFunctionsMenu.IsOpen, "real mouse opens menu cycle " + cycle);
                 await ClickAsync(main.MoreFunctions);
+                await main.Dispatcher.InvokeAsync(main.UpdateLayout, DispatcherPriority.ApplicationIdle);
                 Check(!main.MoreFunctionsMenu.IsOpen, "real second mouse click dismisses without reopening cycle " + cycle);
                 Check(main.MoreGestureClean, "mouse release clears menu gesture guard cycle " + cycle);
             }
