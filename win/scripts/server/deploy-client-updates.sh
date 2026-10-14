@@ -3,10 +3,20 @@ set -euo pipefail
 upload="${1:?upload directory required}"
 case "$upload" in /home/ubuntu/aurora-client-update-*) ;; *) echo 'Unexpected upload directory'; exit 1;; esac
 test "$(id -u)" = 0
+exec 9>/var/lock/aurora-release.lock
+flock -n 9 || { echo 'Another publication is active' >&2; exit 1; }
+test -f "$upload/prune-releases.py"
 version="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tag_name"].removeprefix("v"))' "$upload/latest.json")"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+grep -Eq '^[a-fA-F0-9]{64}  prune-releases\.py$' "$upload/package.sha256"
 (cd "$upload" && sha256sum --check --quiet package.sha256)
 root=/opt/aurora-updates/windows
+previous_version=''
+if test -f "$root/latest.json"; then
+  previous_version="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tag_name"].removeprefix("v"))' "$root/latest.json")"
+  [[ "$previous_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+  test -f "$root/$previous_version/Aurora-win-x64.exe"
+fi
 conf=/etc/nginx/conf.d/aurora-updates.conf
 dropin=/etc/systemd/system/aurora-gateway.service.d/aurora-update-host.conf
 backup="/var/backups/aurora-updates/$(basename "$upload")"
@@ -81,3 +91,9 @@ echo "backup=$backup"
 echo 'gateway_business_binary_unchanged=true'
 echo 'existing_nginx_configuration_hashes_preserved=true'
 echo 'gateway_data_hashes_preserved=true'
+previous_path=''
+if test -n "$previous_version"; then previous_path="$root/$previous_version"; fi
+if ! python3 "$upload/prune-releases.py" "$root" "$root/$version" "$previous_path" "$backup/cleanup.json" '[0-9]+\.[0-9]+\.[0-9]+'; then
+  echo 'Publication succeeded; release cleanup failed. See protected backup; do not redeploy.' >&2
+  exit 2
+fi

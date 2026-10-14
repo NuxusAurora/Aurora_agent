@@ -45,7 +45,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Candidate build failed.' }
 
 ## 3. 准备服务器包
 
-上传目录包含以下五个文件，脚本与配置使用同一已验证提交的源码。`package.sha256`覆盖其余四个文件。
+上传目录包含以下六个文件，脚本与配置使用同一已验证提交的源码。`package.sha256`覆盖其余五个文件。
 
 ```powershell
 function Get-ReleaseSha256([string]$path) {
@@ -57,7 +57,7 @@ function Get-ReleaseSha256([string]$path) {
 $uploadRoot = Join-Path $releaseRoot 'upload'
 New-Item -ItemType Directory -Path $uploadRoot -ErrorAction Stop | Out-Null
 Copy-Item -LiteralPath "$releaseRoot/exe/Aurora.exe" -Destination "$uploadRoot/Aurora-win-x64.exe"
-Copy-Item -LiteralPath 'win/scripts/server/deploy-client-updates.sh', 'win/scripts/server/aurora-updates.conf' -Destination $uploadRoot
+Copy-Item -LiteralPath 'win/scripts/server/deploy-client-updates.sh', 'win/scripts/server/aurora-updates.conf', 'win/scripts/server/prune-releases.py' -Destination $uploadRoot
 $asset = Get-Item -LiteralPath "$uploadRoot/Aurora-win-x64.exe"
 $releaseManifest = @{
     tag_name = "v$releaseVersion"; draft = $false; prerelease = $false
@@ -69,7 +69,7 @@ $releaseManifest = @{
 }
 $utf8 = [Text.UTF8Encoding]::new($false)
 [IO.File]::WriteAllText("$uploadRoot/latest.json", ($releaseManifest | ConvertTo-Json -Depth 6), $utf8)
-$checksums = foreach ($name in @('Aurora-win-x64.exe', 'latest.json', 'deploy-client-updates.sh', 'aurora-updates.conf')) {
+$checksums = foreach ($name in @('Aurora-win-x64.exe', 'latest.json', 'deploy-client-updates.sh', 'aurora-updates.conf', 'prune-releases.py')) {
     (Get-ReleaseSha256 (Join-Path $uploadRoot $name)) + '  ' + $name
 }
 [IO.File]::WriteAllText("$uploadRoot/package.sha256", (($checksums -join "`n") + "`n"), $utf8)
@@ -87,9 +87,10 @@ $releaseRemote = 'ubuntu@111.229.103.70'
 $remoteUpload = '/home/ubuntu/aurora-client-update-' + $releaseId
 rtk proxy ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 -i "$releaseKey" -p 22 $releaseRemote "mkdir -- $remoteUpload"
 if ($LASTEXITCODE -ne 0) { throw 'Remote upload directory creation failed.' }
-rtk proxy scp -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 -i "$releaseKey" -P 22 "$uploadRoot/Aurora-win-x64.exe" "$uploadRoot/latest.json" "$uploadRoot/package.sha256" "$uploadRoot/deploy-client-updates.sh" "$uploadRoot/aurora-updates.conf" "${releaseRemote}:$remoteUpload/"
+rtk proxy scp -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 -i "$releaseKey" -P 22 "$uploadRoot/Aurora-win-x64.exe" "$uploadRoot/latest.json" "$uploadRoot/package.sha256" "$uploadRoot/deploy-client-updates.sh" "$uploadRoot/aurora-updates.conf" "$uploadRoot/prune-releases.py" "${releaseRemote}:$remoteUpload/"
 if ($LASTEXITCODE -ne 0) { throw 'Upload failed; stop without retrying.' }
 rtk proxy ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 -i "$releaseKey" -p 22 $releaseRemote "sudo -n bash $remoteUpload/deploy-client-updates.sh $remoteUpload"
+if ($LASTEXITCODE -eq 2) { throw 'Server publication succeeded but cleanup failed; inspect cleanup receipt, do not redeploy.' }
 if ($LASTEXITCODE -ne 0) { throw 'Server publication failed; preserve the receipt and inspect rollback.' }
 ```
 
@@ -118,10 +119,10 @@ if ($LASTEXITCODE -ne 0) { throw 'Server publication failed; preserve the receip
 
 ## 发布验收后清理旧构建
 
-用户已授权后续每次服务器发布验收通过后清理旧构建（2026-10-14）。这是代理发布流程的必做步骤，不是服务器定时任务；失败或尚未验收的发布保留产物与回执。
+用户已授权后续每次服务器发布验收通过后清理旧构建（2026-10-14）。两个部署脚本在现有服务器验收全部通过且解除回滚 trap 后调用同包的 `prune-releases.py`；失败发布不清理。清理失败退出码为2，表示发布成功但清理未完成，不应重新部署同一版本。
 
-- 共用 `/var/lock/aurora-release.lock` 串行清理；重新读取 current、运行进程实际路径、latest.json 和最新网关备份的 previous-release.txt，确认没有发布、测试或下载正在使用候选删除项。
-- 网关只保留当前版本及最新成功发布对应的上一版；更早 releases 删除。Windows 更新目录只保留 latest.json 引用的版本包；旧版客户端仍可通过同一清单下载最新版。
+- 两个部署入口自行取得 `/var/lock/aurora-release.lock` 并持有至清理结束；调用方不要再用独立 flock 包裹脚本。重新读取 current、运行进程实际路径、latest.json 和最新网关备份的 previous-release.txt，确认没有发布、测试或下载正在使用候选删除项。
+- 网关只保留当前版本及最新成功发布对应的上一版；更早 releases 删除。Windows 更新目录保留新清单版本及发布前清单对应的上一版；旧版客户端仍可通过同一清单下载最新版。
 - 只清理已完成发布、验收且没有任务依赖的 Aurora 上传目录、上传压缩包和测试构建。明确列出绝对路径并验证真实路径在预期父目录内，不按时间或通配符盲删；其他业务目录不属于清理范围。
 - `/var/backups/aurora-gateway` 和 `/var/backups/aurora-updates` 的受保护数据、配置与清单备份保留。旧备份引用的版本目录可能已按保留策略删除，使用前检查；可立即回退的网关为最新备份记录且仍保留的上一版，不用旧账本覆盖新增用量。
 - 删除前后核对服务 PID/current、health、最新包摘要与受保护配置/数据摘要；保存删除清单、保留版本、释放大小及验证结果。数据有正常并发写入时先调查差异，不宣称摘要保持。
@@ -131,3 +132,5 @@ if ($LASTEXITCODE -ne 0) { throw 'Server publication failed; preserve the receip
 ## 本流程的验证状态
 
 2026-10-13仅固化流程与默认规则：引用路径、清单字段及上传目录约束已核对，3个PowerShell示例通过语法解析。未执行示例，未递增版本、构建、上传、安装或重启现用客户端。实际更新器及服务器脚本的既有验证见[更多功能验证](more-functions-verification.md)；本流程中的构建/上传示例需在下一次实际发布按上述阶段执行并记录结果。
+
+网关上传包同样必须携带 `prune-releases.py` 并纳入 `package.sha256`。自动清理仅覆盖正式版本目录；上传副本仍在代理完成额外读回验收、确认无任务依赖后清理。清理回执为本次受保护备份目录内的 `cleanup.json`。专项复验：在Linux执行 `python3 win/tests/ReleaseRetentionChecks.py`，两个shell入口另执行 `bash -n`。

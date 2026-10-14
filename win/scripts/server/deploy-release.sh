@@ -4,10 +4,14 @@ set -euo pipefail
 release="${1:?absolute uploaded directory required}"
 case "$release" in /home/ubuntu/aurora-gateway-upload-*) ;; *) echo 'Invalid upload path'; exit 1;; esac
 test "$(id -u)" = 0
+exec 9>/var/lock/aurora-release.lock
+flock -n 9 || { echo 'Another publication is active' >&2; exit 1; }
+test -f "$release/prune-releases.py"
 test -f "$release/Aurora.Gateway"
 test -f "$release/Aurora.Gateway.dll"
 test -f "$release/aurora-gateway.service"
 test -f "$release/package.sha256"
+grep -Eq '^[a-fA-F0-9]{64}  prune-releases\.py$' "$release/package.sha256"
 (cd "$release" && sha256sum --check --quiet package.sha256)
 version="$(basename "$release")"
 destination="/opt/aurora-gateway/releases/$version"
@@ -63,3 +67,7 @@ echo "protected_backup=$backup"
 echo 'existing_data_hashes_preserved=true'
 cat "$backup/health.json"
 printf '\n'
+if ! python3 "$destination/prune-releases.py" /opt/aurora-gateway/releases "$destination" "$previous" "$backup/cleanup.json" 'aurora-gateway-[A-Za-z0-9._-]+'; then
+  echo 'Publication succeeded; release cleanup failed. See protected backup; do not redeploy.' >&2
+  exit 2
+fi
