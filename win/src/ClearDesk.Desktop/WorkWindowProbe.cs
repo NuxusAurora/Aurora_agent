@@ -168,7 +168,14 @@ internal static class WorkWindowProbe
         {
             var content = (FrameworkElement)window.Content; content.UpdateLayout();
             var render = new RenderTargetBitmap((int)Math.Ceiling(content.ActualWidth), (int)Math.Ceiling(content.ActualHeight), 96, 96, PixelFormats.Pbgra32);
-            render.Render(content);
+            var visual = new DrawingVisual();
+            using (var drawing = visual.RenderOpen())
+            {
+                var bounds = new System.Windows.Rect(0, 0, content.ActualWidth, content.ActualHeight);
+                drawing.DrawRectangle(window.Background, null, bounds);
+                drawing.DrawRectangle(new VisualBrush(content), null, bounds);
+            }
+            render.Render(visual);
             var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(render));
             using var outputFile = File.Create(path); encoder.Save(outputFile); return;
         }
