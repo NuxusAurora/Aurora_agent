@@ -141,11 +141,12 @@ public sealed class GatewayClient(HttpClient http, Uri endpoint, string token)
         cancellation.ThrowIfCancellationRequested();
         return info;
     }
-    public async Task<GatewayReply> PlanAsync(GatewayRequest request, CancellationToken cancellation)
+    public async Task<GatewayReply> PlanAsync(GatewayRequest request, CancellationToken cancellation, Action<string>? progress = null)
     {
         GatewayValidation.Request(request);
         using var message = new HttpRequestMessage(HttpMethod.Post, new Uri(endpoint, "v1/plan"));
         message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        if (progress is not null) message.Headers.Accept.Add(new(GatewayStreaming.MediaType));
         message.Content = JsonContent.Create(request, options: JsonData.Options);
         using var response = await http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellation);
         if (!response.IsSuccessStatusCode)
@@ -164,8 +165,10 @@ public sealed class GatewayClient(HttpClient http, Uri endpoint, string token)
             });
         }
         await using var input = await response.Content.ReadAsStreamAsync(cancellation);
-        var reply = await JsonSerializer.DeserializeAsync<GatewayReply>(input, JsonData.Options, cancellation)
-            ?? throw new InvalidDataException("网关返回空计划。");
+        var reply = response.Content.Headers.ContentType?.MediaType == GatewayStreaming.MediaType
+            ? await GatewayStreaming.ReadAsync(input, progress, cancellation)
+            : await JsonSerializer.DeserializeAsync<GatewayReply>(input, JsonData.Options, cancellation)
+                ?? throw new InvalidDataException("网关返回空计划。");
         if (reply.UsedTokens < 0) throw new InvalidDataException("网关返回无效用量。");
         GatewayValidation.Plan(JsonSerializer.Serialize(reply.Plan, JsonData.Options));
         if (reply.MemoryChanges is not null)

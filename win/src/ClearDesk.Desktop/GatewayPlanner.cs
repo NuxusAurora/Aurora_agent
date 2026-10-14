@@ -25,6 +25,7 @@ public sealed class GatewayPlanner : IPlanner
     private string _runId = "";
     private string _submittedRequest = "";
     private string _checkpointWarning = "";
+    private string? _pendingSteering;
     private readonly List<string> _toolOutcomes = [];
     public string ToolExecutionSummary => string.Join("\n", _toolOutcomes);
     public GatewayPlanner(GatewayClient client, string dataRoot, Func<AgentVariant> variant,
@@ -58,9 +59,19 @@ public sealed class GatewayPlanner : IPlanner
         { try { _tasks.Set("interrupted", outcome); } catch (IOException error) { _checkpointWarning = error.Message; } }
     }
     public void ResetConversation() => _conversation.Clear();
+    public bool SteerTask(string adjustment)
+    {
+        if (!_tasks.Steer(adjustment)) return false;
+        _pendingSteering = adjustment;
+        return true;
+    }
     public async Task<ActionPlan> PlanAsync(string request, DesktopState state, ScreenArea screen, CancellationToken cancellation)
+        => await PlanAsync(request, state, screen, cancellation, null);
+    public async Task<ActionPlan> PlanAsync(string request, DesktopState state, ScreenArea screen, CancellationToken cancellation, Action<string>? progress)
     {
         cancellation.ThrowIfCancellationRequested();
+        var steering = _pendingSteering == request;
+        _pendingSteering = null;
         _toolOutcomes.Clear();
         _reportEnabled = false;
         if (request.Trim() is "开始新对话" or "新对话") { _conversation.StartNew(); return new("新对话已开始。", []); }
@@ -69,7 +80,7 @@ public sealed class GatewayPlanner : IPlanner
         if (request.Trim() is "暂停" or "暂停任务") { PauseTask(); return new(TaskStatus, []); }
         var memory = _memory.Snapshot(); var soul = _soul.Snapshot();
         _submittedRequest = request;
-        var checkpoint = request.Trim() is "继续任务" or "继续上次任务" or "恢复任务" ? _tasks.Resume() : _tasks.Start(request);
+        var checkpoint = steering || request.Trim() is "继续任务" or "继续上次任务" or "恢复任务" ? _tasks.Resume() : _tasks.Start(request);
         request = checkpoint.Request; _activeRequest = request; _stopReason = null; _reportEnabled = true; _goalComplete = false; _runId = Guid.NewGuid().ToString("N")[..8];
         foreach (var step in checkpoint.Steps.Where(step => step.State == "success"))
         {
@@ -104,8 +115,9 @@ public sealed class GatewayPlanner : IPlanner
                 var context = _conversation.Describe();
                 var taskContext = _tasks.Context();
                 context += "\n" + taskContext;
+                progress?.Invoke("正在规划下一步…");
                 result = await _client.PlanAsync(input with { Conversation = context, LookConfiguration = _looks?.Invoke() ?? input.LookConfiguration,
-                    DockItemIds = _dockIds?.Invoke() ?? input.DockItemIds, ToolHistory = history.Count == 0 ? null : [.. history] }, timeout.Token);
+                    DockItemIds = _dockIds?.Invoke() ?? input.DockItemIds, ToolHistory = history.Count == 0 ? null : [.. history] }, timeout.Token, progress);
                 if (_tools is INativeLocalToolRuntime modelRuntime) modelRuntime.ModelTurnCompleted();
                 if (result.ToolCalls is not { Length: > 0 } calls) break;
                 if (_tools is null || history.Any(turn => turn.Results.Any(value => !value.Success)))
@@ -116,6 +128,7 @@ public sealed class GatewayPlanner : IPlanner
                 foreach (var call in calls)
                 {
                     timeout.Token.ThrowIfCancellationRequested();
+                    progress?.Invoke(ToolActivity(call.Name));
                     // Once a tool fails, do not execute the rest of the batch or
                     // let a later model response route around an approval denial.
                     var output = outputs.Any(value => !value.Success)
@@ -147,10 +160,44 @@ public sealed class GatewayPlanner : IPlanner
             _tasks.Set("interrupted", message); _conversation.RememberFailure(request, message + " 可以说「继续任务」。"); throw new TimeoutException(message + " 可以说「继续任务」。");
         }
         catch (OperationCanceledException)
-        { _tasks.Set(_stopReason ?? "interrupted", "任务已停止，已完成的外部操作可能保留；中断的操作需重新观测。"); _conversation.RememberFailure(request, "请求已停止，进度已保留，不能假定已完成的系统操作回滚。"); throw; }
+        { _tasks.Set(_stopReason ?? "interrupted", "任务已停止，已完成的外部操作可能保留；中断的操作需重新观测。",
+            (_tools as INativeLocalToolRuntime)?.PendingVerification);
+            _conversation.RememberFailure(request, "请求已停止，进度已保留，不能假定已完成的系统操作回滚。"); throw; }
         catch (Exception)
         { if (_tasks.Current?.Status is not ("cancelled" or "paused")) _tasks.Set("interrupted", "执行中断，进度已保留；先观测实际状态再继续。"); _conversation.RememberFailure(request, "网关请求失败，剩余计划未执行；已完成的系统操作可能保留。"); throw; }
     }
+    private static string ToolActivity(string name) => name switch
+    {
+        "read_file" => "正在读取文件…",
+        "write_file" or "edit_file" => "正在修改文件…",
+        "list_files" or "search_files" => "正在查找文件…",
+        "run_shell" or "poll_shell" => "正在执行命令…",
+        "fetch_url" => "正在读取网页…",
+        "browser_open" or "browser_navigate" => "正在打开网页…",
+        "browser_inspect" or "browser_restore" => "正在查看网页…",
+        "browser_click" or "click_window" or "invoke_control" => "正在点击控件…",
+        "browser_type" or "type_window" or "set_control_value" => "正在输入文字…",
+        "browser_upload" => "正在上传文件…",
+        "browser_download" => "正在下载文件…",
+        "browser_scroll" or "scroll_window" => "正在滚动页面…",
+        "browser_key" or "key_window" => "正在发送按键…",
+        "browser_tabs" => "正在读取浏览器标签…",
+        "browser_frame" or "browser_capture" or "capture_window" => "正在查看页面画面…",
+        "browser_wait" => "正在等待页面响应…",
+        "browser_close" => "正在关闭网页…",
+        "drag_window" => "正在拖动控件…",
+        "browser_verify" or "verify_window" or "verify_visual" => "正在验证操作结果…",
+        "list_windows" or "inspect_window" or "observe_window" or "view_image" => "正在查看当前状态…",
+        "search_wallpapers" => "正在查找壁纸…",
+        "download_image" => "正在下载图片…",
+        "set_wallpaper" => "正在设置壁纸…",
+        "analyze_wallpaper" => "正在检查桌面布局…",
+        "read_recent_apps" => "正在读取最近使用的软件…",
+        "pin_recent_apps" => "正在调整底栏…",
+        "read_taskbar_state" or "set_taskbar_autohide" => "正在调整任务栏…",
+        "task_progress" => "正在读取任务进度…",
+        _ => "正在执行当前操作…"
+    };
     private async Task<LocalToolResult> ExecuteTrackedAsync(string request, LocalToolCall call, CancellationToken cancellation)
     {
         var observation = _tasks.IsFreshObservation(call, (_tools as INativeLocalToolRuntime)?.WorkspaceRoot ?? "");

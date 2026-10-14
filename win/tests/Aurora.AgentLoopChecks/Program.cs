@@ -30,6 +30,7 @@ interruptedDock.Before(new("dock", "pin_recent_apps", "{\"count\":8,\"appearance
 Check(!interruptedDock.IsFreshObservation(new("wrong", "read_taskbar_state", "{}"), "") && interruptedDock.IsFreshObservation(new("right", "read_recent_apps", "{}"), ""), "interrupted dock requires fresh dock/candidate observation, not unrelated taskbar reads");
 await MemoryLibraryChecks.Run(root, Check);
 await MarkdownMemoryChecks.Run(root, Check);
+await SteeringChecks.Run(root, Check);
 var first = new TaskJournal(data); first.Start("原始目标"); first.Before(new("c1", "read_file", "{\"path\":\"a.txt\"}"));
 var restored = new TaskJournal(data); var resumed = restored.Resume();
 Check(resumed.Steps.Single().State == "unconfirmed" && resumed.Request == "原始目标", "unknown checkpoint is retained, never replayed as success");

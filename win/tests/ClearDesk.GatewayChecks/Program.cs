@@ -16,6 +16,13 @@ using Microsoft.Extensions.Hosting;
 
 if (args is ["--export-chat-requests", var chatDirectory]) { await ChatReplyChecks.ExportAsync(chatDirectory); return; }
 if (args is ["--verify-chat-replies", var chatResults]) { ChatReplyChecks.Verify(chatResults); return; }
+if (args is ["--streaming", var streamDirectory])
+{
+    var checks = new List<string>();
+    await StreamingChecks.Run(streamDirectory, (ok, label) => { if (!ok) throw new Exception(label); checks.Add(label); Console.WriteLine("PASS " + label); });
+    File.WriteAllText(Path.Combine(streamDirectory, "streaming-results.json"), JsonSerializer.Serialize(new { passed = checks.Count, checks }, JsonData.Options));
+    return;
+}
 if (args is ["--prompt", var promptDirectory])
 {
     Directory.CreateDirectory(promptDirectory); var checks = new List<string>();
