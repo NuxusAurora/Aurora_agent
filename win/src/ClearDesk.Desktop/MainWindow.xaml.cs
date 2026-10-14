@@ -145,8 +145,8 @@ public partial class MainWindow : Window
         ++_markGeneration;
         if (!SystemParameters.ClientAreaAnimation || !ThinkingRotation.HasAnimatedProperties) return Task.CompletedTask;
         var from = ThinkingRotation.Angle;
-        // Both marks settle at an equivalent orientation for their symmetry.
-        var target = Math.Round(from / MarkRestingInterval) * MarkRestingInterval;
+        // Keep moving forwards to the next equivalent pose; the nearest pose can reverse.
+        var target = Math.Ceiling(from / MarkRestingInterval) * MarkRestingInterval;
         var size = CenterScale.ScaleX;
         if (Math.Abs(target - from) < 0.1 && Math.Abs(size - 1) < 0.001) return Task.CompletedTask;
         var settled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

@@ -64,6 +64,7 @@ internal static class TypingMotionProbe
                 Check(forward && slowing && continuous, name + " brakes forwards without pause, reverse or late acceleration");
             }
             await Render("idle");
+            await ThinkingStopProbe.RunAsync(output, main);
             main.Request.Focus();
             Check(main.Request.IsKeyboardFocusWithin, "actual desktop input owns keyboard focus");
             main.SelectAgentVariant(AgentVariant.Light, false);
@@ -99,7 +100,8 @@ internal static class TypingMotionProbe
                 Check(!main.TypingMotionClean && main.Request.Text.Length == 0, "native deletion triggers input motion");
                 main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, main.MarkToggle));
                 Check(main.TypingMotionClean, "history click takes priority");
-                await Task.Delay(450);
+                for (var attempt = 0; !main.MessageMotionClean && attempt < 100; attempt++) await Task.Delay(20);
+                Check(main.MessageMotionClean, "history click finishes before typing resumes");
                 Type("x"); await Task.Delay(80);
                 main.SelectAgentVariant(AgentVariant.Pro, true);
                 Check(main.TypingMotionClean && main.IsVariantTransitioning, "mode switch takes priority");
