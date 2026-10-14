@@ -1,5 +1,9 @@
 # Handoff
 
+<!-- aurora-runtime-prompt-trim:start -->
+- 2026-10-14 Aurora运行时提示已精简：执行规则/默认人格/记忆提取三段正文合计减少35.1%，无工具样本系统提示减少14.3%（字符，不是实际Token）。422网关、84本机检查及解耦复查通过；个人文件和完整记忆保持，尚未部署/发布，后续随完整网关更新生效。入口、统计方法与保留项见[提示词验证](docs/prompt-structure-verification.md#运行时提示精简2026-10-14)。
+<!-- aurora-runtime-prompt-trim:end -->
+
 <!-- aurora-thinking-forward-stop:start -->
 - 2026-10-13 回复结束回转已修复并发布服务器1.0.3：原收尾选择最近正位导致反转，现持续向前归位。正式包12个收尾相位、28项打字、33项菜单/更新及23项安装助手检查通过，main合并后复验与解耦检查通过。f1a6770兼容发布保持现有网关契约；服务器完整读回大小/摘要/版本校验通过，本机app/exe及PID32868保持1.0.2供手动更新。证据与实际安装待验收见[请求同向归位](docs/thinking-forward-stop-verification.md)。
 <!-- aurora-thinking-forward-stop:end -->
