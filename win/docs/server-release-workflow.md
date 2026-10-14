@@ -89,7 +89,7 @@ rtk proxy ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10
 if ($LASTEXITCODE -ne 0) { throw 'Remote upload directory creation failed.' }
 rtk proxy scp -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 -i "$releaseKey" -P 22 "$uploadRoot/Aurora-win-x64.exe" "$uploadRoot/latest.json" "$uploadRoot/package.sha256" "$uploadRoot/deploy-client-updates.sh" "$uploadRoot/aurora-updates.conf" "$uploadRoot/prune-releases.py" "${releaseRemote}:$remoteUpload/"
 if ($LASTEXITCODE -ne 0) { throw 'Upload failed; stop without retrying.' }
-rtk proxy ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 -i "$releaseKey" -p 22 $releaseRemote "sudo -n bash $remoteUpload/deploy-client-updates.sh $remoteUpload"
+rtk proxy ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 -i "$releaseKey" -p 22 $releaseRemote "sudo -n /usr/local/sbin/aurora-deploy-windows $remoteUpload"
 if ($LASTEXITCODE -eq 2) { throw 'Server publication succeeded but cleanup failed; inspect cleanup receipt, do not redeploy.' }
 if ($LASTEXITCODE -ne 0) { throw 'Server publication failed; preserve the receipt and inspect rollback.' }
 ```
@@ -134,3 +134,9 @@ if ($LASTEXITCODE -ne 0) { throw 'Server publication failed; preserve the receip
 2026-10-13仅固化流程与默认规则：引用路径、清单字段及上传目录约束已核对，3个PowerShell示例通过语法解析。未执行示例，未递增版本、构建、上传、安装或重启现用客户端。实际更新器及服务器脚本的既有验证见[更多功能验证](more-functions-verification.md)；本流程中的构建/上传示例需在下一次实际发布按上述阶段执行并记录结果。
 
 网关上传包同样必须携带 `prune-releases.py` 并纳入 `package.sha256`。自动清理仅覆盖正式版本目录；上传副本仍在代理完成额外读回验收、确认无任务依赖后清理。清理回执为本次受保护备份目录内的 `cleanup.json`。专项复验：在Linux执行 `python3 win/tests/ReleaseRetentionChecks.py`，两个shell入口另执行 `bash -n`。
+
+## 服务器固定发布入口
+
+2026-10-14已同步工具版本 `e06dea5` 至 `/opt/aurora-deploy/e06dea5`，`/opt/aurora-deploy/current` 指向该目录，`SHA256SUMS`记录三个源码文件摘要。后续Windows发布使用 `/usr/local/sbin/aurora-deploy-windows <本次上传绝对目录>`，网关使用 `/usr/local/sbin/aurora-deploy-gateway <本次上传绝对目录>`；不再执行旧版本包内的部署脚本，也不额外包裹flock。
+
+固定入口执行同步后的新版部署脚本；本次上传仍须携带同一提交的清理模块并纳入包校验，网关清理调用安装后版本目录中的模块，客户端调用已校验上传目录中的模块。缺少模块或摘要校验失败会在业务发布前停止。发布验收成功后自动保留当前及上一版并清理更早构建，回执位于受保护备份目录的cleanup.json；退出码2只表示清理失败。
