@@ -119,6 +119,7 @@ internal static class WorkWindowProbe
             check(main.UpperRightRay.Visibility == Visibility.Visible && main.ProResizeGrip.Visibility == Visibility.Visible && main.Request.Text == "保留这份草稿", "expanded Pro retains icon, resize handle and draft");
             check(layer.IsStandalone(main), "Pro expansion switches the host to standalone mode");
             check(DesktopLayer.VerifyStandalone(main), "Pro expansion becomes an independent native window: " + DesktopLayer.StandaloneDiagnostic(main));
+            check(layer.VisibleBounds(main) is null, "standalone Pro does not reserve desktop space needed by the dock");
             Exception? personalizationError = null;
             _ = main.Dispatcher.BeginInvoke(new Action(async () =>
             {
@@ -188,6 +189,7 @@ internal static class WorkWindowProbe
             main.LightVariant.IsChecked = true; await Task.Delay(950);
             check(main.Width == 360 && main.PresentedHeight == 44 && main.ProResizeGrip.Visibility == Visibility.Collapsed && main.Request.Text == "保留这份草稿", "Light restores compact window and keeps draft");
             _ = DesktopLayer.Verify(main); check(!layer.IsStandalone(main), "Light returns to the desktop layer after flattening and shortening");
+            check(layer.VisibleBounds(main) is not null, "Light reserves its compact desktop footprint again");
             _ = DesktopLayer.Verify(main);
             main.ProVariant.IsChecked = true; await Task.Delay(950);
             check(Math.Abs(main.Width - width) < 1 && Math.Abs(main.PresentedHeight - height) < 1, "returning to Pro restores saved size");

@@ -170,6 +170,7 @@ public sealed partial class DesktopLayer
 
     internal IconRect? VisibleBounds(Window window)
     {
+        if (_hosts.TryGetValue(window, out var attached) && attached.Standalone) return null;
         var bounds = ShellDesktopIcons.Bounds(new WindowInteropHelper(window).Handle);
         if (bounds is not { } rect || !_hosts.TryGetValue(window, out var host) || host.ViewportHeight is not { } height) return bounds;
         var visiblePixels = (int)Math.Round(height * GetDpiForWindow(host.Handle) / 96.0);
