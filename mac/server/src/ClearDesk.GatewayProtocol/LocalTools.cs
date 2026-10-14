@@ -1,10 +1,15 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace ClearDesk.GatewayProtocol;
 
 public sealed record LocalToolCall(string Id, string Name, string Instruction);
-public sealed record LocalToolResult(string Id, bool Success, string Output);
-public sealed record LocalToolTurn(LocalToolCall[] Calls, LocalToolResult[] Results);
+public sealed record ToolImage(string MediaType, string Base64, int Width, int Height);
+public sealed record LocalToolResult(string Id, bool Success, string Output,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ToolImage? Image = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FailureKind = null);
+public sealed record LocalToolTurn(LocalToolCall[] Calls, LocalToolResult[] Results,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ProviderContinuation = null);
 
 // The API contract owns no processes, approvals, credentials or desktop state.
 public interface ILocalToolRuntime
@@ -15,7 +20,6 @@ public interface ILocalToolRuntime
 public static class LocalTools
 {
     public const string Name = "use_local_tools";
-    public const int MaximumTurns = 8;
     public static object Definition => new
     {
         type = "function", function = new
@@ -43,8 +47,7 @@ public static class LocalTools
     public static void ValidateHistory(LocalToolTurn[]? history)
     {
         if (history is null) return;
-        if (history.Length > MaximumTurns) throw new ArgumentException("工具回路超出本次请求的轮数限制。");
-        var ids = new HashSet<string>(StringComparer.Ordinal); var length = 0;
+        var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var turn in history)
         {
             if (turn is null) throw new ArgumentException("工具记录不可用。");
@@ -55,10 +58,20 @@ public static class LocalTools
                 var result = turn.Results[index];
                 if (!ids.Add(turn.Calls[index].Id) || result is null || result.Id != turn.Calls[index].Id ||
                     result.Output is not { Length: >= 1 and <= 16384 }) throw new ArgumentException("工具结果身份或长度无效。");
-                length += result.Output.Length + turn.Calls[index].Instruction.Length;
+                if (result.FailureKind is not null && (result.Success || result.FailureKind is not ("denied" or "policy" or "unavailable" or "execution" or "timeout")))
+                    throw new ArgumentException("工具失败类型无效。");
+                if (result.Image is { } image)
+                {
+                    if (!result.Success || turn.Calls[index].Name != "view_image" || image.MediaType != "image/jpeg" ||
+                        image.Width is < 1 or > 1280 || image.Height is < 1 or > 1280 || image.Base64 is not { Length: >= 4 and <= 175000 })
+                        throw new ArgumentException("图片结果身份、格式、数量或尺寸无效。");
+                    byte[] pixels;
+                    try { pixels = Convert.FromBase64String(image.Base64); } catch (FormatException) { throw new ArgumentException("图片编码无效。"); }
+                    if (pixels.Length is < 4 or > 131072 || pixels[0] != 0xff || pixels[1] != 0xd8 || pixels[^2] != 0xff || pixels[^1] != 0xd9)
+                        throw new ArgumentException("图片缩略图格式无效。");
+                }
             }
         }
-        if (length > 65536) throw new ArgumentException("本次工具结果超出上下文限制。");
     }
     public static LocalToolCall[] Parse(JsonElement values)
     {

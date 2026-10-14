@@ -3,4 +3,5 @@
   <ItemGroup><ProjectReference Include="../ClearDesk.GatewayProtocol/ClearDesk.GatewayProtocol.csproj" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="Admin/*" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="Auth/*" /></ItemGroup>
+  <ItemGroup><EmbeddedResource Include="Prompts/execution.md" LogicalName="Aurora.Gateway.Prompts.execution.md" /></ItemGroup>
 </Project>
