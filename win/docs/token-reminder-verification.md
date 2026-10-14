@@ -32,7 +32,7 @@ Windows x64自包含完整候选：`artifacts/token-reminder/app/Aurora.exe`。�
 rtk proxy dotnet build tests/ClearDesk.GatewayChecks/ClearDesk.GatewayChecks.csproj -c Release --artifacts-path <cache>/gateway
 rtk proxy dotnet <cache>/gateway/bin/ClearDesk.GatewayChecks/release/ClearDesk.GatewayChecks.dll <output>/gateway
 rtk proxy dotnet build tests/Aurora.ClientConsoleChecks/Aurora.ClientConsoleChecks.csproj -c Release --artifacts-path <cache>/client
-rtk proxy dotnet <cache>/client/bin/Aurora.ClientConsoleChecks/release/Aurora.ClientConsoleChecks.dll <output>/client
+rtk proxy dotnet <cache>/client/bin/Aurora.ClientConsoleChecks/release/Aurora.ClientConsoleChecks.dll --check <output>/client
 rtk proxy dotnet publish src/ClearDesk.Desktop/ClearDesk.Desktop.csproj -c Release -r win-x64 --self-contained true --artifacts-path <cache>/desktop -o <output>/app
 <output>/app/Aurora.exe --token-reminder-smoke <output>/reminder
 <output>/app/Aurora.exe --message-smoke <output>/chat
