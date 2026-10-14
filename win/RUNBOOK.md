@@ -381,3 +381,7 @@ AI 接入采用 [Codex 官方非交互模式](https://learn.chatgpt.com/docs/non
 
 源码入口：`TaskJournal.cs`、`GatewayPlanner.cs`、`BrowserTools.cs`/`BrowserScripts.cs`、`VisualDesktopTools.cs`/`IsolatedDesktopTools.cs`、Tools的`InteractionVerification.cs`和Protocol的`InteractionToolCatalog.cs`。独立Windows候选在`artifacts/agent-loop/app/`，单文件在`artifacts/agent-loop/exe/`；配套网关在`artifacts/agent-loop/gateway/`。当前生产入口没有由本任务启用新协议。验收、重建命令和限制集中见[持续任务验收](docs/agent-loop-verification.md)。
 <!-- aurora-agent-loop:end -->
+
+## 一键批准
+
+展开聊天→更多功能→一键批准。仅本次运行，普通操作告知风险并自动批准；重大破坏或无法排除重大风险的命令仍单次确认。源码、复验命令和限制集中见[一键批准验证](docs/one-click-approval-verification.md)。

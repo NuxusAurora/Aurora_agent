@@ -155,3 +155,7 @@
 <!-- aurora-agent-loop:start -->
 - 2026-10-13 持续任务、浏览器与视觉闭环：持久检查点/暂停恢复、64轮滚动工具窗口、旧回执和未知操作保护、独立WebView2标签/DOM/iframe/上传下载、窗口输入租约及操作后验证已接入。30项专项、跨进程恢复、35项真实交互、Core137/Tools55/Gateway316和旧原生27项通过；实际浏览器/窗口PNG已检查，解耦复查通过。独立候选及证据在artifacts/agent-loop，不替换运行包、不部署生产；现用网关只读health为ok且已配置供应商，新协议真实模型全链路仍待匹配网关验收。命令、范围、交付和限制见[持续任务验收](docs/agent-loop-verification.md)。
 <!-- aurora-agent-loop:end -->
+
+## 一键批准（2026-10-14）
+
+Windows 本次运行的一键批准已实现；普通操作非阻断风险告知，重大破坏及未知命令单次确认。105项工具、9项WPF和Release编译通过，实际渲染与解耦复查通过；未发布/安装，现用客户端保留。源码、边界、证据和下一步集中见[一键批准验证](docs/one-click-approval-verification.md)。
