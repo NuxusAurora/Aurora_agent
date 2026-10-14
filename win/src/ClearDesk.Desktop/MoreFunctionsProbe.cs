@@ -137,6 +137,8 @@ internal static class MoreFunctionsProbe
                 await main.Dispatcher.InvokeAsync(main.UpdateLayout, DispatcherPriority.ApplicationIdle);
                 Check(!main.MoreFunctionsMenu.IsOpen, "real second mouse click dismisses without reopening cycle " + cycle);
                 Check(main.MoreGestureClean, "mouse release clears menu gesture guard cycle " + cycle);
+                for (var captureWait = 0; captureWait < 20 && System.Windows.Input.Mouse.Captured is not null; captureWait++) await Task.Delay(25);
+                Check(System.Windows.Input.Mouse.Captured is null, "menu dismissal releases mouse capture cycle " + cycle);
             }
             await ClickAsync(main.MoreFunctions);
             await ClickAsync(main.ProSidebar);
