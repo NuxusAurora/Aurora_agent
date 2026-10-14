@@ -132,6 +132,7 @@ Reject(() => work.ArtifactPath(modified.Id), "changed bytes invalidate artifact 
 Reject(work.RequireCompletion, "tampered artifact cannot complete");
 var profiles = new ClearDesk.Desktop.PersonalizationPreferences(Path.Combine(root, "profile"));
 Check(profiles.NameFor("jacky") == "jacky" && profiles.For("jacky").Color == "#F0F2F5", "personalization defaults to login and original mark color");
+Check(new ClearDesk.Desktop.StartupGreetingPreferences().Greeting("小杰") == "欢迎，小杰。", "first welcome uses supplied nickname without changing account data");
 profiles.Save("jacky", "小杰", "#3B82F6");
 var profilesReloaded = new ClearDesk.Desktop.PersonalizationPreferences(Path.Combine(root, "profile"));
 Check(profilesReloaded.NameFor("jacky") == "小杰" && profilesReloaded.NameFor("alice") == "alice" && profilesReloaded.For("alice").Color == "#F0F2F5", "nickname and theme persist per login without changing other accounts");

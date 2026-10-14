@@ -36,7 +36,7 @@ rtk proxy <缓存>/app/Aurora.exe --streaming-steering-smoke <缓存>/steering
 
 验收记录保存于`win/artifacts/pro-work/evidence`，隔离候选位于`win/artifacts/pro-work/candidate`；这些是未跟踪的开发产物。
 
-main复验：工作/个性化67项、真实WPF29项、网关462项（模拟供应商）、任务回路99项、本机工具105项通过，更多功能菜单/单文件下载验证通过。三种真实文件均重新打开，Word/Excel/PPT的开发样本经过渲染目检；Excel修改后的数值、公式及原生图表已核对。证据JSON记录具体检查；个性化截图由实际WPF内容渲染，避免桌面层窗口被前台应用遮挡。
+main复验：工作/个性化检查以`checks.json`为准、真实WPF29项、网关462项（模拟供应商）、任务回路99项、本机工具105项通过，更多功能菜单/单文件下载验证通过。启动欢迎也使用当前昵称，首次不覆盖为旧默认称呼。三种真实文件均重新打开，Word/Excel/PPT的开发样本经过渲染目检；Excel修改后的数值、公式及原生图表已核对。证据JSON记录具体检查；个性化截图由实际WPF内容渲染，避免桌面层窗口被前台应用遮挡。
 
 ## 解耦复查
 

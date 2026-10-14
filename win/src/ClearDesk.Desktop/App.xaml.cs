@@ -186,7 +186,7 @@ public partial class App : Application
                 return await new ClearDesk.GatewayProtocol.GatewayClient(_gatewayHttp, connection.Endpoint, connection.Token).InspectTokenReminderAsync(cancellation);
             });
             if (e.Args.Length == 0 || e.Args[0] is "--recovery-restart" or "--app-restart")
-                window.PrepareStartup(new StartupGreetingPreferences(dataRoot), startupSettings?.Username);
+                window.PrepareStartup(new StartupGreetingPreferences(dataRoot), personalization.NameFor(startupSettings?.Username));
             window.Show();
             desktop.Attach(window, window.Left, window.Top, 6, 16, viewportHeight: window.PresentedHeight, avoidTaskbar: true);
             window.BindSurfaceResize((width, height) => desktop.ResizeSurface(window, width, height));

@@ -3,7 +3,7 @@ using System.Text;
 
 namespace ClearDesk.Desktop;
 
-// Only records whether the welcome was presented. Names stay in account settings.
+// Only records whether the welcome was presented. Name is supplied by presentation preferences.
 public sealed class StartupGreetingPreferences
 {
     private readonly string? _path;
@@ -17,7 +17,7 @@ public sealed class StartupGreetingPreferences
     public string Greeting(string? username)
     {
         var name = username?.Trim();
-        if (!_seen || string.IsNullOrEmpty(name)) return "欢迎，指挥官。";
+        if (string.IsNullOrEmpty(name)) return "欢迎，指挥官。";
         name = new string(name.Where(character => !char.IsControl(character)).Take(64).ToArray());
         return name.Length == 0 ? "欢迎，指挥官。" : $"欢迎，{name}。";
     }

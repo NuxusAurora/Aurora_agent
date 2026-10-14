@@ -41,7 +41,7 @@ internal static class StartupMotionProbe
             }
             var data = Path.Combine(output, "greeting-data-" + Guid.NewGuid().ToString("N"));
             var preferences = new StartupGreetingPreferences(data);
-            Check(preferences.Greeting("测试用户") == "欢迎，指挥官。", "first launch uses commander even with an account");
+            Check(preferences.Greeting("测试用户") == "欢迎，测试用户。", "first launch uses supplied login or nickname");
             Check(!File.Exists(Path.Combine(data, "startup-welcome.txt")), "reading greeting does not commit the marker");
             var transcript = main.ChatHistory.ToArray();
             var hwnd = new WindowInteropHelper(main).Handle;
@@ -88,7 +88,7 @@ internal static class StartupMotionProbe
             } while (main.IsStartupAnimating && samples < 100);
             await Render(main, "commander");
             Check(main.StartupMotionClean && main.PresentedWidth == 360 && main.WelcomeText.Visibility == Visibility.Visible
-                && main.WelcomeText.Text == "欢迎，指挥官。", "startup completes upright with commander greeting");
+                && main.WelcomeText.Text == "欢迎，测试用户。", "startup completes upright with supplied user name");
             Check(main.ChatHistory.SequenceEqual(transcript), "welcome never enters chat history");
             var reloaded = new StartupGreetingPreferences(data);
             Check(reloaded.Greeting("测试用户") == "欢迎，测试用户。", "later launch uses saved account name");
@@ -152,7 +152,7 @@ internal static class StartupMotionProbe
             var blocked = Path.Combine(output, "not-a-directory"); File.WriteAllText(blocked, "fixture");
             var failing = new StartupGreetingPreferences(blocked);
             try { failing.MarkPresented(); throw new InvalidOperationException("storage failure was accepted"); }
-            catch (IOException) { Check(failing.Greeting("测试用户") == "欢迎，指挥官。", "failed marker commit preserves first launch"); }
+            catch (IOException) { Check(failing.Greeting("测试用户") == "欢迎，测试用户。", "failed welcome marker commit does not change supplied display name"); }
             foreach (var invalid in new[] { 12d, 361, double.NaN })
             {
                 try { desktop.Reveal(main, 44, invalid); throw new InvalidOperationException("invalid viewport accepted"); }
