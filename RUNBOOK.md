@@ -23,4 +23,4 @@ Git 根目录为当前目录。两版本不互相引用源码或运行数据。W
 
 Windows更新检查使用`http://127.0.0.1:5284/updates/windows/latest.json`，或已保存的服务器地址同一路径。清单含版本、大小、SHA-256和受约束的相对下载路径；不发送账号凭据，不查询GitHub。独立Nginx回环入口在5284同时提供静态更新及原网关反向代理，原业务进程在5286回环运行，80/443配置保持。上传验摘要后原子替换latest.json；实际发布、验证及回退集中见[更多功能与更新](win/docs/more-functions-verification.md)。
 
-2026-10-13 已初始化更新仓库的发布说明及 `main`、`mac` 分支，初始提交为 `28641187002832701f533fb3f74dc4c94aac6ab1`；本次未上传客户端更新包。正在开发的 `win/src/ClearDesk.Desktop/ClientUpdates.cs` 仍引用 `NuxusAurora/Aurora_agent`，该任务接续时应改为 `NuxusAurora/Aurora_release` 并验证上述平台约定；本次文档任务未修改该候选源码。
+历史：2026-10-13曾初始化GitHub发布仓库的`main`、`mac`说明分支（28641187002832701f533fb3f74dc4c94aac6ab1），并发布Windows 1.0.1；该历史版本保留。随后按用户最新要求，Windows 1.0.2改为自有服务器发布，客户端不再查询GitHub。服务器实际下载与校验已通过，Mac本轮未调整。

@@ -53,11 +53,21 @@ if test "$backend_changed" = true; then
   backend_restarted=true
   systemctl restart aurora-gateway.service
 fi
-curl --fail --silent http://127.0.0.1:5286/health > "$backup/backend-health.json"
+ready=false
+for attempt in $(seq 1 20); do
+  if curl --fail --silent http://127.0.0.1:5286/health > "$backup/backend-health.json"; then ready=true; break; fi
+  sleep 1
+done
+test "$ready" = true
 install -m 644 "$upload/latest.json" "$root/latest.json.pending"
 mv -f -- "$root/latest.json.pending" "$root/latest.json"
 systemctl reload nginx
-curl --fail --silent http://127.0.0.1:5284/health > "$backup/health.json"
+ready=false
+for attempt in $(seq 1 20); do
+  if curl --fail --silent http://127.0.0.1:5284/health > "$backup/health.json"; then ready=true; break; fi
+  sleep 1
+done
+test "$ready" = true
 curl --fail --silent http://127.0.0.1:5284/updates/windows/latest.json > "$backup/published.json"
 cmp "$upload/latest.json" "$backup/published.json"
 systemctl is-active --quiet nginx

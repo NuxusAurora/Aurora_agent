@@ -13,11 +13,11 @@
 ## 验证与证据
 
 - Release完整包和Windows x64自包含单文件构建通过，无警告。产物为`artifacts/more-functions/app/Aurora.exe`及`exe/Aurora.exe`。
-- 33项实际WPF/替换HTTP检查通过：菜单内容/名称/宽度、Escape/二次点击/收起、原登录路由、真实禁用状态、版本选择/拒绝降级、错误/重试、检查与下载取消、摘要/大小/产品版本/单文件校验，以及活动请求下关闭/重启/失败保留与去重。
+- 完整包34项、main提交4fd02e1上重新构建的单文件33项实际WPF/替换HTTP检查通过：菜单内容/名称/宽度、Escape/二次点击/收起、原登录路由、真实禁用状态、版本选择/拒绝降级、服务器来源替换、错误/重试、检查与下载取消、摘要/大小/产品版本/单文件校验，以及活动请求下关闭/重启/失败保留与去重。完整包另验证松散apphost不能冒充更新包。
 - 23项真实安装助手检查通过：就绪握手、旧进程未退出前不改程序、成功替换与备份、启动失败回退、摘要不符/文件占用、数据保持及暂存清理。只运行独立fixture，不替换现用Aurora。
-- 原登录40项、恢复专项和聊天展开/关闭/96帧原生裁剪回归通过。原登录验收随入口由Button转为MenuItem更新控件契约，功能断言保留。
+- 原登录40项、恢复25项和聊天展开/关闭/96帧原生裁剪回归通过。原登录验收随入口由Button转为MenuItem更新控件契约，功能断言保留。
 - 已查看实际WPF展开条、菜单和更新可用/无发布包预览。采用ios-hig-design/widgetkit适用的层级、精简信息和状态原则，avoid-ai-design按app-component局部复查；无渐变、装饰性图标或介绍文字。本次没有冒充全平台可访问性验收。
-- 脱敏JSON与PNG保存到`artifacts/more-functions/evidence/`。服务器发布及隧道实测由下方部署记录补充；未自动替换本机现用包。
+- 脱敏JSON与PNG保存到`artifacts/more-functions/evidence/`；`verification.json`记录双包摘要及检查数，`server-online.json`记录完整真实下载，`server-verification.json`记录服务检查。未自动替换本机现用包。
 
 首次构建因旧验收将TokenSettings当Button比较而失败，按新的MenuItem边界修正；安装fixture首次发现本机PowerShell未提供Get-FileHash，改用.NET SHA-256后四种安装路径通过。首次预览直接渲染子元素有父级偏移/透明底色，改用既有CapturePanel及明确窗口背景，后续预览已检查。
 
@@ -37,11 +37,11 @@ rtk proxy <产物>/app/Aurora.exe --message-smoke <聊天目录>
 
 后续发布递增csproj版本，将完整单文件和含版本/大小/SHA-256/`download_path`的清单上传服务器，经`scripts/server/deploy-client-updates.sh`验证后原子替换latest.json。清单只允许`updates/windows/<主.次.修订>/Aurora-win-x64.exe`，Mac标签/其他资产拒绝。
 
-1.0.1曾在GitHub发布，实际匿名REST检查遇到限流；用户随后明确改为自有服务器及手动点击更新，因此1.0.2不再从GitHub读取更新。GitHub旧发布去向在部署回执中记录，不冒称已经撤销。
+1.0.1曾在GitHub发布，实际匿名REST检查遇到限流；用户随后明确改为自有服务器及手动点击更新。1.0.2只发布到自有服务器，完全不查询GitHub；此前的1.0.1历史发布保留，未撤销。
 
 ## 解耦复查
 
-通过，范围为菜单→既有登录/恢复、更新窗口→ClientUpdates→App进程交接，以及关闭/取消/暂存/备份路径。UI只提出明确操作；HTTP和暂存归更新适配器，更新窗口取消后不迟发安装；App拥有等待和进程启动，助手仅接收已验证文件和自身目标。检查实际diff和受影响调用方，无Core反向依赖、账号凭据共享或规划器侵入。功能测试与结构结论分开成立。
+通过，范围为菜单→既有登录/恢复、更新窗口→ClientUpdates→App进程交接，以及关闭/取消/暂存/备份路径。UI只提出明确操作；HTTP和暂存归更新适配器，更新窗口取消后不迟发安装；App拥有等待和进程启动，助手仅接收已验证文件和自身目标。App注入服务器URI，更新HTTP独立禁用Cookie与重定向；登录/启动只绑定窗口工厂，不调用检查。服务器静态入口与业务进程隔离，仅保留既有HTTP契约；业务程序集与持久数据未改变。检查实际diff和受影响调用方，无Core反向依赖、账号凭据共享或规划器侵入。功能测试与结构结论分开成立。
 
 保留项：使用系统PowerShell及现有SSH隧道；隧道未连接时更新失败，不自动重连。五秒存活只证明初始启动，没有证明全部功能正确。安装目录无写权限、系统策略阻止助手或回退被占用时明确失败并保留备份/结果。只支持Windows x64，Mac未修改。
 
@@ -49,4 +49,26 @@ rtk proxy <产物>/app/Aurora.exe --message-smoke <聊天目录>
 
 独立Nginx配置`scripts/server/aurora-updates.conf`在127.0.0.1:5284提供更新；其他请求保留Host/Origin/Authorization/Cookie透传至127.0.0.1:5286。原网关业务二进制、账号/额度/provider数据及80/443配置保持；只增加自身systemd端口drop-in。服务正常重启会使网站内存会话需要重登，桌面持久凭据不改。
 
-更新文件在`/opt/aurora-updates/windows/1.0.2/`，清单在同根latest.json；版本文件先安装并验摘要，最后原子发布清单。部署脚本只操作自己的上传路径、Nginx配置和端口drop-in；正在处理AI请求时不重启。失败恢复配置/清单，不用旧账本覆盖真实数据。生产验证与恢复命令由实际部署后补充。
+2026-10-13部署成功，版本文件在`/opt/aurora-updates/windows/1.0.2/Aurora-win-x64.exe`，清单为`/opt/aurora-updates/windows/latest.json`。部署脚本先安装并验摘要，等待后端健康，再原子发布清单；只操作自己的上传路径、Nginx配置和端口drop-in，正在处理AI请求时不重启。失败恢复配置/清单，不用旧账本覆盖真实数据。
+
+发布包167802556字节，SHA-256为`4FAD99D209085FD73D131C35BC8869C60719051FD83021D50FB8469268A24FF8`。本机通过既有SSH隧道，用生产ClientUpdates源码及旧版本1.0.0入口发现1.0.2、完整下载并通过大小/摘要/PE/x64/产品版本/单文件验证；当前1.0.2解析同一清单返回已是最新。下载验证未发送账号凭据，结束后暂存清理。
+
+生产复查：Nginx和网关active，新增监听仅127.0.0.1:5284/5286；health为ok；未认证令牌查询401，跨站登录POST403，更新目录越界404。业务二进制仍为`aurora-gateway-upload-all-features-20261013-6059aa6`，既有Nginx文件与账号/额度/provider文件摘要保持，原80/443入口保持。现有SSH隧道恢复连接后保留供用户使用。
+
+首次端口调整的受保护备份位于`/var/backups/aurora-updates/aurora-client-update-1-0-2-a813`（root 0700）；其中保存部署前摘要、健康及发布回执，本次之前不存在自己的Nginx配置和端口drop-in。需要回到原回环5284时，在确认没有活动AI请求后，通过SSH以sudo执行以下顺序，避免Nginx与网关争抢端口；这是恢复操作说明，本轮未执行恢复：
+
+```bash
+rm -- /etc/nginx/conf.d/aurora-updates.conf
+nginx -t
+systemctl reload nginx
+rm -- /etc/systemd/system/aurora-gateway.service.d/aurora-update-host.conf
+systemctl daemon-reload
+systemctl restart aurora-gateway.service
+curl --fail http://127.0.0.1:5284/health
+```
+
+上述恢复会暂时停止更新入口，并使网站会话重新登录；不删除已发布版本文件、不覆盖任何用户数据。后续发布不需重启网关：准备`Aurora-win-x64.exe`、`package.sha256`、`latest.json`及两个server脚本/配置，上传到新的`/home/ubuntu/aurora-client-update-<唯一标识>`，运行`sudo bash <上传目录>/deploy-client-updates.sh <上传目录>`。脚本拒绝覆盖既有版本包和备份目录。清单示例（尺寸与摘要必须按实际新包计算）：
+
+```json
+{"tag_name":"v1.0.2","draft":false,"prerelease":false,"assets":[{"name":"Aurora-win-x64.exe","size":167802556,"digest":"sha256:4fad99d209085fd73d131c35bc8869c60719051fd83021d50fb8469268a24ff8","download_path":"updates/windows/1.0.2/Aurora-win-x64.exe"}]}
+```
