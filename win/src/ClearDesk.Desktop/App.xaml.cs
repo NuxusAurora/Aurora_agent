@@ -17,6 +17,7 @@ public partial class App : Application
     private ToolApprovalWindow? _toolApproval;
     private Aurora.Tools.ToolApprovalPolicy? _toolApprovalPolicy;
     private Aurora.Recovery.RecoveryJournal? _recovery;
+    private TrayIconHost? _tray;
     internal static string[] ToolProtectedRoots()
     {
         var roots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -188,6 +189,8 @@ public partial class App : Application
             if (e.Args.Length == 0 || e.Args[0] is "--recovery-restart" or "--app-restart")
                 window.PrepareStartup(new StartupGreetingPreferences(dataRoot), personalization.NameFor(startupSettings?.Username));
             window.Show();
+            if (e.Args.Length == 0 || e.Args[0] is "--recovery-restart" or "--app-restart")
+                _tray = new TrayIconHost(window, Shutdown);
             desktop.Attach(window, window.Left, window.Top, 6, 16, viewportHeight: window.PresentedHeight, avoidTaskbar: true);
             window.BindSurfaceResize((width, height) => desktop.ResizeSurface(window, width, height));
             desktop.BindPopup(window, window.TokenReminderPopup);
@@ -239,6 +242,6 @@ public partial class App : Application
     }
     protected override void OnExit(ExitEventArgs e)
     {
-        _toolApproval?.Close(); _nativeTools?.Dispose(); _browserTools?.Dispose(); _gatewayHttp?.Dispose(); _looks?.Dispose(); _host?.Dispose(); _music?.Dispose(); _recovery?.Dispose(); _instance?.Dispose(); base.OnExit(e);
+        _tray?.Dispose(); _toolApproval?.Close(); _nativeTools?.Dispose(); _browserTools?.Dispose(); _gatewayHttp?.Dispose(); _looks?.Dispose(); _host?.Dispose(); _music?.Dispose(); _recovery?.Dispose(); _instance?.Dispose(); base.OnExit(e);
     }
 }
