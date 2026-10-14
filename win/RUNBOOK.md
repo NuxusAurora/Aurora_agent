@@ -1,5 +1,7 @@
 # 运行说明
 
+标准 Windows 安装包入口与复建、数据保留及验证证据见[安装包验证](docs/installer-verification.md)。
+
 公网更新与默认登录入口为 `https://111.229.103.70/`；1.0.5不依赖用户SSH隧道，登录不显示地址，仅「更多功能→更新」检查安装。静态片段、代理契约、部署脚本及验证状态见[公网连接验证](docs/public-https-verification.md)。现用旧版安装前仍沿用旧入口。
 
 <!-- aurora-thinking-forward-stop:start -->
