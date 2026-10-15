@@ -80,6 +80,7 @@ public partial class MainWindow
     private void RefreshMoreFunctions()
     {
         if (MoreFunctionsMenu is null) return;
+        RefreshWindowPin();
         RefreshToolApproval();
         PersonalizationSettings.IsEnabled = _personalization is not null && !IsBusy && _connectionWindow is null && _personalizationWindow is null;
         RecoverySettings.IsEnabled = RecoveryMenu.IsEnabled = _recovery is not null && !IsBusy && _connectionWindow is null;

@@ -1,5 +1,5 @@
 <Window x:Class="ClearDesk.Desktop.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Aurora · 桌面 Agent" Width="360" Height="44" WindowStyle="None" AllowsTransparency="False" Background="{DynamicResource InputSurface}" Foreground="{DynamicResource InputInk}" ResizeMode="NoResize" ShowInTaskbar="False">
+        Title="Aurora · 桌面 Agent" Width="360" Height="44" WindowStyle="None" AllowsTransparency="False" Background="{DynamicResource InputSurface}" Foreground="{DynamicResource InputInk}" ResizeMode="NoResize" ShowInTaskbar="True">
   <Window.Resources>
     <SolidColorBrush x:Key="InputSurface" Color="#1D2026"/>
     <SolidColorBrush x:Key="ProSurface" Color="#171717"/>
@@ -159,6 +159,7 @@
               <Button.ContextMenu><ContextMenu x:Name="MoreFunctionsMenu" Style="{StaticResource MoreMenu}" Placement="Bottom" Opened="MoreFunctionsMenu_OnOpened" Closed="MoreFunctionsMenu_OnClosed">
                 <MenuItem x:Name="TokenSettings" Header="登录" IsEnabled="False" Click="TokenSettings_OnClick" AutomationProperties.Name="Aurora登录"/>
                 <MenuItem x:Name="PersonalizationSettings" Header="个性化" IsEnabled="False" Click="Personalization_OnClick"/>
+                <MenuItem x:Name="PinWindow" Header="窗口置顶" IsCheckable="True" Click="PinWindow_OnClick"/>
                 <MenuItem x:Name="RecoverySettings" Header="恢复" IsEnabled="False" Click="Recovery_OnClick"/>
                 <MenuItem x:Name="WorkResults" Header="任务与成果" IsEnabled="False" Click="WorkResults_OnClick"/>
                 <MenuItem x:Name="OneClickApproval" Header="一键批准：已关闭" IsEnabled="False" Click="OneClickApproval_OnClick" AutomationProperties.Name="一键批准"/>

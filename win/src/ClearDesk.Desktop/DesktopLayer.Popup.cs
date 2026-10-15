@@ -20,6 +20,19 @@ public sealed partial class DesktopLayer
             var handle = source.Handle; var desktop = GetAncestor(_parent, 2);
             if (!IsWindow(handle) || !IsWindow(desktop)) return;
             const uint flags = 1 | 2 | 16 | 512; // retain position/size and activation/owner order
+            if (IsStandalone(owner))
+            {
+                if (owner.Topmost)
+                {
+                    if (!SetWindowPos(handle, new IntPtr(-1), 0, 0, 0, 0, flags)) popup.IsOpen = false;
+                    return;
+                }
+                if ((GetStyle(handle, -20).ToInt64() & 8) != 0 && !SetWindowPos(handle, new IntPtr(-2), 0, 0, 0, 0, flags))
+                { popup.IsOpen = false; return; }
+                var aboveOwner = GetWindow(new WindowInteropHelper(owner).Handle, 3);
+                if (aboveOwner != handle && !SetWindowPos(handle, aboveOwner, 0, 0, 0, 0, flags)) popup.IsOpen = false;
+                return;
+            }
             if ((GetStyle(handle, -20).ToInt64() & 8) != 0 && !SetWindowPos(handle, new IntPtr(-2), 0, 0, 0, 0, flags))
             { popup.IsOpen = false; return; }
             var aboveDesktop = GetWindow(desktop, 3);

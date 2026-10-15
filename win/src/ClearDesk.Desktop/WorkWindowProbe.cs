@@ -97,25 +97,54 @@ internal static class WorkWindowProbe
         try
         {
             main.BindProWindowSize(new(data, "pro-chat"));
+            main.BindWindowPin(new(data));
             var personalization = new PersonalizationPreferences(data);
             main.BindPersonalization(personalization, "jacky");
             check(main.UserDisplayName == "jacky", "public login name is default user display name");
             main.BindWorkFiles(work, (id, path, token) => { work.Export(id, path, token); return Task.CompletedTask; });
             main.Show(); layer.Attach(main, main.Left, main.Top, 6, 16, viewportHeight: main.PresentedHeight, avoidTaskbar: true);
             var resizeAllocations = new List<double>();
+            var recordTerminalResize = false;
+            var terminalResizeVisible = new List<bool>();
+            var terminalResizeCovered = new List<bool>();
+            var handoffBounds = new List<ClearDesk.Core.IconRect>();
             main.BindSurfaceResize((width, height, x, y) =>
             {
                 resizeAllocations.Add(height);
+                if (recordTerminalResize)
+                {
+                    terminalResizeVisible.Add(DesktopLayer.IsWindowVisible(new System.Windows.Interop.WindowInteropHelper(main).Handle));
+                    terminalResizeCovered.Add(main.HasVariantHandoffFrame);
+                    var cover = Application.Current.Windows.OfType<VariantHandoffWindow>().SingleOrDefault();
+                    if (cover is not null)
+                    {
+                        if (ShellDesktopIcons.Bounds(new System.Windows.Interop.WindowInteropHelper(cover).Handle) is { } bounds) handoffBounds.Add(bounds);
+                        var encoder = new PngBitmapEncoder();
+                        encoder.Frames.Add(BitmapFrame.Create((BitmapSource)((Image)cover.Content).Source));
+                        using var image = File.Create(Path.Combine(output, "light-handoff-frame.png")); encoder.Save(image);
+                    }
+                }
                 layer.ResizeSurface(main, width, height, x, y);
             });
-            main.BindVariantHost(standalone => layer.SetStandalone(main, standalone));
+            main.BindVariantHost(standalone => layer.SetStandalone(main, standalone),
+                visible => layer.SetPresentationVisible(main, visible));
             main.BindInputReveal(height =>
             {
                 if (main.PresentedWidth > main.Width || height > main.Height)
                     File.WriteAllText(Path.Combine(output, "invalid-bounds.json"), JsonSerializer.Serialize(new { presented_width = main.PresentedWidth, width = main.Width, height, allocation = main.Height, variant = main.SelectedVariant }));
                 layer.Reveal(main, height, main.PresentedWidth);
             });
-            var originalLightBounds = layer.VisibleBounds(main) ?? throw new InvalidOperationException("Light 初始桌面位置不可见");
+            var originalLightBounds = layer.SurfaceViewportBounds(main) ?? throw new InvalidOperationException("Light 初始窗口位置不可见");
+            check(main.ShowInTaskbar && DesktopLayer.VerifyStandalone(main), "Light starts as an ordinary taskbar window");
+            main.WindowState = WindowState.Minimized; await Task.Delay(100);
+            check(DesktopLayer.IsIconic(new System.Windows.Interop.WindowInteropHelper(main).Handle), "ordinary Light can minimize");
+            main.WindowState = WindowState.Normal; await Task.Delay(100);
+            check(DesktopLayer.VerifyStandalone(main), "ordinary Light restores from minimization");
+            var ordinaryParent = DesktopLayer.GetParent(new System.Windows.Interop.WindowInteropHelper(main).Handle);
+            main.PinWindow.IsChecked = true;
+            main.PinWindow.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            check(main.Topmost && (DesktopLayer.GetStyle(new System.Windows.Interop.WindowInteropHelper(main).Handle, -20).ToInt64() & 8) != 0 &&
+                new WindowPinPreferences(data).IsPinned, "Light pinning updates real native z-order and persists");
             await main.RunRequestAsync("查看季度报告成果");
             main.Request.Text = "保留这份草稿";
             main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(350);
@@ -126,6 +155,20 @@ internal static class WorkWindowProbe
             check(main.UpperRightRay.Visibility == Visibility.Visible && main.ProResizeGrip.Visibility == Visibility.Visible && main.Request.Text == "保留这份草稿", "expanded Pro retains icon, resize handle and draft");
             check(layer.IsStandalone(main), "Pro expansion switches the host to standalone mode");
             check(DesktopLayer.VerifyStandalone(main), "Pro expansion becomes an independent native window: " + DesktopLayer.StandaloneDiagnostic(main));
+            check(main.Topmost && main.PinWindow.IsChecked, "pinning remains active when switching to Pro");
+            main.MoreFunctions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Task.Delay(50);
+            check(main.MoreFunctionsMenu.IsOpen && main.PinWindow.IsCheckable && main.PinWindow.Header.ToString() == "✓ 窗口置顶",
+                "more functions exposes the checked window-pinning action");
+            var menuSurface = (FrameworkElement)VisualTreeHelper.GetChild(main.MoreFunctionsMenu, 0);
+            menuSurface.UpdateLayout();
+            var menuImage = new RenderTargetBitmap((int)Math.Ceiling(menuSurface.ActualWidth), (int)Math.Ceiling(menuSurface.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+            menuImage.Render(menuSurface);
+            var menuEncoder = new PngBitmapEncoder(); menuEncoder.Frames.Add(BitmapFrame.Create(menuImage));
+            using (var menuFile = File.Create(Path.Combine(output, "window-pin-menu.png"))) menuEncoder.Save(menuFile);
+            main.MoreFunctionsMenu.IsOpen = false;
+            check(DesktopLayer.GetParent(new System.Windows.Interop.WindowInteropHelper(main).Handle) == ordinaryParent,
+                "Light-to-Pro preserves the ordinary native parent");
             check(layer.VisibleBounds(main) is null, "standalone Pro does not reserve desktop space needed by the dock");
             Exception? personalizationError = null;
             _ = main.Dispatcher.BeginInvoke(new Action(async () =>
@@ -218,19 +261,33 @@ internal static class WorkWindowProbe
             var lightWidths = lightFrames.Select(frame => frame.Width).ToList();
             check(lightWidths.DistinctBy(value => Math.Round(value)).Count() >= 3 && lightWidths.Zip(lightWidths.Skip(1)).All(pair => pair.First >= pair.Second),
                 "Light switch contains multiple monotonic animated width frames");
+            recordTerminalResize = true;
             await WaitForVariantSizeAsync(main);
+            recordTerminalResize = false;
+            check(terminalResizeVisible.Count > 0 && terminalResizeVisible.All(visible => !visible),
+                $"Light final native allocation is committed offscreen rather than visibly shrinking Pro: visible={string.Join(",", terminalResizeVisible)}");
+            check(terminalResizeCovered.All(covered => covered) && !main.HasVariantHandoffFrame,
+                "a presented final frame covers native allocation changes and is released after Light is ready");
+            check(handoffBounds.Count > 0 && handoffBounds.All(bounds => bounds == originalLightBounds),
+                $"handoff frame matches the exact Light screen anchor including taskbar avoidance: expected={originalLightBounds}, actual={string.Join(";", handoffBounds)}");
             check(resizeAllocations.All(allocation => allocation > 44),
                 "Light completion never shrinks the backing allocation to one row before expanding it again");
             check(main.Width == 360 && main.PresentedHeight == 44 && main.ProResizeGrip.Visibility == Visibility.Collapsed && main.Request.Text == "保留这份草稿", "Light restores compact window and keeps draft");
-            _ = DesktopLayer.Verify(main); check(!layer.IsStandalone(main), "Light returns to the desktop layer after flattening and shortening");
-            var restoredLightBounds = layer.VisibleBounds(main);
+            check(layer.IsStandalone(main) && DesktopLayer.VerifyStandalone(main), "Light remains an ordinary native window after flattening and shortening");
+            check(main.Topmost && main.PinWindow.IsChecked, "pinning remains active when returning to Light");
+            check(DesktopLayer.GetParent(new System.Windows.Interop.WindowInteropHelper(main).Handle) == ordinaryParent,
+                "Pro-to-Light preserves the ordinary native parent");
+            var restoredLightBounds = layer.SurfaceViewportBounds(main);
             check(restoredLightBounds == originalLightBounds,
                 $"Light returns to its exact original desktop anchor: original={originalLightBounds}, restored={restoredLightBounds}, logical=({main.Left},{main.Top})");
-            _ = DesktopLayer.Verify(main);
+            main.PinWindow.IsChecked = false;
+            main.PinWindow.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            check(!main.Topmost && (DesktopLayer.GetStyle(new System.Windows.Interop.WindowInteropHelper(main).Handle, -20).ToInt64() & 8) == 0 &&
+                !new WindowPinPreferences(data).IsPinned, "unpinning restores normal native z-order and persists");
             var switchToPro = System.Diagnostics.Stopwatch.StartNew();
             main.ProVariant.IsChecked = true;
-            check(main.SelectedVariant == AgentVariant.Pro && main.IsVariantSizeTransitioning && !layer.IsStandalone(main) && switchToPro.ElapsedMilliseconds < 200,
-                "Pro switch starts immediately but stays on the desktop host until its resize animation finishes");
+            check(main.SelectedVariant == AgentVariant.Pro && main.IsVariantSizeTransitioning && layer.IsStandalone(main) && switchToPro.ElapsedMilliseconds < 200,
+                "Pro switch starts immediately and keeps the same ordinary native host");
             await WaitForVariantSizeAsync(main);
             var restoredProBounds = ShellDesktopIcons.Bounds(new System.Windows.Interop.WindowInteropHelper(main).Handle);
             check(Math.Abs(main.Width - width) < 1 && Math.Abs(main.PresentedHeight - height) < 1 && layer.IsStandalone(main) &&
@@ -239,14 +296,22 @@ internal static class WorkWindowProbe
             SendMessage(new System.Windows.Interop.WindowInteropHelper(main).Handle, 0x0112, new IntPtr(0xF060), IntPtr.Zero);
             check(main.SelectedVariant == AgentVariant.Light && main.IsVariantSizeTransitioning, "system close starts the Pro-to-Light transition");
             await WaitForVariantSizeAsync(main);
-            check(main.Width == 360 && main.PresentedHeight == 44 && !layer.IsStandalone(main) && layer.VisibleBounds(main) == originalLightBounds,
+            check(main.Width == 360 && main.PresentedHeight == 44 && layer.IsStandalone(main) && layer.SurfaceViewportBounds(main) == originalLightBounds,
                 "system close exits the normal Pro app surface to the correctly anchored Light window");
             main.ProVariant.IsChecked = true; await WaitForVariantSizeAsync(main);
             main.ProExit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             check(main.SelectedVariant == AgentVariant.Light && main.IsVariantSizeTransitioning, "the visible Pro close button starts the Light return animation");
             await WaitForVariantSizeAsync(main);
-            check(main.Width == 360 && main.PresentedHeight == 44 && !layer.IsStandalone(main) && layer.VisibleBounds(main) == originalLightBounds,
+            check(main.Width == 360 && main.PresentedHeight == 44 && layer.IsStandalone(main) && layer.SurfaceViewportBounds(main) == originalLightBounds,
                 "exiting Pro returns to the correctly anchored Light window instead of closing Aurora");
+            var invalidPinRoot = Path.Combine(output, "pin-not-directory");
+            File.WriteAllText(invalidPinRoot, "fixture");
+            var invalidPin = new WindowPinPreferences(invalidPinRoot);
+            main.BindWindowPin(invalidPin);
+            main.PinWindow.IsChecked = true;
+            main.PinWindow.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            check(!main.Topmost && !main.PinWindow.IsChecked && !invalidPin.IsPinned,
+                "a failed pin preference save preserves the previous native and menu state");
         }
         finally { main.Close(); }
     }

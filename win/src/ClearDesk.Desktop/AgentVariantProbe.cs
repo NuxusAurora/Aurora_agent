@@ -157,6 +157,15 @@ internal static class AgentVariantProbe
             await exitPending; await SettleVariant();
             Require(main.SelectedVariant == AgentVariant.Light && !main.IsBusy && main.VariantMotionClean, "Pro 忙碌时点击关闭没有取消请求并回到 Light。");
             main.ProVariant.IsChecked = true; await SettleVariant();
+            // Reverse specifically during the asynchronous native handoff,
+            // rather than only during the earlier size animation.
+            main.LightVariant.IsChecked = true;
+            for (var attempt = 0; !main.HasVariantHandoffFrame && main.IsVariantTransitioning && attempt < 150; attempt++) await Task.Delay(10);
+            Require(main.HasVariantHandoffFrame, "结束交接没有呈现覆盖帧。");
+            main.ProVariant.IsChecked = true;
+            await SettleVariant();
+            Require(!main.HasVariantHandoffFrame && DesktopLayer.VerifyStandalone(main) &&
+                !Application.Current.Windows.OfType<VariantHandoffWindow>().Any(), "交接中反向后没有恢复真实 Pro 或清理覆盖窗口。");
             // Corrupt/missing preferences and an unwritable destination preserve a safe choice.
             var storage = Path.Combine(output, "storage"); Directory.CreateDirectory(storage);
             File.WriteAllText(Path.Combine(storage, "agent-variant.txt"), "unrecognized");
@@ -182,11 +191,14 @@ internal static class AgentVariantProbe
                 bottom_mark_unclipped_in_compact_and_chat = true,
                 backend = "synthetic planner; production uses configured Aurora gateway"
             }, JsonData.Options));
-            main.LightVariant.IsChecked = true; await Task.Delay(100);
+            main.LightVariant.IsChecked = true;
+            for (var attempt = 0; !main.HasVariantHandoffFrame && main.IsVariantTransitioning && attempt < 150; attempt++) await Task.Delay(10);
+            Require(main.HasVariantHandoffFrame, "关闭测试没有活动覆盖帧。");
             switchActiveBeforeClose = main.IsVariantTransitioning;
             if (SystemParameters.ClientAreaAnimation) Require(main.IsVariantTransitioning, "关闭测试没有活动切换时钟。");
             main.Close();
-            Require(!main.IsVisible && Clean(), "切换途中关闭没有清理动画。");
+            Require(!main.IsVisible && Clean() && !main.HasVariantHandoffFrame &&
+                !Application.Current.Windows.OfType<VariantHandoffWindow>().Any(), "切换途中关闭没有清理动画和覆盖窗口。");
         }
         catch (Exception error) { File.WriteAllText(Path.Combine(output, "error.txt"), error.ToString()); Application.Current.Shutdown(1); }
     }
