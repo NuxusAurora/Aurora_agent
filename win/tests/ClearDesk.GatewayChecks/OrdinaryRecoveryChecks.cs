@@ -72,7 +72,7 @@ internal static class OrdinaryRecoveryChecks
             var denied=await web.ExecuteAsync("read web",fetch with{Id="private",Instruction="{\"url\":\"http://127.0.0.1/\"}"},default);
             Check(denied.FailureKind=="policy"&&!ToolFailurePolicy.Inspect([new([fetch],[denied with{Id=fetch.Id}])]).CanUseTools,"private network policy remains terminal");
         }
-        foreach(var mode in new[]{"missing","invalid","incomplete","repeated"})
+        foreach(var mode in new[]{"missing","invalid","incomplete","resumed","repeated"})
         {
             var directory=Path.Combine(root,mode);using var provider=new Provider(mode);
             await using var app=Aurora.Gateway.Program.Build(new(Path.Combine(directory,"gateway"),TokenLedger.Secret(),TokenLedger.Secret(),new("https://provider.invalid/")),upstream:provider);
@@ -81,6 +81,12 @@ internal static class OrdinaryRecoveryChecks
             {
                 var token=app.Services.GetRequiredService<TokenLedger>().Issue(new("recovery fixture",10000000,1,["pro"]));using var http=new HttpClient();
                 using var tools=new NativeToolRuntime(Path.Combine(directory,"runtime"));File.WriteAllText(Path.Combine(tools.Workspace,"actual.txt"),"verified-content");
+                if(mode=="resumed")
+                {
+                    var oldEdit=new LocalToolCall("old_edit","edit_file","{\"path\":\"actual.txt\",\"old_text\":\"missing\",\"new_text\":\"corrected\"}");
+                    var failure=await tools.ExecuteAsync("read actual.txt",oldEdit,default);
+                    var oldTask=new TaskJournal(Path.Combine(directory,"planner"));oldTask.Start("read actual.txt");oldTask.Before(oldEdit);oldTask.After(failure,"");oldTask.Set("interrupted");
+                }
                 var planner=new GatewayPlanner(new(http,new(app.Urls.Single()),token.Token),Path.Combine(directory,"planner"),()=>AgentVariant.Pro,tools:tools);
                 if(mode=="repeated")
                 {
@@ -90,7 +96,7 @@ internal static class OrdinaryRecoveryChecks
                 }
                 else
                 {
-                    var plan=await planner.PlanAsync("read actual.txt",DesktopState.Initial,new(0,0,1600,1000),default,_=>{});
+                    var plan=await planner.PlanAsync(mode=="resumed"?"继续任务":"read actual.txt",DesktopState.Initial,new(0,0,1600,1000),default,_=>{});
                     Check(plan.Reply=="verified"&&provider.Turns==3,"HTTP model corrects "+mode+" and continues original task");
                     Check(!planner.ToolExecutionSummary.Contains("未完成"),"recovered "+mode+" leaves no false final failure summary");
                 }
@@ -107,7 +113,8 @@ internal static class OrdinaryRecoveryChecks
             if(ModelMetadataFixture.IsRequest(request))return Task.FromResult(ModelMetadataFixture.Reply());
             var turn=Turns++;
             object choice;
-            if(mode=="incomplete"&&turn==0)choice=new{finish_reason="stop",message=new{content=(string?)null}};
+            if(mode=="resumed"&&turn==0)choice=new{finish_reason="tool_calls",message=new{content=(string?)null,tool_calls=new[]{new{id="directory_probe",type="function",function=new{name="list_files",arguments="{\"path\":\".\"}"}}}}};
+            else if(mode=="incomplete"&&turn==0)choice=new{finish_reason="stop",message=new{content=(string?)null}};
             else if(turn<2||mode=="repeated")
             {
                 var arguments=(mode is "invalid" or "repeated")&&(turn==0||mode=="repeated")?"{}":JsonSerializer.Serialize(new{path=turn==0?"absent.txt":"actual.txt"});

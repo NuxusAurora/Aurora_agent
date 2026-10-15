@@ -201,14 +201,21 @@ public sealed class GatewayPlanner : IPlanner
                 LocalTools.ValidateCalls(calls);
                 if (input.NativeToolsAvailable) AgentRolePolicy.ValidateTools(input.Variant, calls);
                 ToolFailurePolicy.ValidateNext(history, calls);
+                if (input.RecoverableErrorsAvailable && _tasks.Current?.NeedsObservation == true &&
+                    calls.Any(call => call.Name is not ("task_progress" or "list_artifacts") && !IsFreshObservation(call)))
+                {
+                    var hint = "本轮调用尚未执行。恢复旧任务必须先取得新的实际观测；文件冲突只能先read_file读回同一目标文件，不能用目录搜索代替。目标及旧记录见持久任务上下文。";
+                    var fingerprint = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
+                        "checkpoint_observation:" + string.Join("\n", calls.Select(call => call.Name + ":" + call.Instruction)))));
+                    Correct(fingerprint, hint); continue;
+                }
                 if (calls.Any(call => !ids.Add(call.Id))) throw new InvalidDataException("AI重复返回已执行的工具身份，未重放操作。");
                 var outputs = new List<LocalToolResult>();
                 foreach (var call in calls)
                 {
                     timeout.Token.ThrowIfCancellationRequested();
                     progress?.Invoke(ToolActivity(call.Name));
-                    // Hold the rest of a failed batch. Only typed no-write edit
-                    // conflicts may recover through a separate same-file read.
+                    // Hold the failed batch; correction and observation use a later turn.
                     var output = outputs.Any(value => !value.Success)
                         ? new LocalToolResult(call.Id, false, "前一个工具失败，本工具未执行。", FailureKind: outputs.Any(value => ToolFailurePolicy.IsRecoverable(value.FailureKind)) ? "not_executed" : null)
                         : await ExecuteTrackedAsync(request, call, timeout.Token);
@@ -290,12 +297,17 @@ public sealed class GatewayPlanner : IPlanner
         "task_progress" => "正在读取任务进度…",
         _ => "正在执行当前操作…"
     };
-    private async Task<LocalToolResult> ExecuteTrackedAsync(string request, LocalToolCall call, CancellationToken cancellation)
+    private bool IsFreshObservation(LocalToolCall call)
     {
         var observation = _tasks.IsFreshObservation(call, (_tools as INativeLocalToolRuntime)?.WorkspaceRoot ?? "");
         var uncertainOffice = _tasks.Current?.Steps.LastOrDefault(step => (step.State == "unconfirmed" || step.State == "failed" && step.FailureKind is not ("denied" or "policy" or "unavailable") && !ToolFailurePolicy.ConfirmsNoChange(step.FailureKind)) && step.Call.Name is "create_office" or "edit_office" or "export_artifact");
         if (observation && uncertainOffice is not null) observation = (_tools as INativeLocalToolRuntime)?.IsWorkObservation(
             uncertainOffice.Call.Name, uncertainOffice.Call.Id, uncertainOffice.Call.Instruction, call.Name, call.Instruction) == true;
+        return observation;
+    }
+    private async Task<LocalToolResult> ExecuteTrackedAsync(string request, LocalToolCall call, CancellationToken cancellation)
+    {
+        var observation = IsFreshObservation(call);
         if (_tasks.Current?.NeedsObservation == true && !observation && call.Name is not ("task_progress" or "list_artifacts"))
             throw new InvalidOperationException("中断后必须先重新观测目标状态，未重放或执行修改。");
         _tasks.Before(call with { Id = _runId + "_" + call.Id }); // Persistence failure prevents tool execution.
