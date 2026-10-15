@@ -264,7 +264,7 @@
         <Button Content="×" Tag="{Binding Id}" Margin="5,0,0,0" Padding="3,0" Style="{StaticResource MoreButton}" Click="RemoveAttachment_OnClick" AutomationProperties.Name="移除附件"/>
        </StackPanel></Border></DataTemplate></ItemsControl.ItemTemplate>
       </ItemsControl>
-      <Button x:Name="MarkToggle" Width="32" Height="28" HorizontalAlignment="Left" VerticalAlignment="Top" Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand" Click="MarkToggle_OnClick" AutomationProperties.Name="展开聊天记录">
+      <Button x:Name="MarkToggle" Width="32" Height="28" HorizontalAlignment="Left" VerticalAlignment="Center" Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand" Click="MarkToggle_OnClick" AutomationProperties.Name="展开聊天记录">
         <Button.RenderTransform><TranslateTransform x:Name="StartupTranslation"/></Button.RenderTransform>
         <Button.ContextMenu><ContextMenu><MenuItem x:Name="TokenSettingsMenu" Header="登录…" IsEnabled="False" Click="TokenSettings_OnClick"/><MenuItem x:Name="TokenReminderMenu" Header="显示 Token 提醒" IsEnabled="False" Click="TokenReminderShow_OnClick"/><MenuItem x:Name="RecoveryMenu" Header="恢复 Aurora 的修改…" IsEnabled="False" Click="Recovery_OnClick"/></ContextMenu></Button.ContextMenu>
         <Button.Template><ControlTemplate TargetType="Button"><Border Background="Transparent"><ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/></Border></ControlTemplate></Button.Template>
