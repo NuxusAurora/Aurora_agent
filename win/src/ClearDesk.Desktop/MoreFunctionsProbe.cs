@@ -191,7 +191,7 @@ internal static class MoreFunctionsProbe
             updateView = new(_ => { }, updates); updateView.Show(); await Task.Delay(80); updateView.Close(); await Task.Delay(80);
             Check(updateView.OperationClean, "closing check cancels HTTP and clears operation");
             handler.Reply = (request, cancellation) => request.RequestUri == updates.LatestRelease
-                ? Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Metadata("2.0.0")) })
+                ? Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Metadata(futureVersion.ToString())) })
                 : WaitDownload(cancellation);
             static async Task<HttpResponseMessage> WaitDownload(CancellationToken cancellation) { await Task.Delay(Timeout.InfiniteTimeSpan, cancellation); return new(HttpStatusCode.OK); }
             var installCalls = 0;

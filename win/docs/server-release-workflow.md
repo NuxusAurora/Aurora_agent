@@ -47,39 +47,21 @@ if ($LASTEXITCODE -ne 0) { throw 'Candidate build failed.' }
 
 ## 3. 准备服务器包
 
-上传目录包含以下六个文件（含发布后清理依赖`prune-releases.py`），脚本与配置使用同一已验证提交的源码。`package.sha256`覆盖其余五个文件。2026-10-14起客户端1.0.5默认公网HTTPS入口，5284用于旧版兼容与维护；公网配置与验收见[公网连接验证](public-https-verification.md)。
+上传目录由`package-client-update.ps1`生成：完整EXE、可选差分包、latest.json，以及部署脚本、两个更新配置片段、prune和包预检模块。`package.sha256`覆盖所有其他文件，禁止手工漏掉补丁。脚本与配置来自同一已验证提交。2026-10-14起客户端1.0.5默认公网HTTPS入口，5284用于旧版兼容与维护；公网配置与验收见[公网连接验证](public-https-verification.md)。
 
 ```powershell
-function Get-ReleaseSha256([string]$path) {
-    $stream = [IO.File]::OpenRead($path)
-    $sha = [Security.Cryptography.SHA256]::Create()
-    try { return ([BitConverter]::ToString($sha.ComputeHash($stream))).Replace('-', '').ToLowerInvariant() }
-    finally { $sha.Dispose(); $stream.Dispose() }
-}
 $uploadRoot = Join-Path $releaseRoot 'upload'
-New-Item -ItemType Directory -Path $uploadRoot -ErrorAction Stop | Out-Null
 rtk proxy powershell -NoProfile -File win/scripts/deliver-candidate.ps1 -Action Stage -CandidateDirectory "$releaseRoot/exe" -DestinationDirectory "$releaseRoot/delivery"
 if ($LASTEXITCODE -ne 0) { throw 'Candidate was not validated; stop delivery.' }
-Copy-Item -LiteralPath "$releaseRoot/delivery/Aurora.exe" -Destination "$uploadRoot/Aurora-win-x64.exe"
-Copy-Item -LiteralPath 'win/scripts/server/deploy-client-updates.sh', 'win/scripts/server/aurora-updates.conf', 'win/scripts/server/prune-releases.py' -Destination $uploadRoot
-$asset = Get-Item -LiteralPath "$uploadRoot/Aurora-win-x64.exe"
-$releaseManifest = @{
-    tag_name = "v$releaseVersion"; draft = $false; prerelease = $false
-    assets = @(@{
-        name = 'Aurora-win-x64.exe'; size = $asset.Length
-        digest = 'sha256:' + (Get-ReleaseSha256 $asset.FullName)
-        download_path = "updates/windows/$releaseVersion/Aurora-win-x64.exe"
-    })
-}
-$utf8 = [Text.UTF8Encoding]::new($false)
-[IO.File]::WriteAllText("$uploadRoot/latest.json", ($releaseManifest | ConvertTo-Json -Depth 6), $utf8)
-$checksums = foreach ($name in @('Aurora-win-x64.exe', 'latest.json', 'deploy-client-updates.sh', 'aurora-updates.conf', 'prune-releases.py')) {
-    (Get-ReleaseSha256 (Join-Path $uploadRoot $name)) + '  ' + $name
-}
-[IO.File]::WriteAllText("$uploadRoot/package.sha256", (($checksums -join "`n") + "`n"), $utf8)
+$packageBuildCache = Join-Path $env:TEMP ('codex-work/aurora/update-pack-' + $releaseId)
+# 空数组默认采用当前正式安装EXE为基线，因此须在本机替换前打包。
+# 可显式提供最多8个已发布完整旧包（核对服务器SHA-256），用于支持多个旧安装内容。
+$baseExecutables = @()
+& 'win/scripts/package-client-update.ps1' -CandidateDirectory "$releaseRoot/delivery" -OutputDirectory $uploadRoot -ArtifactsPath $packageBuildCache -BaseExecutables $baseExecutables
+if (-not $?) { throw 'Update package preparation failed.' }
 ```
 
-发布清单必须使用实际文件大小与摘要。下载路径仅允许 `updates/windows/<主.次.修订>/Aurora-win-x64.exe`；包内产品版本须与清单一致，不能将松散apphost或只替换的DLL当更新包。脚本需保持LF换行。
+发布清单必须使用实际文件大小与摘要。完整包路径保持`updates/windows/<主.次.修订>/Aurora-win-x64.exe`；可选差分路径严格限定为同版本目录下`delta-<旧EXE小写SHA256>.aud`。生成器只纳入小于完整包90%且已成功重建逐字节复核的补丁。旧客户端忽略deltas继续完整下载；支持差分的客户端在下一次升级才能使用差分。包内产品版本须与清单一致，不能将松散apphost或DLL当更新包。脚本保持LF换行。
 
 ## 4. 上传并发布到服务器
 
@@ -91,7 +73,8 @@ $releaseRemote = 'ubuntu@111.229.103.70'
 $remoteUpload = '/home/ubuntu/aurora-client-update-' + $releaseId
 rtk proxy ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 -i "$releaseKey" -p 22 $releaseRemote "mkdir -- $remoteUpload"
 if ($LASTEXITCODE -ne 0) { throw 'Remote upload directory creation failed.' }
-rtk proxy scp -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 -i "$releaseKey" -P 22 "$uploadRoot/Aurora-win-x64.exe" "$uploadRoot/latest.json" "$uploadRoot/package.sha256" "$uploadRoot/deploy-client-updates.sh" "$uploadRoot/aurora-updates.conf" "$uploadRoot/prune-releases.py" "${releaseRemote}:$remoteUpload/"
+$uploadFiles = @(Get-ChildItem -LiteralPath $uploadRoot -File | ForEach-Object { $_.FullName })
+rtk proxy scp -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 -i "$releaseKey" -P 22 @uploadFiles "${releaseRemote}:$remoteUpload/"
 if ($LASTEXITCODE -ne 0) { throw 'Upload failed; stop without retrying.' }
 rtk proxy ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 -i "$releaseKey" -p 22 $releaseRemote "sudo -n /usr/local/sbin/aurora-deploy-windows $remoteUpload"
 if ($LASTEXITCODE -eq 2) { throw 'Server publication succeeded but cleanup failed; inspect cleanup receipt, do not redeploy.' }
@@ -146,3 +129,5 @@ if ($LASTEXITCODE -ne 0) { throw 'Server publication failed; preserve the receip
 2026-10-14已同步工具版本 `e06dea5` 至 `/opt/aurora-deploy/e06dea5`，`/opt/aurora-deploy/current` 指向该目录，`SHA256SUMS`记录三个源码文件摘要。后续Windows发布使用 `/usr/local/sbin/aurora-deploy-windows <本次上传绝对目录>`，网关使用 `/usr/local/sbin/aurora-deploy-gateway <本次上传绝对目录>`；不再执行旧版本包内的部署脚本，也不额外包裹flock。
 
 固定入口执行同步后的新版部署脚本；本次上传仍须携带同一提交的清理模块并纳入包校验，网关清理调用安装后版本目录中的模块，客户端调用已校验上传目录中的模块。缺少模块或摘要校验失败会在业务发布前停止。发布验收成功后自动保留当前及上一版并清理更早构建，回执位于受保护备份目录的cleanup.json；退出码2只表示清理失败。
+
+差分发布前须将固定入口升级为支持包预检的工具版本：独立`/home/ubuntu/aurora-update-tools-<十六进制唯一ID>`上传`install-update-tools.sh`、`deploy-client-updates.sh`、`validate-client-package.py`、`prune-releases.py`及覆盖四者的`package.sha256`；以`sudo -n bash <上传目录>/install-update-tools.sh <40位源码提交>`安装。该入口取得同一发布锁，校验上传、要求prune与当前相同，复制现用工具目录，仅更新Windows部署和包预检模块，核对网关部署脚本字节不变后原子切换current。保留原工具目录及回执；失败不重试。后续仍调用`/usr/local/sbin/aurora-deploy-windows`，不执行上传目录中的客户端部署脚本。更新托管仅扩展现有静态更新片段，不修改公网监听、其他路由或网关业务。

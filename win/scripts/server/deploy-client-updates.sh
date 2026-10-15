@@ -6,6 +6,11 @@ test "$(id -u)" = 0
 exec 9>/var/lock/aurora-release.lock
 flock -n 9 || { echo 'Another publication is active' >&2; exit 1; }
 test -f "$upload/prune-releases.py"
+validator="$(dirname "$(readlink -f "$0")")/validate-client-package.py"
+test -f "$validator"
+cmp "$validator" "$upload/validate-client-package.py"
+payload_text="$(python3 "$validator" "$upload")"
+mapfile -t payloads <<< "$payload_text"
 version="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tag_name"].removeprefix("v"))' "$upload/latest.json")"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 grep -Eq '^[a-fA-F0-9]{64}  prune-releases\.py$' "$upload/package.sha256"
@@ -18,22 +23,23 @@ if test -f "$root/latest.json"; then
   test -f "$root/$previous_version/Aurora-win-x64.exe"
 fi
 conf=/etc/nginx/conf.d/aurora-updates.conf
+public_conf=/etc/nginx/snippets/aurora-public-updates.conf
 dropin=/etc/systemd/system/aurora-gateway.service.d/aurora-update-host.conf
 backup="/var/backups/aurora-updates/$(basename "$upload")"
 test ! -e "$backup"
 install -d -m 700 "$backup"
-find /etc/nginx -type f ! -path "$conf" -exec sha256sum '{}' + > "$backup/nginx-before.sha256"
+find /etc/nginx -type f ! -path "$conf" ! -path "$public_conf" -exec sha256sum '{}' + > "$backup/nginx-before.sha256"
 find /var/lib/aurora-gateway -maxdepth 1 -type f ! -name ledger.lock -exec sha256sum '{}' + > "$backup/data-before.sha256"
 test ! -e "$conf" || grep -q '^# Aurora update host:' "$conf"
 test ! -e "$dropin" || grep -q '^# Aurora update host' "$dropin"
-for path in "$conf" "$dropin" "$root/latest.json"; do
+for path in "$conf" "$public_conf" "$dropin" "$root/latest.json"; do
   if test -f "$path"; then cp -a "$path" "$backup/$(basename "$path")"; fi
 done
 backend_changed=false
 backend_restarted=false
 rollback() {
   code=$?; trap - ERR
-  for path in "$conf" "$dropin"; do
+  for path in "$conf" "$public_conf" "$dropin"; do
     if test -f "$backup/$(basename "$path")"; then cp -a "$backup/$(basename "$path")" "$path"; else rm -f -- "$path"; fi
   done
   if test -f "$backup/latest.json"; then cp -a "$backup/latest.json" "$root/latest.json"; else rm -f -- "$root/latest.json"; fi
@@ -46,7 +52,11 @@ rollback() {
 trap rollback ERR
 install -d -m 755 "$root" "$root/$version"
 test ! -e "$root/$version/Aurora-win-x64.exe"
-install -m 644 "$upload/Aurora-win-x64.exe" "$root/$version/Aurora-win-x64.exe"
+for name in "${payloads[@]}"; do
+  test ! -e "$root/$version/$name"
+  install -m 644 "$upload/$name" "$root/$version/$name"
+  test "$(sha256sum "$root/$version/$name" | cut -d ' ' -f 1)" = "$(sha256sum "$upload/$name" | cut -d ' ' -f 1)"
+done
 expected="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["assets"][0]["digest"].split(":")[1])' "$upload/latest.json")"
 test "$(sha256sum "$root/$version/Aurora-win-x64.exe" | cut -d ' ' -f 1)" = "$expected"
 if test ! -e "$dropin"; then
@@ -56,6 +66,10 @@ if test ! -e "$dropin"; then
   backend_changed=true
 fi
 install -m 644 "$upload/aurora-updates.conf" "$conf"
+# Extend only the existing update snippet, never alter public listeners or app routes.
+test -f "$public_conf"
+grep -q 'Static release files only' "$public_conf"
+install -m 644 "$upload/aurora-public-updates.conf" "$public_conf"
 nginx -t
 if test "$backend_changed" = true; then
   python3 -c 'import json;assert all(not e["reservations"] for e in json.load(open("/var/lib/aurora-gateway/tokens.json"))),"Active AI requests prevent gateway restart"'
@@ -80,6 +94,16 @@ done
 test "$ready" = true
 curl --fail --silent http://127.0.0.1:5284/updates/windows/latest.json > "$backup/published.json"
 cmp "$upload/latest.json" "$backup/published.json"
+curl --max-time 20 --fail --silent https://nuxusaurora.cn/updates/windows/latest.json > "$backup/public-published.json"
+cmp "$upload/latest.json" "$backup/public-published.json"
+curl --max-time 20 --fail --silent --head "https://nuxusaurora.cn/updates/windows/$version/Aurora-win-x64.exe" > "$backup/full-http-headers.txt"
+for name in "${payloads[@]}"; do
+  if [[ "$name" == delta-* ]]; then
+    curl --max-time 20 --max-filesize 1048576 --fail --silent --range 0-87 "https://nuxusaurora.cn/updates/windows/$version/$name" > "$backup/header-$name.bin"
+    test "$(wc -c < "$backup/header-$name.bin")" = 88
+    cmp -n 88 "$root/$version/$name" "$backup/header-$name.bin"
+  fi
+done
 systemctl is-active --quiet nginx
 systemctl is-active --quiet aurora-gateway.service
 sha256sum --check --quiet "$backup/nginx-before.sha256"
@@ -89,7 +113,7 @@ echo "published_version=$version"
 echo "download_entry=http://127.0.0.1:5284/updates/windows/latest.json"
 echo "backup=$backup"
 echo 'gateway_business_binary_unchanged=true'
-echo 'existing_nginx_configuration_hashes_preserved=true'
+echo 'unrelated_nginx_configuration_hashes_preserved=true'
 echo 'gateway_data_hashes_preserved=true'
 previous_path=''
 if test -n "$previous_version"; then previous_path="$root/$previous_version"; fi
