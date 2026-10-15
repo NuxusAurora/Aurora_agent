@@ -43,7 +43,7 @@ public partial class MainWindow
         Grid.SetRow(MarkToggle, pro ? 2 : 0);
         MarkToggle.VerticalAlignment = pro ? VerticalAlignment.Center : VerticalAlignment.Top;
         Grid.SetColumn(Request, pro ? 0 : 1); Grid.SetColumnSpan(Request, pro ? 3 : 1);
-        MarkToggle.ToolTip = pro ? "最小化" : null;
+        MarkToggle.ToolTip = pro ? "旋转一圈" : null;
         Request.AcceptsReturn = pro;
         ProTaskStatus.Text = string.IsNullOrWhiteSpace(Status.Text) ? "Aurora-pro" : Status.Text;
         var work = _newWorkTask ? null : _workFiles?.Snapshot;

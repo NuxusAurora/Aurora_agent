@@ -11,7 +11,7 @@ namespace ClearDesk.Desktop;
 // Presentation state only: requests, persisted layouts and native hosts keep their owners.
 public partial class MainWindow
 {
-    private const double CompactHeight = 44;
+    private const double CompactHeight = 52;
     private string _fullFeedback = "";
     private bool _messageExpanded;
     private bool _messageOverflow;
@@ -19,6 +19,7 @@ public partial class MainWindow
     private int _messageMotionGeneration;
     private AnimationClock? _messageHintClock;
     private AnimationClock? _messageClickClock;
+    private AnimationClock? _proClickClock;
     private DispatcherOperation? _messageRefresh;
     private Action<double>? _revealInput;
     internal bool MessageExpanded => _messageExpanded;
@@ -107,13 +108,13 @@ public partial class MainWindow
             content.Measure(new Size(Math.Max(1, Request.ActualWidth), double.PositiveInfinity));
             height = Math.Clamp(Math.Ceiling(content.DesiredSize.Height) + 16, CompactHeight, Math.Max(CompactHeight, Math.Min(240, _screen.Height - 48)));
         }
-        var inputHeight = Math.Max(28, height - 16);
+        var inputHeight = Math.Max(36, height - 16);
         if (_historyExpanded)
         {
             var maximum = Math.Max(CompactHeight, Math.Min(440, _screen.Height - 48));
             // Give the transcript space while keeping the editable input at the bottom.
             height = Math.Min(maximum, height + 260);
-            inputHeight = Math.Min(inputHeight, Math.Max(28, height - 140));
+            inputHeight = Math.Min(inputHeight, Math.Max(36, height - 140));
             if (HasProSizing) { height = ProClientHeight; inputHeight = ProInputHeight(height); }
         }
         RefreshProLayout();
@@ -126,7 +127,7 @@ public partial class MainWindow
 
     private void MarkToggle_OnClick(object sender, RoutedEventArgs e)
     {
-        if (HasProSizing) { WindowState = WindowState.Minimized; return; }
+        if (HasProSizing) { RotateProMark(); return; }
         CompleteStartupMotion(false);
         DismissStartupWelcome();
         StopTypingMotion();
@@ -155,6 +156,27 @@ public partial class MainWindow
         ThinkingRotation.ApplyAnimationClock(RotateTransform.AngleProperty, _messageClickClock);
         _messageClickClock.Controller?.Begin();
         previous?.Controller?.Remove();
+    }
+
+    private void RotateProMark()
+    {
+        if (_messageClosed || IsVariantTransitioning || !SystemParameters.ClientAreaAnimation) return;
+        var from = ProClickRotation.Angle;
+        StopProClick();
+        var motion = new DoubleAnimation(from, from + 360, TimeSpan.FromMilliseconds(720))
+        { EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } };
+        var clock = (AnimationClock)motion.CreateClock(true);
+        clock.Completed += (_, _) => { if (ReferenceEquals(_proClickClock, clock)) StopProClick(); };
+        _proClickClock = clock;
+        ProClickRotation.ApplyAnimationClock(RotateTransform.AngleProperty, clock);
+        clock.Controller?.Begin();
+    }
+
+    private void StopProClick()
+    {
+        _proClickClock?.Controller?.Remove(); _proClickClock = null;
+        ProClickRotation.BeginAnimation(RotateTransform.AngleProperty, null);
+        ProClickRotation.Angle = 0;
     }
 
     private void RefreshMessageHint()
@@ -194,6 +216,7 @@ public partial class MainWindow
         ++_messageMotionGeneration;
         StopMessageHint();
         StopMessageClick();
+        StopProClick();
     }
 
     private void CloseMessageExpansion()

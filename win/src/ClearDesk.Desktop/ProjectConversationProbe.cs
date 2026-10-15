@@ -104,8 +104,14 @@ internal static class ProjectConversationProbe
             }
             Capture(main.Composer, Path.Combine(output, "pro-rotating-mark.png"));
             main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Render(main);
-            Check(main.WindowState == WindowState.Minimized && first.IsBusy, "restored Pro mark invokes native minimization without cancelling the running conversation");
-            main.WindowState = WindowState.Normal; await Render(main);
+            Check(main.WindowState != WindowState.Minimized && first.IsBusy && main.HistoryExpanded, "Pro mark click keeps the window and running conversation open");
+            if (SystemParameters.ClientAreaAnimation)
+            {
+                Check(main.ProClickRotation.HasAnimatedProperties, "Pro click starts a separate one-turn animation while thinking");
+                await Task.Delay(800); await Render(main);
+                Check(!main.ProClickRotation.HasAnimatedProperties && main.ProClickRotation.Angle == 0 && main.IsThinking,
+                    "one-turn animation releases its clock without interrupting thinking");
+            }
             Check(first.Definition.Title == "用 Python 写冒泡排序", "new conversation title defaults to its first user submission");
             second.Draft = ""; hub.Select(second.Definition.Id); await Render(main);
             Check(main.Request.Text.Length == 0 && main.AttachmentItems.Items.Count == 0, "switching does not copy draft or attachments");
@@ -122,11 +128,13 @@ internal static class ProjectConversationProbe
             titleEditor.Text = "手动标题"; Capture(main.ProjectBrowser, Path.Combine(output, "rename-conversation.png"));
             titleEditor.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(main), 0, Key.Enter) { RoutedEvent = Keyboard.KeyDownEvent }); await Render(main);
             Check(second.Definition.Title == "手动标题" && main.ProConversationTitle.Text == "手动标题" && second.IsBusy, "row rename updates active title without interrupting the running conversation");
-            main.ProjectBrowser.AvatarButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Render(main);
-            Check(main.ProjectBrowser.AccountPopup.IsOpen && main.ProjectBrowser.AccountName.Text == "jacky", "avatar opens real configured nickname and account menu");
-            Capture((FrameworkElement)main.ProjectBrowser.AccountPopup.Child, Path.Combine(output, "avatar-menu.png"));
-            main.ProjectBrowser.SettingsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Render(main);
-            Check(main.MoreFunctionsMenu.IsOpen && !main.ProjectBrowser.AccountPopup.IsOpen && main.MoreFunctionsMenu.PlacementTarget == main.ProjectBrowser.AvatarButton,
+            Check(main.LightAccountTop.IsVisible && !main.ProjectBrowser.Account.IsVisible && Grid.GetColumn(main.LightAccountTop) == 3,
+                "Pro shows one account avatar beside the mode switch at top right");
+            main.LightAccountTop.AvatarButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Render(main);
+            Check(main.LightAccountTop.AccountPopup.IsOpen && main.LightAccountTop.AccountName.Text == "jacky", "avatar opens real configured nickname and account menu");
+            Capture((FrameworkElement)main.LightAccountTop.AccountPopup.Child, Path.Combine(output, "avatar-menu.png"));
+            main.LightAccountTop.SettingsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Render(main);
+            Check(main.MoreFunctionsMenu.IsOpen && !main.LightAccountTop.AccountPopup.IsOpen && main.MoreFunctionsMenu.PlacementTarget == main.LightAccountTop.AvatarButton,
                 "avatar settings opens existing functional settings menu");
             Capture(main.MoreFunctionsMenu, Path.Combine(output, "settings-menu.png")); main.MoreFunctionsMenu.IsOpen = false;
             planners[first.Definition.Id].Complete.SetResult("Python 源码已返回到 Alpha 对话。"); await run1; await Render(main);
@@ -141,6 +149,10 @@ internal static class ProjectConversationProbe
             Check(main.LightAccountCompact.IsVisible && main.LightAccountCompact.AccountName.Text == "jacky", "Light uses the same real account identity as Pro");
             main.LightAccountCompact.AvatarButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Render(main);
             Check(main.LightAccountCompact.AccountPopup.IsOpen, "compact Light avatar opens its account menu");
+            var avatarBounds = main.LightAccountCompact.TransformToAncestor(main.ChatSurface).TransformBounds(new Rect(main.LightAccountCompact.RenderSize));
+            Check(main.PresentedHeight >= 52 && main.LightAccountCompact.ActualHeight >= 34
+                && new Rect(1, 1, main.ChatSurface.ActualWidth - 2, main.ChatSurface.ActualHeight - 2).Contains(avatarBounds),
+                "Light has enough height to keep the complete avatar inside its border");
             Capture(main.ChatSurface, Path.Combine(output, "light-compact-avatar.png")); main.LightAccountCompact.CloseMenu();
             main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(400); await Render(main);
             Check(main.LightAccountTop.IsVisible && !main.LightAccountCompact.IsVisible && !main.MoreFunctions.IsVisible, "expanded Light places one avatar at top right without a duplicate settings button");
@@ -152,7 +164,7 @@ internal static class ProjectConversationProbe
             Check(main.Request.Text == "Pro 独立草稿" && main.ChatHistory.Any(message => message.Text.Contains("Python 源码已返回")), "Pro restores selected session across mode round trip");
             main.Width = 620; main.Height = 460; await Render(main);
             CheckToolbarAlignment(main, "narrow");
-            Check(!main.ProSidebar.IsVisible && main.MoreFunctions.IsVisible && main.AttachFiles.IsVisible, "narrow Pro keeps accessible settings fallback and attachment action");
+            Check(!main.ProSidebar.IsVisible && main.LightAccountTop.IsVisible && !main.MoreFunctions.IsVisible && main.AttachFiles.IsVisible, "narrow Pro keeps the top-right account menu and attachment action");
             Check(main.MarkToggle.IsVisible && !main.MarkToggle.TransformToAncestor(main.Composer).TransformBounds(new Rect(main.MarkToggle.RenderSize))
                 .IntersectsWith(main.AttachFiles.TransformToAncestor(main.Composer).TransformBounds(new Rect(main.AttachFiles.RenderSize))),
                 "narrow Pro preserves distinct Aurora mark and attachment targets");

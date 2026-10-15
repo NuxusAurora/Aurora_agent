@@ -10,7 +10,7 @@ public partial class MainWindow
 {
     private const double ChatTransitionMilliseconds = 260;
     private double _chatTargetHeight = CompactHeight;
-    private double _chatTargetInputHeight = 28;
+    private double _chatTargetInputHeight = 36;
     private double _chatFromHeight;
     private double _chatFromInputHeight;
     private long _chatTransitionStarted;

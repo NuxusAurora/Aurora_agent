@@ -91,7 +91,7 @@ public partial class MainWindow
             UpdateLayout();
             PresentedWidth = pro && WindowClientArea.ActualWidth > 0 ? WindowClientArea.ActualWidth : Width;
             var height = pro ? ProClientHeight : CompactHeight;
-            ApplyChatBounds(height, pro ? ProInputHeight(height) : 28);
+            ApplyChatBounds(height, pro ? ProInputHeight(height) : 36);
             _revealInput?.Invoke(height);
         }
         finally { _applyingProWindowSize = false; }

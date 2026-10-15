@@ -140,7 +140,7 @@
         </Grid>
       </Border>
       <Grid Grid.Column="1">
-      <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition x:Name="InputRow" Height="28"/></Grid.RowDefinitions>
+      <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition x:Name="InputRow" Height="36"/></Grid.RowDefinitions>
       <Border x:Name="HistoryPane" Visibility="Collapsed" BorderBrush="{StaticResource InputStroke}" BorderThickness="0,0,0,1" Margin="0,0,0,8" Padding="0,9,0,10">
         <Grid>
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
@@ -256,7 +256,7 @@
       <Button x:Name="AttachFiles" Grid.Row="2" Width="32" Height="28" Padding="0" HorizontalAlignment="Left" VerticalAlignment="Center" Style="{StaticResource MoreButton}" Visibility="Collapsed" Click="AttachFiles_OnClick" AutomationProperties.Name="添加文件附件">
         <Path Width="12" Height="12" Data="M 0,6 L 12,6 M 6,0 L 6,12" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5"/>
       </Button>
-      <local:AccountMenuView x:Name="LightAccountCompact" Grid.Column="2" Visibility="Collapsed" Height="28"/>
+      <local:AccountMenuView x:Name="LightAccountCompact" Grid.Column="2" Visibility="Collapsed" Height="34"/>
       <ItemsControl x:Name="AttachmentItems" Grid.Row="1" Grid.ColumnSpan="3" Visibility="Collapsed" Margin="0,4,0,3">
        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
        <ItemsControl.ItemTemplate><DataTemplate><Border Background="#303030" CornerRadius="5" Margin="0,0,6,4" Padding="7,3"><StackPanel Orientation="Horizontal">
@@ -269,7 +269,7 @@
         <Button.ContextMenu><ContextMenu><MenuItem x:Name="TokenSettingsMenu" Header="登录…" IsEnabled="False" Click="TokenSettings_OnClick"/><MenuItem x:Name="TokenReminderMenu" Header="显示 Token 提醒" IsEnabled="False" Click="TokenReminderShow_OnClick"/><MenuItem x:Name="RecoveryMenu" Header="恢复 Aurora 的修改…" IsEnabled="False" Click="Recovery_OnClick"/></ContextMenu></Button.ContextMenu>
         <Button.Template><ControlTemplate TargetType="Button"><Border Background="Transparent"><ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/></Border></ControlTemplate></Button.Template>
       <Viewbox x:Name="AgentMark" Width="28" Height="28" IsHitTestVisible="False" AutomationProperties.Name="Aurora">
-        <Viewbox.RenderTransform><TransformGroup><RotateTransform x:Name="TypingRotation" CenterX="14" CenterY="14"/><RotateTransform x:Name="StartupRotation" CenterX="14" CenterY="14"/></TransformGroup></Viewbox.RenderTransform>
+        <Viewbox.RenderTransform><TransformGroup><RotateTransform x:Name="TypingRotation" CenterX="14" CenterY="14"/><RotateTransform x:Name="StartupRotation" CenterX="14" CenterY="14"/><RotateTransform x:Name="ProClickRotation" CenterX="14" CenterY="14"/></TransformGroup></Viewbox.RenderTransform>
         <Grid Width="32" Height="32">
           <Grid x:Name="ThinkingFeet" RenderTransformOrigin="0.5,0.5">
             <Grid.RenderTransform><TransformGroup><RotateTransform x:Name="ThinkingRotation"/><RotateTransform x:Name="VariantRotation"/></TransformGroup></Grid.RenderTransform>

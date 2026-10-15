@@ -113,14 +113,15 @@ public partial class MainWindow
     }
     private void RefreshProjectLayout(bool pro)
     {
-        LightAccountTop.Visibility = SelectedVariant == AgentVariant.Light ? Visibility.Visible : Visibility.Collapsed;
+        LightAccountTop.Visibility = Visibility.Visible;
+        ProjectBrowser.Account.Visibility = Visibility.Collapsed;
         LightAccountCompact.Visibility = SelectedVariant == AgentVariant.Light && !_historyExpanded ? Visibility.Visible : Visibility.Collapsed;
         ComposerGrid.ColumnDefinitions[0].Width = new(pro ? 72 : 36);
         AttachFiles.Margin = pro ? new Thickness(36, 0, 0, 0) : new Thickness(0);
         if (pro)
         {
-            System.Windows.Automation.AutomationProperties.SetName(MarkToggle, "最小化 Aurora");
-            System.Windows.Automation.AutomationProperties.SetHelpText(MarkToggle, "任务运行时显示旋转状态；点击使用 Windows 原生最小化。");
+            System.Windows.Automation.AutomationProperties.SetName(MarkToggle, "旋转 Aurora 图标");
+            System.Windows.Automation.AutomationProperties.SetHelpText(MarkToggle, "点击旋转一圈。");
         }
         if (_projectHub is null)
         {
@@ -139,13 +140,12 @@ public partial class MainWindow
         AttachFiles.Visibility = pro ? Visibility.Visible : Visibility.Collapsed;
         MarkToggle.Visibility = Visibility.Visible;
         AttachmentItems.Visibility = pro && session.Attachments.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        // Narrow Pro and expanded Light keep a settings fallback when the avatar sidebar is absent.
+        // Both modes use the same account menu beside the mode switch.
         MoreFunctions.Content = "设置";
-        var avatarVisible = pro && ProSidebar.Visibility == Visibility.Visible;
-        MoreFunctions.Visibility = avatarVisible ? Visibility.Collapsed : Visibility.Visible;
-        VariantPicker.ColumnDefinitions[2].Width = new(avatarVisible ? 0 : 74);
-        VariantPicker.ColumnDefinitions[3].Width = new(0);
-        VariantPicker.Width = pro ? (avatarVisible ? 280 : 354) : double.NaN;
+        MoreFunctions.Visibility = Visibility.Collapsed;
+        VariantPicker.ColumnDefinitions[2].Width = new(0);
+        VariantPicker.ColumnDefinitions[3].Width = new(36);
+        VariantPicker.Width = pro ? 316 : double.NaN;
         ProConversationTitle.Text = session.Definition.Title;
         ProTaskStatus.Text = session.Status;
         WorkResults.IsEnabled = session.Work is not null;
