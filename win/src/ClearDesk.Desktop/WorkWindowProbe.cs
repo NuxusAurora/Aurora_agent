@@ -102,7 +102,12 @@ internal static class WorkWindowProbe
             check(main.UserDisplayName == "jacky", "public login name is default user display name");
             main.BindWorkFiles(work, (id, path, token) => { work.Export(id, path, token); return Task.CompletedTask; });
             main.Show(); layer.Attach(main, main.Left, main.Top, 6, 16, viewportHeight: main.PresentedHeight, avoidTaskbar: true);
-            main.BindSurfaceResize((width, height, x, y) => layer.ResizeSurface(main, width, height, x, y));
+            var resizeAllocations = new List<double>();
+            main.BindSurfaceResize((width, height, x, y) =>
+            {
+                resizeAllocations.Add(height);
+                layer.ResizeSurface(main, width, height, x, y);
+            });
             main.BindVariantHost(standalone => layer.SetStandalone(main, standalone));
             main.BindInputReveal(height =>
             {
@@ -191,6 +196,7 @@ internal static class WorkWindowProbe
                 ?? throw new InvalidOperationException("Pro 原生窗口位置不可读");
             check(main.ProSidebar.Visibility == Visibility.Collapsed, "narrow Pro hides sidebar and retains composer space");
             var switchToLight = System.Diagnostics.Stopwatch.StartNew();
+            resizeAllocations.Clear();
             main.LightVariant.IsChecked = true;
             check(main.SelectedVariant == AgentVariant.Light && main.IsVariantSizeTransitioning && layer.IsStandalone(main) && switchToLight.ElapsedMilliseconds < 200,
                 "Light switch starts immediately but keeps the Pro host until its visible resize animation finishes");
@@ -213,6 +219,8 @@ internal static class WorkWindowProbe
             check(lightWidths.DistinctBy(value => Math.Round(value)).Count() >= 3 && lightWidths.Zip(lightWidths.Skip(1)).All(pair => pair.First >= pair.Second),
                 "Light switch contains multiple monotonic animated width frames");
             await WaitForVariantSizeAsync(main);
+            check(resizeAllocations.All(allocation => allocation > 44),
+                "Light completion never shrinks the backing allocation to one row before expanding it again");
             check(main.Width == 360 && main.PresentedHeight == 44 && main.ProResizeGrip.Visibility == Visibility.Collapsed && main.Request.Text == "保留这份草稿", "Light restores compact window and keeps draft");
             _ = DesktopLayer.Verify(main); check(!layer.IsStandalone(main), "Light returns to the desktop layer after flattening and shortening");
             var restoredLightBounds = layer.VisibleBounds(main);

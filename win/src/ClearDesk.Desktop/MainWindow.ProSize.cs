@@ -100,13 +100,11 @@ public partial class MainWindow
             StopVariantSizeMotion();
             ChatSurface.Width = double.NaN;
             ChatSurface.HorizontalAlignment = HorizontalAlignment.Stretch;
-            SetSurfaceSize(new Size(target.Width, pro ? allocationHeight : CompactHeight));
+            SetSurfaceSize(new Size(target.Width, allocationHeight));
             ApplyChatBounds(targetVisibleHeight, pro ? Math.Min(56, target.Height - 100) : 28);
-            // Keep the whole transition in its current native host. For Light,
-            // first commit the real one-row window, then reparent it before
-            // restoring the hidden allocation used by expanded chat content.
+            // Commit the final allocation once, with its viewport still clipped
+            // to one row, then transfer clip ownership to the desktop host.
             _setStandalone?.Invoke(pro);
-            if (!pro) SetSurfaceSize(new Size(target.Width, allocationHeight));
             _revealInput?.Invoke(targetVisibleHeight);
         }, Dispatcher);
         _variantSizeTimer.Start();

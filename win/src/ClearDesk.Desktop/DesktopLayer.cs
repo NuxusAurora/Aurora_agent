@@ -144,7 +144,6 @@ public sealed partial class DesktopLayer
         }
         else
         {
-            SetWindowRgn(handle, IntPtr.Zero, true);
             SetStyle(handle, -16, new IntPtr((host.WindowStyle & ~Popup) | Child));
             SetParent(handle, host.Handle);
             SetStyle(handle, -20, new IntPtr((host.ExtendedStyle & ~AppWindow & ~0x8L) | ToolWindow));
@@ -153,7 +152,14 @@ public sealed partial class DesktopLayer
         // SetParent changes how WPF interprets Left/Top. The host record is the
         // last screen-space anchor committed before ownership changed.
         Place(window, host.X, host.Y);
-        if (!standalone) ShowWindow(host.Handle, 4);
+        if (!standalone)
+        {
+            // Only release the child clip once the desktop host owns the final
+            // viewport. Clearing it while still top-level exposes the backing
+            // allocation for a frame during the ownership handoff.
+            SetWindowRgn(handle, IntPtr.Zero, true);
+            ShowWindow(host.Handle, 4);
+        }
     }
 
     public void Reveal(Window window, double height, double? width = null)
