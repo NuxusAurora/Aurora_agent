@@ -1,5 +1,7 @@
 # 运行说明
 
+- 回答选项与自由输入的源码入口、模型呈现兼容及专项候选验收见[回答选项](docs/reply-choices-verification.md)。
+
 - Windows差分更新、补丁生成和自动完整包回退见[差分验收](docs/delta-update-verification.md)；候选专项入口为`scripts/validate-update-candidate.ps1`，发布打包使用`scripts/package-client-update.ps1`。
 
 - 已验证候选的正式本机安装使用`scripts/install-client-candidate.ps1`；WebView正常收尾、完整稳定备份与14项回归入口见[本机安装流程](docs/update-pipeline-verification.md#正式安装与webview收尾备份2026-10-15)。

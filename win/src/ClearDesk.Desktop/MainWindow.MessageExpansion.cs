@@ -119,6 +119,18 @@ public partial class MainWindow
         }
         RefreshProLayout();
         RefreshChatHistory();
+        RefreshReplyChoices();
+        ReplyChoiceQuestion.Visibility = _historyExpanded ? Visibility.Collapsed : Visibility.Visible;
+        if (ReplyChoicesPane.Visibility == Visibility.Visible)
+        {
+            Feedback.Text = "输入你的回答";
+            Request.CaretBrush = (Brush)FindResource("InputInk");
+        }
+        if (!HasProSizing && ReplyChoicesPane.Visibility == Visibility.Visible)
+        {
+            ReplyChoicesPane.Measure(new Size(Math.Max(1, Composer.ActualWidth), 230));
+            height = Math.Min(Math.Min(440, _screen.Height - 48), height + ReplyChoicesPane.DesiredSize.Height);
+        }
         UpdateChatBounds(height, inputHeight);
         RefreshMessageHint();
         RefreshStartupWelcome();

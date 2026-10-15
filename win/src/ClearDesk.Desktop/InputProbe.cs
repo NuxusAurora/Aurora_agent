@@ -37,6 +37,7 @@ internal static class InputProbe
             return text switch
             {
                 "需要补充" => new("想把时钟放在哪一侧？", []),
+                "需要选项" => new("想把时钟放在哪一侧？\n1. 左侧\n2. 右侧", []),
                 "无效操作" => new("", [new("set_clock_count", Count: 2)]),
                 "退出验收" => new("", [new("quit")]),
                 _ => new("已调整时钟，并保存了你的桌面布局。", [new("set_clock_count", Count: 1)])
@@ -51,7 +52,8 @@ internal static class InputProbe
         {
             async Task Render(string? name = null)
             {
-                await main.Dispatcher.InvokeAsync(main.UpdateLayout, DispatcherPriority.Render);
+                if (name?.StartsWith("reply-", StringComparison.Ordinal) == true) await Task.Delay(350);
+                await main.Dispatcher.InvokeAsync(main.UpdateLayout, DispatcherPriority.ApplicationIdle);
                 if (name is null) return;
                 var bitmap = main.CapturePanel(); var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
                 using var stream = File.Create(Path.Combine(output, name + ".png")); encoder.Save(stream);
@@ -91,6 +93,28 @@ internal static class InputProbe
             main.Request.Text = "放到左边";
             await Render();
             Require(VisibleText().Length == 0 && main.Request.Text == "放到左边", "开始输入后澄清文字没有让位。");
+            await main.RunRequestAsync("需要选项");
+            await Render("reply-choices");
+            Require(main.ReplyChoicesPane.IsVisible && main.ReplyChoiceItems.Items.Count == 2 && main.Request.IsEnabled && !main.Request.IsReadOnly, $"回答选项或自由输入不可用。pane={main.ReplyChoicesPane.Visibility}/{main.ReplyChoicesPane.IsVisible}, items={main.ReplyChoiceItems.Items.Count}, busy={main.IsBusy}, last={main.ChatHistory.LastOrDefault()}");
+            main.Request.Text = "居中，字号大一点";
+            await Render("reply-choices-custom-input");
+            Require(main.ReplyChoicesPane.IsVisible && main.Request.Text == "居中，字号大一点", "输入自己的回答时选项消失或草稿被覆盖。");
+            var choiceBounds = main.ReplyChoicesPane.TransformToAncestor(main.ChatSurface).TransformBounds(new Rect(main.ReplyChoicesPane.RenderSize));
+            var inputBounds = main.Request.TransformToAncestor(main.ChatSurface).TransformBounds(new Rect(main.Request.RenderSize));
+            Require(new Rect(main.ChatSurface.RenderSize).Contains(choiceBounds) && new Rect(main.ChatSurface.RenderSize).Contains(inputBounds) && !choiceBounds.IntersectsWith(inputBounds), "选项或自由输入被裁切或互相遮挡。");
+            await main.RunRequestAsync(main.Request.Text);
+            await Render();
+            Require(!main.ReplyChoicesPane.IsVisible, "回答后过时选项没有收起。");
+            await main.RunRequestAsync("需要选项");
+            await Render();
+            main.Request.Text = "不要改动背景";
+            var item = main.ReplyChoiceItems.ItemContainerGenerator.ContainerFromIndex(0);
+            var choiceButton = Descendants(item).OfType<Button>().Single();
+            choiceButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Task.Delay(600);
+            await Render("reply-choice-clicked");
+            Require(!main.ReplyChoicesPane.IsVisible && main.ChatHistory.Any(message => message.IsUserMessage && message.Text == "左侧\n不要改动背景"), "点击选项没有作为用户回答提交或丢失了已输入的补充。");
+            File.WriteAllText(Path.Combine(output, "reply-choices.json"), JsonSerializer.Serialize(new { passed = true, choices_and_free_input = true, draft_preserved_on_click = true, no_clipping_or_overlap = true, stale_choices_hidden_after_answer = true }, JsonData.Options));
             await main.RunRequestAsync("连接失败");
             await Render("error");
             Stopped();

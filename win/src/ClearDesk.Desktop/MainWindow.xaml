@@ -47,6 +47,19 @@
         <DataTrigger Binding="{Binding IsKeyboardFocusWithin, ElementName=ProjectHeader}" Value="True"><Setter Property="Opacity" Value="1"/><Setter Property="IsHitTestVisible" Value="True"/></DataTrigger>
       </Style.Triggers>
     </Style>
+    <Style x:Key="ReplyChoiceButton" TargetType="Button" BasedOn="{StaticResource MoreButton}">
+      <Setter Property="Foreground" Value="{StaticResource InputInk}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border x:Name="ChoiceSurface" Background="{StaticResource PanelSurface}" BorderBrush="{StaticResource InputStroke}" BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}">
+          <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+        </Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ChoiceSurface" Property="Background" Value="{StaticResource VariantHover}"/></Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="ChoiceSurface" Property="BorderBrush" Value="{StaticResource InputInk}"/></Trigger>
+          <Trigger Property="IsPressed" Value="True"><Setter TargetName="ChoiceSurface" Property="Background" Value="{StaticResource InputStroke}"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
     <Style x:Key="RailButton" TargetType="Button" BasedOn="{StaticResource MoreButton}">
       <Setter Property="Width" Value="36"/><Setter Property="Height" Value="36"/><Setter Property="Margin" Value="4,2"/>
       <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/><Setter Property="FontSize" Value="15"/>
@@ -140,7 +153,7 @@
         </Grid>
       </Border>
       <Grid Grid.Column="1">
-      <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition x:Name="InputRow" Height="36"/></Grid.RowDefinitions>
+      <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition x:Name="InputRow" Height="36"/></Grid.RowDefinitions>
       <Border x:Name="HistoryPane" Visibility="Collapsed" BorderBrush="{StaticResource InputStroke}" BorderThickness="0,0,0,1" Margin="0,0,0,8" Padding="0,9,0,10">
         <Grid>
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
@@ -227,7 +240,21 @@
           </StackPanel>
         </Grid>
       </Border>
-    <Border x:Name="Composer" Grid.Row="1" CornerRadius="10" Background="Transparent" BorderBrush="#444444" BorderThickness="0">
+    <Border x:Name="ReplyChoicesPane" Grid.Row="1" Visibility="Collapsed" Margin="0,0,0,8" MaxWidth="820" HorizontalAlignment="Stretch">
+      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" MaxHeight="210">
+        <StackPanel>
+          <TextBlock x:Name="ReplyChoiceQuestion" TextWrapping="Wrap" FontSize="13" Foreground="{StaticResource InputInk}" Margin="4,4,4,8" AutomationProperties.LiveSetting="Polite"/>
+          <ItemsControl x:Name="ReplyChoiceItems" HorizontalContentAlignment="Stretch">
+            <ItemsControl.ItemTemplate><DataTemplate>
+              <Button HorizontalContentAlignment="Left" MinHeight="36" Margin="0,0,0,4" Padding="10,6" Style="{StaticResource ReplyChoiceButton}" Click="ReplyChoice_OnClick" AutomationProperties.Name="{Binding}">
+                <TextBlock Text="{Binding}" TextWrapping="Wrap"/>
+              </Button>
+            </DataTemplate></ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+    <Border x:Name="Composer" Grid.Row="2" CornerRadius="10" Background="Transparent" BorderBrush="#444444" BorderThickness="0">
     <Grid x:Name="ComposerGrid">
       <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition x:Name="ComposerToolbar" Height="0"/></Grid.RowDefinitions>
       <Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="*"/><ColumnDefinition x:Name="SendColumn" Width="0"/></Grid.ColumnDefinitions>

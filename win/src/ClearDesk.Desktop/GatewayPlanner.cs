@@ -7,6 +7,7 @@ namespace ClearDesk.Desktop;
 // Owns only semantic planning. The UI reports actual execution via the existing IPlanner contract.
 public sealed class GatewayPlanner : IPlanner
 {
+    private const string ReplyPresentationPreference = "客户端回答呈现偏好：需要用户决定或补充且有合适候选时，先提出一个简短问题，再用独立的1.、2.（可到4.）编号行列出2至4个简短回答选项，每项一行；问题需有问号或‘请选择’。选项可点击回答，但用户始终可以自由输入，不要求只能回复编号。没有必要提问时直接完成当前请求，不为展示选项而提问。编号只用于文字呈现，不是工具调用或审批授权。";
     private readonly GatewayClient _client;
     private readonly Func<AgentVariant> _variant;
     private readonly PlannerConversation _conversation;
@@ -135,7 +136,7 @@ public sealed class GatewayPlanner : IPlanner
             while (true)
             {
                 timeout.Token.ThrowIfCancellationRequested();
-                var context = _conversation.Describe();
+                var context = _conversation.Describe() + "\n" + ReplyPresentationPreference;
                 if (_projectContext is not null) context += "\n" + _projectContext();
                 var taskContext = _tasks.Context(variant == AgentVariant.Light);
                 context += "\n" + taskContext;

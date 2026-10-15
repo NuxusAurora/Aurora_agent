@@ -1,5 +1,7 @@
 # Handoff
 
+- 2026-10-15 Windows已实现回答选项与自由输入并存，开发构建、131项逻辑检查及输入/项目UI验收通过；正式候选与本机交付结果集中见[回答选项](docs/reply-choices-verification.md)。
+
 - 2026-10-15 Windows 2.0.1差分更新已实现：精确基线匹配、临时重建和完整校验，差分失败自动完整回退，主动取消不回退；实际功能样本补丁约0.31%。验证、旧客户端首次完整升级限制及最终发布/安装回执见[差分更新](docs/delta-update-verification.md)。
 
 - 2026-10-15 正式安装工具已增加自有WebView正常退出等待、完整目录稳定快照和受限ACL备份核验，14项备份竞态回归通过；不忽略lockfile，不重建114d3ff候选。入口与实际安装回执见[本机安装流程](docs/update-pipeline-verification.md#正式安装与webview收尾备份2026-10-15)。

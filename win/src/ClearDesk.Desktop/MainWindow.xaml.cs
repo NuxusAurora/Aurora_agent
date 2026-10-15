@@ -144,7 +144,7 @@ public partial class MainWindow : Window
             try { if (!_closeAfterRequest && !_exitToLightAfterRequest && !quitting) await SettleMarkAsync(); }
             finally
             {
-                ResetMark(); _request = null; EndActivity();
+                ResetMark(); _request = null; EndActivity(); QueueMessageRefresh();
                 if (_exitToLightAfterRequest)
                 {
                     var animateExit = _exitToLightAnimate;

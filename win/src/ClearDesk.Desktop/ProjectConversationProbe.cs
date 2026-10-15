@@ -143,9 +143,21 @@ internal static class ProjectConversationProbe
             hub.Select(first.Definition.Id); await Render(main);
             Check(main.ChatHistory.Any(message => message.Text.Contains("Python 源码已返回")) && !hub.AnyBusy, "returning shows owning result and stops only completed indicators");
             Check(!main.IsThinking && !main.ThinkingRotation.HasAnimatedProperties, "completed conversation releases the mark rotation clock");
+            first.Append("Aurora", "要采用哪种实现？\n1. 简单版\n2. 完整版"); await Render(main);
+            Check(main.ReplyChoicesPane.IsVisible && main.ReplyChoiceItems.Items.Count == 2 && main.Request.IsEnabled, "Pro displays answer choices alongside an editable composer");
+            Capture(main.WindowClientArea, Path.Combine(output, "pro-reply-choices.png"));
+            var staleChoice = Descendants(main.ReplyChoiceItems).OfType<Button>().First();
+            hub.Select(second.Definition.Id); await Render(main);
+            Check(!main.ReplyChoicesPane.IsVisible, "answer choices never leak into another conversation");
+            var unrelatedCount = second.History.Count;
+            staleChoice.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Render(main);
+            Check(second.History.Count == unrelatedCount && !second.IsBusy, "detached option clicks cannot submit to a different conversation");
+            hub.Select(first.Definition.Id); await Render(main);
+            Check(main.ReplyChoicesPane.IsVisible, "returning to an unanswered conversation restores its choices");
             main.Request.Text = "Pro 独立草稿"; main.SelectAgentVariant(AgentVariant.Light, false); await Render(main);
             Check(main.Request.Text.Length == 0 && !main.ChatHistory.Any(message => message.Text.Contains("Python 源码已返回")) && !main.AttachFiles.IsVisible,
                 "Light retains independent input and transcript with no Pro attachment control");
+            Check(!main.ReplyChoicesPane.IsVisible, "Light does not display the pending Pro question");
             Check(main.LightAccountCompact.IsVisible && main.LightAccountCompact.AccountName.Text == "jacky", "Light uses the same real account identity as Pro");
             main.LightAccountCompact.AvatarButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Render(main);
             Check(main.LightAccountCompact.AccountPopup.IsOpen, "compact Light avatar opens its account menu");

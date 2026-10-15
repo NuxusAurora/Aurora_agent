@@ -83,7 +83,8 @@ public partial class App : Application
         var tokenReminderTest = e.Args.Length == 2 && e.Args[0] == "--token-reminder-smoke";
         var dockIconTest = e.Args.Length == 2 && e.Args[0] == "--dock-icon-smoke";
         var connectionTest = e.Args.Length == 2 && e.Args[0] == "--connection-smoke";
-        var messageTest = modeTest || tokenReminderTest || startupTest || typingTest || variantTest || dockIconTest || connectionTest || e.Args.Length == 2 && e.Args[0] is "--message-smoke" or "--message-close-smoke";
+        var inputTest = e.Args.Length == 2 && e.Args[0] == "--input-smoke";
+        var messageTest = inputTest || modeTest || tokenReminderTest || startupTest || typingTest || variantTest || dockIconTest || connectionTest || e.Args.Length == 2 && e.Args[0] is "--message-smoke" or "--message-close-smoke";
         var probeSuffix = messageTest ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(e.Args[1]))))[..12] : "";
         _instance = new Mutex(true, dockHitTest ? "Local\\ClearDeskDockHitProbe" : messageTest ? "Local\\ClearDeskMessageProbe-" + probeSuffix : "Local\\ClearDeskDesktopAgent", out var first);
         if (!first) { MessageBox.Show("Aurora已经在运行，请从任务栏或系统托盘打开。", "Aurora"); Shutdown(); return; }
@@ -286,7 +287,7 @@ public partial class App : Application
                 _ = TypingMotionProbe.RunAsync(Path.GetFullPath(e.Args[1]), window);
             else if (variantTest)
                 _ = AgentVariantProbe.RunAsync(Path.GetFullPath(e.Args[1]), window, e.Args[0] == "--light-mark-smoke");
-            else if (messageTest && !connectionTest)
+            else if (messageTest && !connectionTest && !inputTest)
                 _ = e.Args[0] == "--message-close-smoke" ? MessageExpandProbe.RunCloseAsync(Path.GetFullPath(e.Args[1]), window) : MessageExpandProbe.RunAsync(Path.GetFullPath(e.Args[1]), window, controller, desktop);
             if (e.Args.Length == 2 && e.Args[0] == "--dock-interaction-smoke")
                 _ = DockInteractionProbe.RunAsync(Path.GetFullPath(e.Args[1]), dock, _looks, entries, launcher, window, controller);
