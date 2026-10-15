@@ -4,6 +4,8 @@ using Aurora.Recovery;
 
 namespace Aurora.Tools;
 
+internal sealed class FileEditConflictException(string message) : IOException(message);
+
 internal static class FileTools
 {
     private static readonly UTF8Encoding Utf8 = new(false, true);
@@ -26,7 +28,8 @@ internal static class FileTools
             var old = arguments.GetProperty("old_text").GetString()!;
             if (old.Length == 0) throw new ArgumentException("替换原文不能为空。");
             var first = text.IndexOf(old, StringComparison.Ordinal);
-            if (first < 0 || text.IndexOf(old, first + 1, StringComparison.Ordinal) >= 0) throw new IOException("替换原文必须唯一匹配，文件未修改。");
+            if (first < 0) throw new FileEditConflictException("未找到待替换原文，文件未修改；先读回同一文件再修正修改位置。");
+            if (text.IndexOf(old, first + 1, StringComparison.Ordinal) >= 0) throw new FileEditConflictException("待替换原文匹配多处，文件未修改；先读回同一文件并补充唯一定位上下文。");
             var updated = text[..first] + arguments.GetProperty("new_text").GetString() + text[(first + old.Length)..];
             await CommitTrackedAsync(path, updated, text, cancellation, recovery);
             return JsonSerializer.Serialize(new { path, replacements = 1, verified = true });

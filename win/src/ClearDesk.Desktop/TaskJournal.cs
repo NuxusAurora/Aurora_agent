@@ -106,16 +106,20 @@ internal sealed class TaskJournal
     {
         if (Current?.NeedsObservation != true) return;
         Update(Current with { NeedsObservation = false, Note = "中断后已取得新的实际观测；旧操作仍不重放。", Steps = Current.Steps.Select(step =>
-            step.State == "unconfirmed" || step.State == "failed" && step.FailureKind is not ("denied" or "policy" or "unavailable") ? step with { State = "reobserved" } : step).ToArray() });
+            step.State == "unconfirmed" || step.State == "failed" && step.FailureKind is not ("denied" or "policy" or "unavailable" or "not_executed") ? step with { State = "reobserved" } : step).ToArray() });
     }
     public bool IsFreshObservation(LocalToolCall call, string workspace)
     {
+        var pendingEdit = Current?.Steps.LastOrDefault(step => step.State == "failed" && step.FailureKind == "edit_conflict");
+        if (pendingEdit is not null)
+            return call.Name == "read_file" && string.Equals(Normalize(NativeToolCatalog.Arguments(pendingEdit.Call).GetProperty("path").GetString()!),
+                Normalize(NativeToolCatalog.Arguments(call).GetProperty("path").GetString()!), StringComparison.OrdinalIgnoreCase);
         if (call.Name is not ("read_file" or "read_office" or "inspect_artifact" or "inspect_operation" or "search_files" or "list_files" or "fetch_url" or "inspect_window" or "observe_window" or "verify_window" or "browser_inspect" or "browser_restore" or "browser_verify" or "read_taskbar_state" or "read_recent_apps")) return false;
-        var uncertain = Current?.Steps.LastOrDefault(step => step.State == "unconfirmed" || step.State == "failed" && step.FailureKind is not ("denied" or "policy" or "unavailable"));
+        var uncertain = Current?.Steps.LastOrDefault(step => step.State == "unconfirmed" || step.State == "failed" && step.FailureKind is not ("denied" or "policy" or "unavailable" or "edit_conflict" or "not_executed"));
         if (uncertain?.Call.Name == "set_taskbar_autohide") return call.Name == "read_taskbar_state";
         if (uncertain?.Call.Name == "pin_recent_apps") return call.Name == "read_recent_apps";
         if (call.Name is "read_taskbar_state" or "read_recent_apps") return uncertain is null;
-        var uncertainFile = Current?.Steps.LastOrDefault(step => (step.State == "unconfirmed" || step.State == "failed" && step.FailureKind is not ("denied" or "policy" or "unavailable")) && step.Call.Name is "write_file" or "edit_file");
+        var uncertainFile = Current?.Steps.LastOrDefault(step => (step.State == "unconfirmed" || step.State == "failed" && step.FailureKind is not ("denied" or "policy" or "unavailable" or "edit_conflict" or "not_executed")) && step.Call.Name is "write_file" or "edit_file");
         if (uncertainFile is null) return true;
         if (call.Name != "read_file") return false;
         var expected = NativeToolCatalog.Arguments(uncertainFile.Call).GetProperty("path").GetString()!;
@@ -135,9 +139,10 @@ internal sealed class TaskJournal
         if (task.Steps.Length == 0 || task.Steps[^1].Call.Id != result.Id || task.Steps[^1].State != "pending")
             throw new InvalidDataException("任务工具结果与待执行身份不匹配。");
         var steps = task.Steps.ToArray(); steps[^1] = steps[^1] with { State = result.Success ? "success" : "failed", Output = result.Output, FailureKind = result.FailureKind };
-        var uncertain = !result.Success && result.FailureKind is not ("denied" or "policy" or "unavailable") &&
+        var uncertain = !result.Success && result.FailureKind is not ("denied" or "policy" or "unavailable" or "edit_conflict" or "not_executed") &&
             (NativeToolCatalog.ChangesInteraction(steps[^1].Call.Name) || steps[^1].Call.Name is "write_file" or "edit_file" or "create_office" or "edit_office" or "export_artifact" or "run_shell" or "set_wallpaper" or "pin_recent_apps" or "set_taskbar_autohide");
-        Update(task with { Steps = steps, Verification = verification, NeedsObservation = task.NeedsObservation || uncertain });
+        Update(task with { Steps = steps, Verification = verification, NeedsObservation = task.NeedsObservation || uncertain || result.FailureKind == "edit_conflict",
+            Note = result.FailureKind == "edit_conflict" ? "替换位置未匹配，文件未修改；先读回同一文件，再修正原文继续。" : task.Note });
     }
     public void Set(string status, string note = "", string? verification = null)
     {

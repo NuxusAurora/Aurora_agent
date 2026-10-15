@@ -155,20 +155,21 @@ public sealed class GatewayPlanner : IPlanner
                 { throw new InvalidOperationException("请先登陆", error); }
                 if (_tools is INativeLocalToolRuntime modelRuntime) modelRuntime.ModelTurnCompleted();
                 if (result.ToolCalls is not { Length: > 0 } calls) break;
-                if (_tools is null || history.Any(turn => turn.Results.Any(value => !value.Success)))
+                if (_tools is null || !ToolFailurePolicy.Inspect(history).CanUseTools)
                     throw new InvalidOperationException("AI工具回路未完成，剩余计划未执行。已完成的系统操作可能保留。");
                 LocalTools.ValidateCalls(calls);
                 if (input.NativeToolsAvailable) AgentRolePolicy.ValidateTools(input.Variant, calls);
+                ToolFailurePolicy.ValidateNext(history, calls);
                 if (calls.Any(call => !ids.Add(call.Id))) throw new InvalidDataException("AI重复返回已执行的工具身份，未重放操作。");
                 var outputs = new List<LocalToolResult>();
                 foreach (var call in calls)
                 {
                     timeout.Token.ThrowIfCancellationRequested();
                     progress?.Invoke(ToolActivity(call.Name));
-                    // Once a tool fails, do not execute the rest of the batch or
-                    // let a later model response route around an approval denial.
+                    // Hold the rest of a failed batch. Only typed no-write edit
+                    // conflicts may recover through a separate same-file read.
                     var output = outputs.Any(value => !value.Success)
-                        ? new LocalToolResult(call.Id, false, "前一个工具失败，本工具未执行。")
+                        ? new LocalToolResult(call.Id, false, "前一个工具失败，本工具未执行。", FailureKind: outputs.Any(value => value.FailureKind == "edit_conflict") ? "not_executed" : null)
                         : await ExecuteTrackedAsync(request, call, timeout.Token);
                     if (output.Id != call.Id) throw new InvalidDataException("本机工具返回了不匹配的身份。");
                     outputs.Add(output);
@@ -177,9 +178,12 @@ public sealed class GatewayPlanner : IPlanner
                 LocalTools.ValidateHistory([.. history]);
             }
             if (input.NativeToolsAvailable) AgentRolePolicy.ValidatePlan(input.Variant, result.Plan);
-            var failedTool = history.SelectMany(turn => turn.Results).FirstOrDefault(value => !value.Success);
+            var failureState = ToolFailurePolicy.Inspect(history);
+            var failedTool = failureState.BlockingFailure;
             if (failedTool is not null)
                 throw new InvalidOperationException(failedTool.Output + "\n剩余计划未执行；已完成的系统操作可能保留。");
+            if (failureState.PendingEdit is not null)
+                throw new InvalidOperationException("修改位置尚未重新确认，需要先读回同一文件再继续。");
             if (_tools is INativeLocalToolRuntime { PendingVerification.Length: > 0 } unverified)
                 throw new InvalidOperationException("操作后验证尚未完成：" + unverified.PendingVerification + "。进度已保留，请继续任务进行读回验证。");
             if (_tasks.Current?.NeedsObservation == true && (result.TaskComplete == true || result.Plan.Actions.Length != 0))
@@ -255,7 +259,7 @@ public sealed class GatewayPlanner : IPlanner
         var result = call.Name == "task_progress" ? new LocalToolResult(call.Id, true, _tasks.ReadSteps(arguments.GetProperty("start_index").GetInt32(), arguments.GetProperty("count").GetInt32())) : await _tools!.ExecuteAsync(request, call, cancellation);
         if (result.Id != call.Id) throw new InvalidDataException("本机工具返回了不匹配的身份。");
         var summary = ToolOutcomeSummary.Describe(call, result);
-        if (summary.Length != 0) _toolOutcomes.Add(summary);
+        if (result.FailureKind != "edit_conflict" && summary.Length != 0) _toolOutcomes.Add(summary);
         _tasks.After(result with { Id = _runId + "_" + result.Id }, (_tools as INativeLocalToolRuntime)?.PendingVerification ?? "");
         if (result.Success && observation) _tasks.Observed();
         return result;

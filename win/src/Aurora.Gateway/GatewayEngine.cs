@@ -56,8 +56,10 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
                         new { type = "image_url", image_url = new { url = "data:" + result.Image!.MediaType + ";base64," + result.Image.Base64, detail = "high" } }
                     } });
             }
-            var definitions = (request.NativeToolsAvailable ? NativeToolCatalog.DefinitionsFor(request.DesktopCreationAvailable, request.BrowserToolsAvailable, request.VisualToolsAvailable, request.TaskExecutionAvailable, request.DesktopOrganizationAvailable, request.WorkToolsAvailable, request.Variant, request.LargeFileToolsAvailable) : new[] { LocalTools.Definition }).Cast<object>().ToList();
-            if (request.NativeToolsAvailable && request.Variant == "light") definitions.Add(GatewayPrompt.SubmissionTool(request));
+            var recovery = ToolFailurePolicy.Inspect(request.ToolHistory);
+            var definitions = (request.NativeToolsAvailable ? NativeToolCatalog.DefinitionsFor(request.DesktopCreationAvailable, request.BrowserToolsAvailable, request.VisualToolsAvailable, request.TaskExecutionAvailable, request.DesktopOrganizationAvailable, request.WorkToolsAvailable, request.Variant, request.LargeFileToolsAvailable,
+                recovery.PendingEdit is null ? null : ["read_file"]) : new[] { LocalTools.Definition }).Cast<object>().ToList();
+            if (request.NativeToolsAvailable && request.Variant == "light" && recovery.PendingEdit is null) definitions.Add(GatewayPrompt.SubmissionTool(request));
             // Byte count is a conservative input bound, including JSON/schema/context;
             // leave extra headroom for provider message framing. No client-supplied usage.
             // Base64 transport bytes are not text tokens. DeepSeek documents <=1024 tokens/image.
@@ -133,6 +135,7 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
                     function.TryGetProperty("name", out var name) && name.GetString() == "submit_plan").ToArray();
                 if (submissions.Length > 0)
                 {
+                    if (recovery.PendingEdit is not null) throw new GatewayFailure(409, "edit_recheck_required", "修改位置需要重新确认，请先读回同一文件。");
                     if (!request.NativeToolsAvailable || request.Variant != "light" || calls.GetArrayLength() != 1)
                         throw new InvalidDataException("最终计划不能与工具调用混用。");
                     var submission = submissions[0];
@@ -150,6 +153,9 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
                     catch (Exception error) when (error is InvalidDataException or JsonException)
                     { throw new GatewayFailure(502, "invalid_tool_arguments", "AI返回的工具参数不符合当前客户端能力，未执行操作。"); }
                     if (request.NativeToolsAvailable) AgentRolePolicy.ValidateTools(request.Variant, parsed);
+                    try { ToolFailurePolicy.ValidateNext(request.ToolHistory, parsed); }
+                    catch (InvalidDataException) when (recovery.PendingEdit is not null)
+                    { throw new GatewayFailure(409, "edit_recheck_required", "修改位置需要重新确认，请先读回同一文件。"); }
                     NativeToolCatalog.ValidateMode(parsed, request.NativeToolsAvailable, request.DesktopCreationAvailable, request.BrowserToolsAvailable, request.VisualToolsAvailable, request.TaskExecutionAvailable, request.DesktopOrganizationAvailable, request.WorkToolsAvailable);
                     var previousIds = request.ToolHistory?.SelectMany(turn => turn.Calls).Select(call => call.Id).ToHashSet(StringComparer.Ordinal);
                     if (parsed.Any(call => previousIds?.Contains(call.Id) == true)) throw new InvalidDataException("AI重复请求已经执行的工具。");
@@ -159,6 +165,7 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
                     outcome = "success"; return new(new("", []), totalTokens, parsed, sealedReasoning);
                 }
             }
+            if (recovery.PendingEdit is not null) throw new GatewayFailure(409, "edit_recheck_required", "修改位置需要重新确认，请先读回同一文件。");
             if (finish.GetString() == "length") throw new GatewayFailure(413, "model_context_exceeded", "模型已达到上下文或可用输出上限；本地记录与记忆已保留，未执行不完整计划。");
             if (submittedPlan is null && (finish.GetString() != "stop" || answer.TryGetProperty("tool_calls", out var unexpected) && unexpected.ValueKind == JsonValueKind.Array && unexpected.GetArrayLength() > 0 ||
                 !answer.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.String))

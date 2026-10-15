@@ -169,6 +169,8 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
             if (NativeToolCatalog.IsBrowser(call.Name) || NativeToolCatalog.IsVisual(call.Name) || call.Name == "invoke_control") _verification.Record(call.Name, output);
             return new(call.Id, true, output);
         }
+        catch (FileEditConflictException error)
+        { return new(call.Id, false, error.Message, FailureKind: "edit_conflict"); }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         { return new(call.Id, false, "Aurora网络工具超时，未报告成功，后续操作停止。", FailureKind: "timeout"); }
         catch (OperationCanceledException) { throw; }
