@@ -137,7 +137,7 @@ public sealed class GatewayPlanner : IPlanner
                 timeout.Token.ThrowIfCancellationRequested();
                 var context = _conversation.Describe();
                 if (_projectContext is not null) context += "\n" + _projectContext();
-                var taskContext = _tasks.Context();
+                var taskContext = _tasks.Context(variant == AgentVariant.Light);
                 context += "\n" + taskContext;
                 if (input.WorkToolsAvailable) context += "\n" + ((_tools as INativeLocalToolRuntime)?.WorkContext ?? "");
                 progress?.Invoke("正在规划下一步…");

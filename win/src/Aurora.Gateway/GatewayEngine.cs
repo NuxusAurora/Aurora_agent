@@ -36,7 +36,8 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
         try
         {
             var (system, user, toolsEnabled) = GatewayPrompt.Build(request);
-            var messages = new List<object> { new { role = "system", content = system }, new { role = "user", content = user } };
+            var messages = ProviderConversation.Build(request, system, user);
+            var textBound = new List<object>(messages);
             foreach (var turn in request.ToolHistory ?? [])
             {
                 var assistant = new Dictionary<string, object?> { ["role"] = "assistant", ["content"] = null, ["tool_calls"] = turn.Calls.Select(LocalTools.Wire).ToArray() };
@@ -55,11 +56,11 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
                         new { type = "image_url", image_url = new { url = "data:" + result.Image!.MediaType + ";base64," + result.Image.Base64, detail = "high" } }
                     } });
             }
-            var definitions = request.NativeToolsAvailable ? NativeToolCatalog.DefinitionsFor(request.DesktopCreationAvailable, request.BrowserToolsAvailable, request.VisualToolsAvailable, request.TaskExecutionAvailable, request.DesktopOrganizationAvailable, request.WorkToolsAvailable, request.Variant) : new[] { LocalTools.Definition };
+            var definitions = (request.NativeToolsAvailable ? NativeToolCatalog.DefinitionsFor(request.DesktopCreationAvailable, request.BrowserToolsAvailable, request.VisualToolsAvailable, request.TaskExecutionAvailable, request.DesktopOrganizationAvailable, request.WorkToolsAvailable, request.Variant) : new[] { LocalTools.Definition }).Cast<object>().ToList();
+            if (request.NativeToolsAvailable && request.Variant == "light") definitions.Add(GatewayPrompt.SubmissionTool(request));
             // Byte count is a conservative input bound, including JSON/schema/context;
             // leave extra headroom for provider message framing. No client-supplied usage.
             // Base64 transport bytes are not text tokens. DeepSeek documents <=1024 tokens/image.
-            var textBound = new List<object> { system, user };
             foreach (var turn in request.ToolHistory ?? [])
             {
                 textBound.Add(turn.Calls); textBound.Add(turn.Results.Select(result => result with { Image = null }));
@@ -125,25 +126,44 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
                 !choices[0].TryGetProperty("finish_reason", out var finish) ||
                 !choices[0].TryGetProperty("message", out var answer))
                 throw new GatewayFailure(502, "incomplete_plan", "AI回复不完整，未返回可执行计划。");
+            string? submittedPlan = null;
             if (finish.GetString() == "tool_calls" && toolsEnabled && answer.TryGetProperty("tool_calls", out var calls))
             {
-                var parsed = LocalTools.Parse(calls);
-                if (request.NativeToolsAvailable) AgentRolePolicy.ValidateTools(request.Variant, parsed);
-                NativeToolCatalog.ValidateMode(parsed, request.NativeToolsAvailable, request.DesktopCreationAvailable, request.BrowserToolsAvailable, request.VisualToolsAvailable, request.TaskExecutionAvailable, request.DesktopOrganizationAvailable, request.WorkToolsAvailable);
-                var previousIds = request.ToolHistory?.SelectMany(turn => turn.Calls).Select(call => call.Id).ToHashSet(StringComparer.Ordinal);
-                if (parsed.Any(call => previousIds?.Contains(call.Id) == true)) throw new InvalidDataException("AI重复请求已经执行的工具。");
-                timeout.Token.ThrowIfCancellationRequested();
-                var sealedReasoning = request.DesktopCreationAvailable ? _continuation.Seal(
-                    connection.Format == "deepseek" && answer.TryGetProperty("reasoning_content", out var reasoning) && reasoning.ValueKind == JsonValueKind.String ? reasoning.GetString()! : "", request, parsed, access.Id, binding) : null;
-                outcome = "success"; return new(new("", []), totalTokens, parsed, sealedReasoning);
+                var submissions = calls.EnumerateArray().Where(call => call.TryGetProperty("function", out var function) &&
+                    function.TryGetProperty("name", out var name) && name.GetString() == "submit_plan").ToArray();
+                if (submissions.Length > 0)
+                {
+                    if (!request.NativeToolsAvailable || request.Variant != "light" || calls.GetArrayLength() != 1)
+                        throw new InvalidDataException("最终计划不能与工具调用混用。");
+                    var submission = submissions[0];
+                    var submissionId = submission.GetProperty("id").GetString();
+                    if (submission.GetProperty("type").GetString() != "function" || submissionId is not { Length: >= 1 and <= 100 } ||
+                        submissionId.Any(character => !char.IsAsciiLetterOrDigit(character) && character is not ('_' or '-')))
+                        throw new InvalidDataException("最终计划调用身份无效。");
+                    submittedPlan = submissions[0].GetProperty("function").GetProperty("arguments").GetString()
+                        ?? throw new InvalidDataException("最终计划为空。");
+                }
+                else
+                {
+                    var parsed = LocalTools.Parse(calls);
+                    if (request.NativeToolsAvailable) AgentRolePolicy.ValidateTools(request.Variant, parsed);
+                    NativeToolCatalog.ValidateMode(parsed, request.NativeToolsAvailable, request.DesktopCreationAvailable, request.BrowserToolsAvailable, request.VisualToolsAvailable, request.TaskExecutionAvailable, request.DesktopOrganizationAvailable, request.WorkToolsAvailable);
+                    var previousIds = request.ToolHistory?.SelectMany(turn => turn.Calls).Select(call => call.Id).ToHashSet(StringComparer.Ordinal);
+                    if (parsed.Any(call => previousIds?.Contains(call.Id) == true)) throw new InvalidDataException("AI重复请求已经执行的工具。");
+                    timeout.Token.ThrowIfCancellationRequested();
+                    var sealedReasoning = request.DesktopCreationAvailable ? _continuation.Seal(
+                        connection.Format == "deepseek" && answer.TryGetProperty("reasoning_content", out var reasoning) && reasoning.ValueKind == JsonValueKind.String ? reasoning.GetString()! : "", request, parsed, access.Id, binding) : null;
+                    outcome = "success"; return new(new("", []), totalTokens, parsed, sealedReasoning);
+                }
             }
             if (finish.GetString() == "length") throw new GatewayFailure(413, "model_context_exceeded", "模型已达到上下文或可用输出上限；本地记录与记忆已保留，未执行不完整计划。");
-            if (finish.GetString() != "stop" || answer.TryGetProperty("tool_calls", out var unexpected) && unexpected.ValueKind == JsonValueKind.Array && unexpected.GetArrayLength() > 0 ||
-                !answer.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.String)
+            if (submittedPlan is null && (finish.GetString() != "stop" || answer.TryGetProperty("tool_calls", out var unexpected) && unexpected.ValueKind == JsonValueKind.Array && unexpected.GetArrayLength() > 0 ||
+                !answer.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.String))
                 throw new GatewayFailure(502, "incomplete_plan", "AI回复不完整，未返回可执行计划。");
-            var parsedMemory = request.UserMemoryAvailable ? UserMemory.Parse(content.GetString()!, request) : default;
+            var planJson = submittedPlan ?? answer.GetProperty("content").GetString()!;
+            var parsedMemory = request.UserMemoryAvailable ? UserMemory.Parse(planJson, request) : default;
             var parsedPlan = request.UserMemoryAvailable ? (parsedMemory.Plan, parsedMemory.Complete) :
-                request.TaskExecutionAvailable ? GatewayValidation.TaskPlan(content.GetString()!) : (GatewayValidation.Plan(content.GetString()!), true);
+                request.TaskExecutionAvailable ? GatewayValidation.TaskPlan(planJson) : (GatewayValidation.Plan(planJson), true);
             var plan = parsedPlan.Item1;
             if (request.NativeToolsAvailable) AgentRolePolicy.ValidatePlan(request.Variant, plan);
             if (!request.DesktopCreationAvailable && plan.Actions.Any(action => ClearDesk.Core.Actions.CreationKinds.Contains(action.Kind)))

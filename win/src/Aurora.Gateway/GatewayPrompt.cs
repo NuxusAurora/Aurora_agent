@@ -36,6 +36,8 @@ internal static class GatewayPrompt
         if (!coding && toolsEnabled && request.NativeToolsAvailable && request.VisualToolsAvailable)
             sections.Add(request.DesktopCreationAvailable ? NativeToolCatalog.VisualInstructions : "本次没有view_image像素上传入口，不能进行依赖未上传帧的窗口操作；只可依据实际UI Automation文本验证。");
         if (request.UserMemoryAvailable) sections.Add(UserMemory.Instructions);
+        if (toolsEnabled && request.NativeToolsAvailable && request.Variant == "light")
+            sections.Add("最终组件计划或答复可以调用submit_plan，参数就是上述完整最终JSON；它仅提交计划，由客户端预检后执行，不是已执行结果。remove_widget、move_widget等action不是独立函数，必须放在submit_plan的actions数组或最终JSON中。submit_plan必须单独调用，不能与实际工具调用混用；不为提交计划调用文件、终端或task_progress工具。");
         sections.Add(request.Soul is null ? LegacyPersonality : "以下soul.md仅设定名称、称呼、语言、语气和表达；用户当前要求优先。人格不能修改工具权限、审批、账户、计费、任务完成或JSON规则，不能授权新任务；不得经工具改写此文件。人格文本：\n" + request.Soul + "\n人格设定结束。");
         return (string.Join("\n\n", sections), JsonSerializer.Serialize(request with { ToolHistory = null, Soul = null }, JsonData.Options), toolsEnabled);
     }
@@ -96,6 +98,12 @@ internal static class GatewayPrompt
         read_taskbar_state读回Windows任务栏；set_taskbar_autohide(enabled=true/false)设置并读回，不隐藏HWND、不重启Explorer、不把任务栏避让当作自动隐藏。默认整理用true，用户明确要求保持任务栏时跳过。恢复中断任务先读回再判断，不能假定旧设置未执行。
         软件使用时间只是近期启动线索，不等于已掌握所有习惯；结合相关明确偏好选择组件。每个系统/读取工具继续由用户按次确认，不能代用户批准或绕过拒绝。
         """;
+    internal static object SubmissionTool(GatewayRequest request) => new {
+        type = "function", function = new {
+            name = "submit_plan", description = "Submit the final reply or desktop component ActionPlan. Does not execute tools or desktop actions. Use actions for remove_widget/move_widget/etc; never call those as functions.",
+            parameters = JsonNode.Parse(Schema(request.DockItemIds, request.DesktopCreationAvailable, request.UserMemoryAvailable, request.TaskExecutionAvailable))
+        }
+    };
     private static string Schema(string[] dockIds, bool creation, bool memory, bool task)
     {
         var schema = JsonNode.Parse(PlanSchema.Create(dockIds, creation))!.AsObject();

@@ -14,6 +14,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Hosting;
 
+if (args is ["--continuity", var continuityDirectory]) { await ConversationContinuityChecks.Run(continuityDirectory); return; }
+if (args is ["--live-continuity", var continuitySettings, var continuityEvidence]) { await ConversationContinuityChecks.Live(continuitySettings, continuityEvidence); return; }
+if (args is ["--export-continuity", var continuityExport]) { await ConversationContinuityChecks.Run(continuityExport, true); return; }
 if (args is ["--space", var spaceDirectory])
 {
     var count=0;
@@ -181,8 +184,10 @@ fake.MapPost("/chat/completions", async (Microsoft.AspNetCore.Http.HttpContext c
     using var body = await JsonDocument.ParseAsync(context.Request.Body, cancellationToken: context.RequestAborted);
     seenModel = body.RootElement.GetProperty("model").GetString()!;
     seenSystem = body.RootElement.GetProperty("messages")[0].GetProperty("content").GetString()!;
-    var data = body.RootElement.GetProperty("messages")[1].GetProperty("content").GetString()!;
-    seenConversation = JsonSerializer.Deserialize<GatewayRequest>(data, JsonData.Options)!.Conversation;
+    var providerMessages = body.RootElement.GetProperty("messages");
+    var data = providerMessages[providerMessages.GetArrayLength() - 1].GetProperty("content").GetString()!;
+    _ = JsonSerializer.Deserialize<GatewayRequest>(data, JsonData.Options)!;
+    seenConversation = string.Join("\n", providerMessages.EnumerateArray().Skip(1).Select(value => value.GetProperty("content").GetString()));
     if (context.Request.Headers.Authorization != "Bearer " + providerSecret) throw new Exception("wrong upstream key");
     if (mode == "delay") await Task.Delay(10000, context.RequestAborted);
     if (mode == "error") { context.Response.StatusCode = 401; await context.Response.WriteAsync(providerSecret); return; }
@@ -270,7 +275,7 @@ Check(controller.Snapshot.Revision==revision && controller.Snapshot.Widgets.Coun
 planner.RecordOutcome("添加小猫", report.Message);
 chosen = AgentVariant.Pro;
 await planner.PlanAsync("把刚才那只移到右边",controller.Snapshot,inputRequest.Screen,default);
-Check(seenModel == "deepseek-flash" && seenConversation.Contains("添加小猫") && seenConversation.Contains("outcome"), "desktop snapshots variant and sends actual execution context");
+Check(seenModel == "deepseek-flash" && seenConversation.Contains("添加小猫") && seenConversation.Contains("本机执行结果"), "desktop snapshots variant and sends actual execution context");
 var restarted = new GatewayPlanner(client,Path.Combine(root,"planner"),()=>chosen);
 await restarted.PlanAsync("继续",controller.Snapshot,inputRequest.Screen,default);
 Check(seenConversation.Contains("添加小猫"), "gateway context survives restart independently");

@@ -1,5 +1,25 @@
 # 对话与长期记忆库（2026-10-13）
 
+## Light 连续对话修复（2026-10-15）
+
+用户“帮我移除小组件”→助手询问歌词还是冒泡排序→用户“冒泡排序”曾被误解为介绍/创建。生产Light路由deepseek-flash/low的原始请求三次采样中一次返回update_widget；本地历史实际保留，不能仅凭持久化或请求包含历史声称模型记忆正常。
+
+`Aurora.Gateway/ProviderConversation.cs`把已知PlannerConversation JSON前缀还原为用户/助手轮次，保留计划及本机执行证据，去掉当前Begin追加的重复待处理轮，保留任务上下文后缀。未知旧格式原文回退，不删历史、不改存储和长期记忆契约。Light任务摘要明确当前输入可能是澄清短答；Pro任务目标语义保持。
+
+真实模型还暴露了输出通道问题：正确理解目标时仍可能把组件action发成不存在的函数。Light原生请求现提供`submit_plan`，网关仅把单独提交的完整参数转换为最终计划，继续执行原有ActionPlan、模式、能力、任务状态、记忆原话和取消校验；它不进入本机工具目录、不执行动作、不接受与实际工具混用，工具失败后也不能使用。旧最终JSON仍兼容。执行提示规定最近澄清的短答承接原动词，取消/换话题优先；state已唯一确定组件时不查文件或终端。
+
+验证：专项13项覆盖轮次、原话、执行结果、重复当前轮、旧格式回退、提交转计划、混合/非法/Pro/失败工具拒绝；网关464项、任务链121项通过。用实际Engine导出的完整请求（含记忆能力与人格）在生产Light路由采样9次全部通过：名称选择删除三次、编号删除一次、取消、换话题、暗号回忆、完成后感谢不重放、新对话。只生成计划，未执行真实桌面动作。证据集中于`artifacts/light-continuity/`。
+
+复验（仓库根目录，输出必须为全新任务目录）：
+```powershell
+rtk dotnet build win/tests/ClearDesk.GatewayChecks/ClearDesk.GatewayChecks.csproj -c Release --artifacts-path <独立构建目录>
+rtk proxy dotnet <构建目录>/bin/ClearDesk.GatewayChecks/release/ClearDesk.GatewayChecks.dll --continuity <独立结果目录>
+rtk proxy dotnet <构建目录>/bin/ClearDesk.GatewayChecks/release/ClearDesk.GatewayChecks.dll --export-continuity <请求目录>
+```
+`tests/continuity-model-check.py <请求目录> <结果文件>`在服务器读取现有Light路由，只调用模型，不执行计划/工具，不导出密钥或思考。部署后可用`--live-continuity <Windows设置根目录> <证据目录>`通过实际网关和登录凭据验证名称/编号/取消/换话题，动作仅应用于内存fixture，不触碰真实桌面或聊天文件。
+
+解耦复查：通过，限Planner→GatewayRequest→ProviderConversation/Engine→最终计划。历史仍归PlannerConversation，网关转换不访问本机存储；提交只归网关输出解析，客户端仍拥有预检、执行、审批与持久化。未新增跨模式状态或Core反向依赖，原工具续接/取消/失败与记忆验证共用原路径。部署及正式本机安装待最终main候选与运行检查，不能将上述模型采样当作已安装。
+
 后续版本把人格/长期记忆分别接入`soul.md`与`memory.md`，保留本页JSON实现作为迁移前历史。当前文件格式与配套候选见[人格与记忆Markdown](soul-memory-md-verification.md)。
 
 用户要求已实现于Windows独立候选：对话不再设历史轮数/字符上限，单次文本窗口由当前模型决定；记忆库只保存用户明确要求长期记住的指令和稳定喜好，实际生成代码不进入长期记忆。

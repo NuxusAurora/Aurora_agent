@@ -60,10 +60,10 @@ internal static class NativeToolChecks
             if (value.TryGetProperty("tools", out var definitions))
             {
                 var names = definitions.EnumerateArray().Select(item => item.GetProperty("function").GetProperty("name").GetString()).ToArray();
-                SawNativeCatalog |= names.Length == NativeToolCatalog.Definitions.Length + (names.Contains("task_progress") ? 1 : 0) && names.Contains("read_file") && !names.Contains(LocalTools.Name);
+                SawNativeCatalog |= names.Length == NativeToolCatalog.Definitions.Length + (names.Contains("task_progress") ? 1 : 0) + (names.Contains("submit_plan") ? 1 : 0) && names.Contains("read_file") && !names.Contains(LocalTools.Name);
             }
             var count = messages.EnumerateArray().Count(item => item.GetProperty("role").GetString() == "tool");
-            var priorCalls = messages.EnumerateArray().Where(item => item.GetProperty("role").GetString() == "assistant").ToArray();
+            var priorCalls = messages.EnumerateArray().Where(item => item.GetProperty("role").GetString() == "assistant" && item.TryGetProperty("tool_calls", out _)).ToArray();
             if (priorCalls.Length > 0)
             {
                 using var arguments = JsonDocument.Parse(priorCalls[0].GetProperty("tool_calls")[0].GetProperty("function").GetProperty("arguments").GetString()!);

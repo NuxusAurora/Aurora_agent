@@ -116,7 +116,7 @@ sealed class PlanningHandler(int rounds) : HttpMessageHandler
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellation)
     {
         var input = JsonSerializer.Deserialize<GatewayRequest>(await request.Content!.ReadAsStringAsync(cancellation), JsonData.Options)!;
-        MaximumHistory = Math.Max(MaximumHistory, input.ToolHistory?.Length ?? 0); SawDurableSummary |= input.Conversation.Contains("持久任务目标");
+        MaximumHistory = Math.Max(MaximumHistory, input.ToolHistory?.Length ?? 0); SawDurableSummary |= input.Conversation.Contains("当前轮用户输入") || input.Conversation.Contains("持久任务目标");
         var index = Requests++; var reply = index < rounds ? new GatewayReply(new("", []), 1, [new(Duplicate ? "repeat" : "step" + index, "read_file", "{\"path\":\"fixture.txt\"}")]) : new GatewayReply(new("完成", []), 1, TaskComplete: Complete);
         return new(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(reply, JsonData.Options)) };
     }
