@@ -19,6 +19,7 @@ const {chromium}=require(process.env.AURORA_PLAYWRIGHT||'playwright');
    return route.fulfill({contentType:'application/json',body:JSON.stringify(value)});
   }
   if(p==='/aurora/sso')return route.fulfill({contentType:'text/html',body:'<h1>Fixture SSO complete</h1>'});
+  if(process.argv.includes('--live'))return route.continue();
   const fixtures={'/':'index.html','/portal/app.js':'app.js','/portal/tools-view.js':'tools-view.js'};
   if(fixtures[p])return route.fulfill({path:path.join(cache,fixtures[p]),contentType:p==='/'?'text/html':'text/javascript'});
   if(p==='/portal/aurora-nav.js'||p==='/portal/aurora-nav.css')return route.fulfill({path:path.join(source,path.basename(p)),contentType:p.endsWith('.css')?'text/css':'text/javascript'});
