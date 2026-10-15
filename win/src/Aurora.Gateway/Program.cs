@@ -34,6 +34,7 @@ public static class Program
         builder.Services.AddSingleton(sp => new BrowserLoginStore(sp.GetRequiredService<AccountStore>(), clock));
         builder.Services.AddSingleton(sp => new ClientAccess(sp.GetRequiredService<AccountStore>(), clock));
         builder.Services.AddSingleton(sp => new AdminAccess(options.AdminKey, sp.GetRequiredService<AccountStore>(), clock));
+        builder.Services.AddSingleton(sp => new PortalSso(options.DataDirectory, Environment.GetEnvironmentVariable("AURORA_PORTAL_BRIDGE_KEY") ?? "", sp.GetRequiredService<AccountStore>(), clock));
         builder.Services.AddSingleton(_ => new HttpClient(upstream ?? new SocketsHttpHandler
             { AllowAutoRedirect = false, UseCookies = false }, true) { Timeout = Timeout.InfiniteTimeSpan });
         builder.Services.AddSingleton(sp => new ProviderModels(sp.GetRequiredService<HttpClient>()));
@@ -53,6 +54,7 @@ public static class Program
         _ = app.Services.GetRequiredService<ProviderSettings>();
         _ = app.Services.GetRequiredService<AccountStore>();
         _ = app.Services.GetRequiredService<ApiKeyStore>();
+        _ = app.Services.GetRequiredService<PortalSso>();
         app.Use(async (context, next) =>
         {
             context.Response.Headers.CacheControl = "no-store";
@@ -92,6 +94,7 @@ public static class Program
         MacBillingService.Map(app);
         AdminSite.Map(app);
         BrowserLoginSite.Map(app);
+        PortalSso.Map(app);
         app.MapGet("/health", (ProviderSettings provider) => new { status = "ok", provider_configured = provider.Snapshot() is var snapshot && snapshot.Connection("light").Key is not null && snapshot.Connection("pro").Key is not null });
         app.MapPost("/admin/tokens", (IssueTokenRequest request, TokenLedger ledger) => Results.Json(ledger.Issue(request), JsonData.Options));
         app.MapGet("/admin/tokens", (TokenLedger ledger) => Results.Json(ledger.List(), JsonData.Options));
