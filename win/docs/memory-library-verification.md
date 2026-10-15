@@ -18,7 +18,7 @@ rtk proxy dotnet <构建目录>/bin/ClearDesk.GatewayChecks/release/ClearDesk.Ga
 ```
 `tests/continuity-model-check.py <请求目录> <结果文件>`在服务器读取现有Light路由，只调用模型，不执行计划/工具，不导出密钥或思考。部署后可用`--live-continuity <Windows设置根目录> <证据目录>`通过实际网关和登录凭据验证名称/编号/取消/换话题，动作仅应用于内存fixture，不触碰真实桌面或聊天文件。
 
-解耦复查：通过，限Planner→GatewayRequest→ProviderConversation/Engine→最终计划。历史仍归PlannerConversation，网关转换不访问本机存储；提交只归网关输出解析，客户端仍拥有预检、执行、审批与持久化。未新增跨模式状态或Core反向依赖，原工具续接/取消/失败与记忆验证共用原路径。部署及正式本机安装待最终main候选与运行检查，不能将上述模型采样当作已安装。
+解耦复查：通过，限Planner→GatewayRequest→ProviderConversation/Engine→最终计划。历史仍归PlannerConversation，网关转换不访问本机存储；提交只归网关输出解析，客户端仍拥有预检、执行、审批与持久化。未新增跨模式状态或Core反向依赖，原工具续接/取消/失败与记忆验证共用原路径。源码c3f0e2d已在main通过专项13项、网关464项、任务链121项，并正常推送origin/main；独立提交快照的2.0.2候选通过native-tools/connection/message三组验收。网关已部署至aurora-gateway-upload-light-continuity-20261015-c3f0e2d，部署回执确认原数据摘要保持；正式登录连接的实际网关5项验证通过（名称两次、编号、取消、换话题），只应用内存fixture。正式本机已安装并启动2.0.2+c3f0e2d，回执为artifacts/light-continuity/evidence/install/local-install.json：正常退出、受限ACL完整程序/数据备份、启动前数据摘要不变、同候选SHA256、正式路径响应及可见窗口全部通过；独立复查PID33216仍Responding=True且有窗口句柄。没有通过产品点击更新、没有操作真实组件；用户可继续原对话验证实际体验。旧程序及账号/项目/聊天/记忆/恢复数据备份均保留。
 
 后续版本把人格/长期记忆分别接入`soul.md`与`memory.md`，保留本页JSON实现作为迁移前历史。当前文件格式与配套候选见[人格与记忆Markdown](soul-memory-md-verification.md)。
 
