@@ -175,14 +175,15 @@ internal static class MoreFunctionsProbe
             foreach (var invalid in new[] { Metadata("2.0.0", ""), Metadata("2.0.0", url: "http://github.com/evil"), Metadata("2.0.0", url: "https://github.com/other/releases/download/v2.0.0/" + ClientUpdates.AssetName) })
                 await Reject(() => { using var doc = JsonDocument.Parse(invalid); ClientUpdates.ParseRelease(doc.RootElement, new(1, 0, 0)); return Task.CompletedTask; }, "missing digest or untrusted download rejects");
             await Reject(() => updates.CheckAsync(default), "404 is unavailable release, never up to date");
+            var futureVersion = new Version(ClientUpdates.CurrentVersion.Major + 1, 0, 0);
             handler.Reply = (request, _) =>
             {
                 Check(request.RequestUri == updates.LatestRelease && request.Headers.Authorization is null, "update uses independent HTTPS source without Aurora credentials");
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Metadata("2.0.0")) });
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Metadata(futureVersion.ToString())) });
             };
-            Check((await updates.CheckAsync(default))?.Version == new Version(2, 0, 0), "HTTP metadata contract works");
+            Check((await updates.CheckAsync(default))?.Version == futureVersion, "HTTP metadata contract works");
             var updateView = new UpdateWindow(_ => throw new IOException("fixture install failure"), updates); updateView.Show(); await Task.Delay(100);
-            Check(updateView.InstallUpdate.IsVisible && updateView.UpdateStatus.Text == "发现新版本 2.0.0", "new release offers install and restart"); Capture((FrameworkElement)updateView.Content, "update-available"); updateView.Close();
+            Check(updateView.InstallUpdate.IsVisible && updateView.UpdateStatus.Text == "发现新版本 " + futureVersion, "new release offers install and restart"); Capture((FrameworkElement)updateView.Content, "update-available"); updateView.Close();
             handler.Reply = (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
             updateView = new(_ => { }, updates); updateView.Show(); await Task.Delay(100);
             Check(updateView.UpdateStatus.Text == "暂无可用发布版本" && !updateView.InstallUpdate.IsVisible && updateView.CheckUpdate.IsEnabled, "unavailable release supports retry without fake success"); Capture((FrameworkElement)updateView.Content, "update-unavailable"); updateView.Close();
