@@ -12,6 +12,8 @@ Windows桌面输入条复用网页的打字节奏：输入加速、停输后持�
 
 自包含单文件候选的 `typing`、`variant`、`project` 三组检查全部退出0（总计51.34秒），含既有自然停正、失焦/隐藏/禁用、取消与关闭、项目会话切换回归。后续 main 复验与安装回执保存至 `artifacts/evidence/enter-spin-20261015/`；本节不把技术采样当作连续视觉验收。
 
+最终交付：`ca9632d` 已在 main。共享工作区打包时出现另一任务未提交的 `WidgetLayout.cs` 改动，拒绝的产物未安装；保留外部改动，使用 ca9632d 的独立 detached worktree 构建准确源码候选。该单文件再次通过 typing（140项）、variant、project 三组验收，总计52.39秒。正式路径 `C:/Users/jacky/AppData/Local/Programs/Aurora/Aurora.exe` 已安装启动，版本 `2.0.2+ca9632d35711da3b3cb794cf0e7e314a055c7d42`，PID41692，响应及可见窗口检查通过。正常退出旧版后备份程序和数据至受限ACL的 `C:/Users/jacky/AppData/Local/AuroraDeploymentBackups/client-install-c6502333500f405c82db59385f589f02/`；安装前后数据摘要一致。未发布服务器，未包含另一任务的组件布局改动；实际连续观感待用户确认。
+
 解耦复查：通过，范围为两个发送入口、输入角度/速度、StartThinking 与 ResetMark/SettleMarkAsync、项目视图忙碌状态切换和专项探针。依赖方向保持请求/项目视图调用窗口显示层，显示层不调用账号、网关或存储；无新增全局状态、订阅或计时器。原停止与销毁负责释放输入计时器/思考时钟，代次检查阻止旧起转回调复活。
 
 ## 连续旋转自然停正（2026-10-13）
