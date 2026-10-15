@@ -52,3 +52,5 @@ GatewayPlanner仅在调用网关PlanAsync的边界识别异常链中的SocketErr
 **通过（本次调用链）**：AccountStore与ApiKeyStore没有循环引用；Engine只接可信额度身份，无账号/key文件或网站会话依赖。Core、Aurora.Tools、恢复内核没有本次改动。key状态/账本/网页Cookie/桌面保存各有单一归属；跨边界只传明确DTO和只读结果。实际检查了Program→凭据组合→LedgerAccess→Engine/Reserve/Settle、ClientAccess→key命令以及窗口→HTTP→候选/保存/发布；锁顺序无反向调用，异常/取消/关闭路径与失败发布通过专项证据验证。必要保留依赖是AccountStore.Profile对额度有效性复验，以及key对所属账号认证版本的绑定。
 
 **待生产接入**：要在当前实际Aurora上使用，需后续更新客户端与匹配网关完整包（包含Protocol/Core/deps），保留accounts/tokens/provider数据并由服务账户创建api-keys.json。当前生产服务器仍无本次key端点，真实供应商付费key链路未验；本次HTTP使用模拟供应商。恢复功能仍要求客户端账号密码，key不能绕过封存的密码验证，恢复操作需切回账号登录。
+
+更新后无需因旧官方地址重新登录：兼容规则、凭据保留与验证入口见[登录保留验证](login-retention-verification.md)。

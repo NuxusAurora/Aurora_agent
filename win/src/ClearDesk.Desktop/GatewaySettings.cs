@@ -10,6 +10,17 @@ namespace ClearDesk.Desktop;
 public sealed record GatewaySettings(Uri Endpoint, string Token, string? Username = null, DateTimeOffset? SessionExpiresAt = null)
 {
     internal static readonly Uri PublishedEndpoint = new("https://nuxusaurora.cn/");
+    // Older official clients persisted the SSH tunnel or the IP HTTPS entry.
+    // Resolve only those exact roots; never redirect arbitrary custom gateways.
+    private static Uri RestoreEndpoint(Uri endpoint)
+    {
+        if (endpoint.AbsolutePath != "/" || endpoint.Query.Length != 0 || endpoint.Fragment.Length != 0 || endpoint.UserInfo.Length != 0)
+            return endpoint;
+        var oldTunnel = endpoint.Scheme == Uri.UriSchemeHttp && endpoint.IsLoopback && endpoint.Port == 5284 &&
+            endpoint.Host is "127.0.0.1" or "localhost" or "[::1]";
+        var oldPublic = endpoint.Scheme == Uri.UriSchemeHttps && endpoint.Host == "111.229.103.70" && endpoint.IsDefaultPort;
+        return oldTunnel || oldPublic ? PublishedEndpoint : endpoint;
+    }
     private sealed record Stored(string Endpoint, string? ProtectedToken = null, string? Username = null, DateTimeOffset? SessionExpiresAt = null);
     public override string ToString() => $"Aurora连接：{Endpoint}（令牌已隐藏）";
     public static GatewaySettings Create(string endpoint, string token, string? username = null, DateTimeOffset? expiresAt = null)
@@ -54,7 +65,7 @@ public sealed record GatewaySettings(Uri Endpoint, string Token, string? Usernam
         {
             if (new FileInfo(path).Length > 4096) throw new InvalidDataException();
             var stored = JsonSerializer.Deserialize<Stored>(File.ReadAllBytes(path), JsonData.Options) ?? throw new InvalidDataException();
-            var endpoint = GatewayValidation.Endpoint(stored.Endpoint);
+            var endpoint = RestoreEndpoint(GatewayValidation.Endpoint(stored.Endpoint));
             byte[] encrypted;
             if (stored.ProtectedToken is { } protectedToken) encrypted = Convert.FromBase64String(protectedToken);
             else

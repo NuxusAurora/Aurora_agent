@@ -108,6 +108,9 @@ internal static class SpaceIdentityChecks
         var desktop = new DesktopAccountIdentity(identity.Id, identity.Revision);
         check(accounts.Profile(desktop).Quota.TokenLimit == 0,"new space member receives no implicit quota");
         var session = accounts.IssueSession(desktop);
+        var restarted = new AccountStore(root, ledger, space: authority);
+        check(ledger.Inspect(restarted.Resolve(session.AccessToken)).Id == session.Quota.Id,
+            "existing desktop session survives gateway restart without login");
         accounts.VerifyRecoveryPassword(session.AccessToken,"Eight888","fixture");
         check(true,"recovery verifies the actual eight-character space password online");
         using (var recoveryHttp = new HttpClient(new RecoveryHandler()))

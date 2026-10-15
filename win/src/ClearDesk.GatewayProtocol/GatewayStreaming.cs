@@ -41,6 +41,8 @@ public static class GatewayStreaming
                     // Do not reflect arbitrary proxy/server text into chat.
                     throw new InvalidOperationException(item.Error.Code switch
                     {
+                        "login_failed" or "space_identity" => "登录凭据或 API key已失效，请打开「登录」重新连接。",
+                        "space_unavailable" => "空间账号服务暂不可用，请稍后重试。",
                         "quota" => "Aurora令牌额度不足，请在服务端调整或重新签发。",
                         "variant_forbidden" => "当前Aurora令牌没有使用这个档位的权限。",
                         "busy" or "rate_limit" => "请求过于频繁或已有请求在执行，请稍后重试。",

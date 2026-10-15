@@ -17,6 +17,7 @@ using Microsoft.Extensions.Hosting;
 if (args is ["--continuity", var continuityDirectory]) { await ConversationContinuityChecks.Run(continuityDirectory); return; }
 if (args is ["--live-continuity", var continuitySettings, var continuityEvidence]) { await ConversationContinuityChecks.Live(continuitySettings, continuityEvidence); return; }
 if (args is ["--export-continuity", var continuityExport]) { await ConversationContinuityChecks.Run(continuityExport, true); return; }
+if (args is ["--login-retention", var retentionDirectory]) { await LoginRetentionChecks.Run(retentionDirectory); return; }
 if (args is ["--space", var spaceDirectory])
 {
     var count=0;
