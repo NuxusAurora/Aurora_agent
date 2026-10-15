@@ -1,5 +1,13 @@
 # Windows 项目目录、独立对话与头像菜单
 
+## 用户授权安装到正式目录（2026-10-15）
+
+用户明确要求退出旧版、保留数据并安装启动。通过旧candidate-b1fa3a2的头像→设置→退出Aurora正常退出PID28136；没有强制结束其他任务进程。已验证的`fe76f0e`完整493文件载荷安装到`C:/Users/jacky/AppData/Local/Programs/Aurora`，保留原有previous备份，逐文件SHA-256匹配候选；未将并发任务的未提交源码混入本次程序。
+
+正式旧程序和`C:/Users/jacky/AppData/Local/ClearDesk`的340个数据文件备份至受限ACL目录`C:/Users/jacky/AppData/Local/AuroraDeploymentBackups/formal-fe76f0e-01a13aed/{program,data}`；备份与安装完成、启动前的数据摘要全部一致。启动后正常加载和保存由客户端负责，不声称运行期间数据永不变化。正式程序版本`1.0.10+fe76f0e`，首次启动PID33372、Responding=True，真实窗口已确认原项目/对话可见、无装饰A、矢量箭头与底栏对齐；未发送模型请求或修改账号/审批设置。
+
+收据与复验脚本保存于`win/artifacts/project-conversations/evidence/fe76f0e/formal-install.json`及`formal-install.ps1`（本地生成物，不入Git）。如需回退，先正常退出，再依据收据载荷清单恢复program旧exe并处理本次新增依赖；不要删除data或覆盖现有数据。没有发布服务器或重试origin/main推送。
+
 ## 项目箭头与侧栏装饰精简（2026-10-15）
 
 文件夹展开/收起从字体字符改为10×10细线圆角矢量chevron，默认朝右、展开朝下；保留18×30鼠标命中区、原ToggleButton双向绑定及_collapsed状态维护，增加悬停、按下、键盘焦点与准确的展开/收起无障碍名称。移除生产与旧侧栏左上角装饰A，保留底部头像及现有深色层级。仅视图模板变更，无新任务状态、存储或动画时钟，直接链解耦复查通过。
