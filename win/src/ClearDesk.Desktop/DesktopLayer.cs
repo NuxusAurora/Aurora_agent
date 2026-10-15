@@ -322,7 +322,7 @@ public sealed partial class DesktopLayer
         var style = GetStyle(handle, -16).ToInt64();
         var parent = GetParent(handle);
         var extended = GetStyle(handle, -20).ToInt64();
-        return ClassName(parent) != HostClass && ((style & Popup) != 0 || (style & 0xC00000L) == 0xC00000L) && (style & Child) == 0 &&
+        return ClassName(parent) != HostClass && (style & Child) == 0 &&
             (extended & AppWindow) != 0 && (extended & ToolWindow) == 0 && IsWindowVisible(handle);
     }
     internal static string StandaloneDiagnostic(Window window)
