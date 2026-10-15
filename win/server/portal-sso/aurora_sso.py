@@ -166,6 +166,10 @@ def install(app, settings, db, session, rate, Problem, *, clock):
         content = result.content
         if area == 'client' and path == '' and result.status_code == 200:
             content = content.replace(b'/admin/logo.svg', b'/auth/logo.svg')
+        if area in ('client', 'admin') and path == '' and result.status_code == 200:
+            # The portal owns navigation back to the space, not gateway identity.
+            content = content.replace(b'</nav>',
+                '<a class="nav-item" href="/#showcase">返回 Aurora 空间</a></nav>'.encode(), 1)
         response = Response(content, status_code=result.status_code,
             headers={k:v for k,v in result.headers.items() if k.lower() in ('content-type','content-security-policy','x-content-type-options','referrer-policy')})
         response.headers['Cache-Control'] = 'no-store'

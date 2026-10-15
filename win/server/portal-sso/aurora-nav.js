@@ -8,6 +8,11 @@ export function createAuroraNavigation({api,getSession,showToast}) {
  const params=new URLSearchParams(location.search);let desktopRequest=params.get('aurora_request');
  if(!/^[A-Za-z0-9_-]{43}$/.test(desktopRequest||''))desktopRequest=null;
  const entryTarget=params.get('aurora_target');
+ // Consume the handoff in this history entry before leaving the space.
+ if(params.has('aurora_target')||params.has('aurora_request')){
+  params.delete('aurora_target');params.delete('aurora_request');
+  history.replaceState(history.state,'',location.pathname+(params.size?'?'+params:'')+location.hash);
+ }
  function message(error){return error?.message||'请求未完成，请重试。';}
  async function refresh(){
   const mine=++epoch;bound=false;isAdmin=false;admin.hidden=true;manage.title='';

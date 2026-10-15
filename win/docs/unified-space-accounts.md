@@ -1,5 +1,15 @@
 # Aurora空间唯一账号政策 · 2026-10-15
 
+## 空间返回与管理员指定 · 2026-10-15
+
+已修复显式`aurora_target`入口参数残留：导航初始化即从当前历史条目移除目标/桌面请求参数，保留其他查询和hash，当前页面仍可完成一次授权；浏览器返回或刷新不再重复跳转。门户代理为个人页和管理页现有导航补充固定`/#showcase`的「返回 Aurora 空间」链接。
+
+用户指定的已验证邮箱`nuxusaurora@gmail.com`已通过数据库精确查询映射至owner UUID；仅更新`PORTAL_OWNER_USER_ID`并重启门户，不修改账号、密码、会话或账本。线上内部身份接口实际返回administrator=true。部署脚本`win/server/portal-sso/deploy_navigation_return.py`持有既有发布锁，保留受限备份、失败回滚程序/配置；不要重复运行旧的账号清空脚本。成功回执在服务器`/var/backups/nuxus-homepage/space-return-owner-1792058151935632050/receipt.json`。
+
+验证：11项隔离门户SSO/身份测试通过（含两个页面固定返回入口）；`node --test win/server/portal-sso/test_navigation.cjs`通过返回/重载不重放专项；Edge `check_space_navigation.cjs <独立证据目录> --live`通过桌面/390px导航及实际goBack/reload回归，账号API模拟；`verify_navigation_return.py`线上只读验证管理员权威与公开静态版本通过。未代验本人真实登录会话，新增返回链接的真实账号页面视觉待本人确认。
+
+直接调用链解耦复查通过：门户仍独占身份与owner配置，导航仅清理自己的交接参数，代理仅追加固定同源返回链接；无新增网关反向依赖、共享状态或会话写入。
+
 最新客户端状态：1.0.10界面修复与自包含验收通过并已发布，包含空间8–128位恢复密码协议；以下“客户端暂缓”段落为当时记录，当前发布回执见[客户端界面修复与发布](client-ui-release-20261015.md)。实际安装仍由用户手动更新。
 
 用户要求取消独立Aurora账号，并确认当前没有正式用户、允许清空内测数据；不执行账号绑定或额度迁移。本文替代旧[空间SSO绑定方案](plans/aurora-space-sso.md)的身份政策。

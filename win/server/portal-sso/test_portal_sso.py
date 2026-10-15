@@ -41,8 +41,8 @@ class SsoTests(unittest.TestCase):
                 return httpx.Response(200,json={'redirect':'/client/'},headers={'set-cookie':'aurora_client=fixture; Secure; HttpOnly; Path=/'})
         if path.endswith('/session'):
             return httpx.Response(200,json={'account_id':self.gateway_id,'username':self.gateway_user,'csrf':'native-csrf'})
-        if path == '/client/':
-            return httpx.Response(200,text='<html><script src="/auth/client.js"></script><img src="/admin/logo.svg"></html>',headers={'content-type':'text/html','content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'"})
+        if path in ('/client/', '/admin/'):
+            return httpx.Response(200,text='<html><nav></nav><script src="/auth/client.js"></script><img src="/admin/logo.svg"></html>',headers={'content-type':'text/html','content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'"})
         return httpx.Response(200,json={'ok':True})
 
     def signin(self, verified=True, owner=False):
@@ -110,5 +110,13 @@ class SsoTests(unittest.TestCase):
         self.assertEqual(self.seen[-1].headers['origin'],'http://127.0.0.1:5286')
         self.assertEqual(self.seen[-1].headers['x-csrf-token'],'native-csrf')
         self.assertNotIn('authorization',self.seen[-1].headers)
+
+    def test_account_pages_have_fixed_space_return(self):
+        self.signin(owner=True);self.admin=True
+        for path in ('/client/', '/admin/'):
+            response=self.client.get(path)
+            self.assertEqual(response.status_code,200)
+            self.assertIn('href="/#showcase">返回 Aurora 空间</a>',response.text)
+            self.assertEqual(response.headers['cache-control'],'no-store')
 
 if __name__ == '__main__': unittest.main()

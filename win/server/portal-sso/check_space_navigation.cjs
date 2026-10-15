@@ -42,6 +42,12 @@ const {chromium}=require(process.env.AURORA_PLAYWRIGHT||'playwright');
  await page.screenshot({path:path.join(cache,'navigation-desktop.png'),fullPage:true});
  await page.setViewportSize({width:390,height:844});await page.locator('#sidebar-open').click();await page.screenshot({path:path.join(cache,'navigation-mobile.png'),fullPage:true});
  await page.getByRole('button',{name:'Aurora后台',exact:true}).click();await page.waitForURL('**/aurora/sso?**');assert.equal(lastTarget,'admin');
+ await page.goto('https://nuxusaurora.cn/?aurora_target=client');
+ await page.locator('#enter-site').click();await page.waitForURL('**/aurora/sso?**');
+ await page.goBack();await page.waitForURL('https://nuxusaurora.cn/#showcase');
+ await page.reload();assert(!page.url().includes('aurora_target'));
+ await page.locator('#enter-site').click();await page.locator('#dashboard').waitFor({state:'visible'});
+ assert(!page.url().includes('/aurora/sso'));
  assert.deepEqual(errors,[]);
  console.log('PASS browser: guest read-only, space-only SSO without binding, admin-only entry, desktop/mobile render, no page errors. Simulated account APIs.');
  }finally{await browser.close();}
