@@ -148,10 +148,10 @@
           <Grid x:Name="VariantPicker" Margin="0,0,0,14" AutomationProperties.Name="Aurora 模式">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="74"/><ColumnDefinition Width="36"/></Grid.ColumnDefinitions>
             <RadioButton x:Name="LightVariant" GroupName="AuroraVariant" Style="{StaticResource VariantChoice}" Margin="0,0,3,0" Checked="Variant_OnChecked" AutomationProperties.Name="Aurora-light" AutomationProperties.HelpText="使用三角标志。">
-              <StackPanel Orientation="Horizontal"><Viewbox Width="18" Height="18" Margin="0,0,5,0"><Grid Width="32" Height="32"><Path Data="{StaticResource LightMarkGeometry}" Fill="{DynamicResource AgentAccent}"/></Grid></Viewbox><TextBlock Text="Aurora-light" VerticalAlignment="Center"/></StackPanel>
+              <StackPanel Orientation="Horizontal"><Viewbox Width="14" Height="14" Margin="0,0,3,0"><Grid Width="32" Height="32"><Path Data="{StaticResource LightMarkGeometry}" Fill="{DynamicResource AgentAccent}"/></Grid></Viewbox><TextBlock Text="Aurora-light" FontSize="11" VerticalAlignment="Center"/></StackPanel>
             </RadioButton>
             <RadioButton x:Name="ProVariant" Grid.Column="1" GroupName="AuroraVariant" Style="{StaticResource VariantChoice}" Margin="3,0,0,0" Checked="Variant_OnChecked" AutomationProperties.Name="Aurora-pro" AutomationProperties.HelpText="使用六角太阳标志。">
-              <StackPanel Orientation="Horizontal"><Viewbox Width="18" Height="18" Margin="0,0,5,0"><Grid Width="32" Height="32"><Path Data="{StaticResource ProMarkGeometry}" Fill="{DynamicResource AgentAccent}"/></Grid></Viewbox><TextBlock Text="Aurora-pro" VerticalAlignment="Center"/></StackPanel>
+              <StackPanel Orientation="Horizontal"><Viewbox Width="14" Height="14" Margin="0,0,3,0"><Grid Width="32" Height="32"><Path Data="{StaticResource ProMarkGeometry}" Fill="{DynamicResource AgentAccent}"/></Grid></Viewbox><TextBlock Text="Aurora-pro" FontSize="11" VerticalAlignment="Center"/></StackPanel>
             </RadioButton>
             <Button x:Name="MoreFunctions" Grid.Column="2" Content="更多功能" Margin="4,0,0,0" Height="36" Click="MoreFunctions_OnClick" AutomationProperties.Name="更多功能">
               <Button.Style><Style TargetType="Button" BasedOn="{StaticResource MoreButton}"><Style.Triggers>
