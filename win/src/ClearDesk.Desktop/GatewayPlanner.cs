@@ -143,6 +143,7 @@ public sealed class GatewayPlanner : IPlanner
                 if (_tools is null || history.Any(turn => turn.Results.Any(value => !value.Success)))
                     throw new InvalidOperationException("AI工具回路未完成，剩余计划未执行。已完成的系统操作可能保留。");
                 LocalTools.ValidateCalls(calls);
+                if (input.NativeToolsAvailable) AgentRolePolicy.ValidateTools(input.Variant, calls);
                 if (calls.Any(call => !ids.Add(call.Id))) throw new InvalidDataException("AI重复返回已执行的工具身份，未重放操作。");
                 var outputs = new List<LocalToolResult>();
                 foreach (var call in calls)
@@ -160,6 +161,7 @@ public sealed class GatewayPlanner : IPlanner
                 history.Add(new(calls, [.. outputs], result.ProviderContinuation));
                 LocalTools.ValidateHistory([.. history]);
             }
+            if (input.NativeToolsAvailable) AgentRolePolicy.ValidatePlan(input.Variant, result.Plan);
             var failedTool = history.SelectMany(turn => turn.Results).FirstOrDefault(value => !value.Success);
             if (failedTool is not null)
                 throw new InvalidOperationException(failedTool.Output + "\n剩余计划未执行；已完成的系统操作可能保留。");

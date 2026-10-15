@@ -22,6 +22,12 @@ if (args is ["--portal-sso", var ssoDirectory])
     File.WriteAllText(Path.Combine(ssoDirectory,"sso-results.json"),JsonSerializer.Serialize(new { passed=checks.Count,checks }));return;
 }
 if (args is ["--export-chat-requests", var chatDirectory]) { await ChatReplyChecks.ExportAsync(chatDirectory); return; }
+if (args is ["--roles", var roleDirectory])
+{
+    var count = 0;
+    await CreationGatewayChecks.Run(roleDirectory, (ok, label) => { if (!ok) throw new Exception(label); count++; Console.WriteLine("PASS " + label); });
+    Console.WriteLine($"{count} role and creation checks passed; mock provider only."); return;
+}
 if (args is ["--verify-chat-replies", var chatResults]) { ChatReplyChecks.Verify(chatResults); return; }
 if (args is ["--streaming", var streamDirectory])
 {

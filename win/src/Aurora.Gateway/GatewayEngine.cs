@@ -55,7 +55,7 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
                         new { type = "image_url", image_url = new { url = "data:" + result.Image!.MediaType + ";base64," + result.Image.Base64, detail = "high" } }
                     } });
             }
-            var definitions = request.NativeToolsAvailable ? NativeToolCatalog.DefinitionsFor(request.DesktopCreationAvailable, request.BrowserToolsAvailable, request.VisualToolsAvailable, request.TaskExecutionAvailable, request.DesktopOrganizationAvailable, request.WorkToolsAvailable) : new[] { LocalTools.Definition };
+            var definitions = request.NativeToolsAvailable ? NativeToolCatalog.DefinitionsFor(request.DesktopCreationAvailable, request.BrowserToolsAvailable, request.VisualToolsAvailable, request.TaskExecutionAvailable, request.DesktopOrganizationAvailable, request.WorkToolsAvailable, request.Variant) : new[] { LocalTools.Definition };
             // Byte count is a conservative input bound, including JSON/schema/context;
             // leave extra headroom for provider message framing. No client-supplied usage.
             // Base64 transport bytes are not text tokens. DeepSeek documents <=1024 tokens/image.
@@ -128,6 +128,7 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
             if (finish.GetString() == "tool_calls" && toolsEnabled && answer.TryGetProperty("tool_calls", out var calls))
             {
                 var parsed = LocalTools.Parse(calls);
+                if (request.NativeToolsAvailable) AgentRolePolicy.ValidateTools(request.Variant, parsed);
                 NativeToolCatalog.ValidateMode(parsed, request.NativeToolsAvailable, request.DesktopCreationAvailable, request.BrowserToolsAvailable, request.VisualToolsAvailable, request.TaskExecutionAvailable, request.DesktopOrganizationAvailable, request.WorkToolsAvailable);
                 var previousIds = request.ToolHistory?.SelectMany(turn => turn.Calls).Select(call => call.Id).ToHashSet(StringComparer.Ordinal);
                 if (parsed.Any(call => previousIds?.Contains(call.Id) == true)) throw new InvalidDataException("AI重复请求已经执行的工具。");
@@ -144,6 +145,7 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
             var parsedPlan = request.UserMemoryAvailable ? (parsedMemory.Plan, parsedMemory.Complete) :
                 request.TaskExecutionAvailable ? GatewayValidation.TaskPlan(content.GetString()!) : (GatewayValidation.Plan(content.GetString()!), true);
             var plan = parsedPlan.Item1;
+            if (request.NativeToolsAvailable) AgentRolePolicy.ValidatePlan(request.Variant, plan);
             if (!request.DesktopCreationAvailable && plan.Actions.Any(action => ClearDesk.Core.Actions.CreationKinds.Contains(action.Kind)))
                 throw new InvalidDataException("客户端没有声明自制桌面能力。");
             timeout.Token.ThrowIfCancellationRequested();

@@ -1,5 +1,7 @@
 # 运行说明
 
+- Light/Pro独立数据、角色与验证入口见[模式隔离](docs/light-pro-isolation.md)。新数据分别在`%LOCALAPPDATA%/ClearDesk/light/`和`pro/`，旧根目录数据保留。
+
 <!-- aurora-pro-work:start -->
 Pro完整任务/Word、Excel、PPT成果及「更多功能→个性化」的入口、源码、独立复建和验收见[工作能力验证](docs/pro-work-verification.md)。本功能尚未部署网关或替换现用客户端。
 <!-- aurora-pro-work:end -->

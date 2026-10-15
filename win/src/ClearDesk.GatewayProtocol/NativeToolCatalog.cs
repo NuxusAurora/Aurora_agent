@@ -57,7 +57,8 @@ public static partial class NativeToolCatalog
     public static bool Contains(string name) => All.Any(tool => tool.Name == name);
     public static readonly string[] DesktopCreationTools = ["search_wallpapers", "download_image", "image_info", "view_image", "analyze_wallpaper", "set_wallpaper"];
     public static object[] Definitions => DefinitionsFor(false);
-    public static object[] DefinitionsFor(bool desktopCreation, bool browser = false, bool visual = false, bool task = false, bool organization = false, bool work = false) => All.Where(tool =>
+    public static object[] DefinitionsFor(bool desktopCreation, bool browser = false, bool visual = false, bool task = false, bool organization = false, bool work = false, string? variant = null) => All.Where(tool =>
+        (variant is null || AgentRolePolicy.AllowsTool(variant, tool.Name)) &&
         (work || !IsWork(tool.Name)) && (desktopCreation || !DesktopCreationTools.Contains(tool.Name)) && (organization || !IsOrganization(tool.Name)) && (browser || !IsBrowser(tool.Name)) && (visual || !IsVisual(tool.Name)) && (task || !IsTask(tool.Name))).Select(tool => (object)new
     {
         type = "function", function = new

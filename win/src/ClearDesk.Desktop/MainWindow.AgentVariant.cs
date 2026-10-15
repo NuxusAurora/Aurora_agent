@@ -46,15 +46,17 @@ public partial class MainWindow
         if (IsBusy) { RefreshAgentVariant(); return; }
         try
         {
+            var publishMode = PrepareAgentMode(target);
             _variants.Select(target);
+            publishMode?.Invoke();
             StopTypingMotion();
             StopMessageMotion();
             ResetMark();
             StartVariantMotion(animate);
             ApplyVariantWindowSize(animate);
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        { ShowExternalError("暂时无法保存模式选择，请稍后再试。"); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
+        { ShowExternalError("暂时无法切换模式；当前记录保留，请稍后再试。"); }
         RefreshAgentVariant();
         QueueMessageRefresh();
     }
