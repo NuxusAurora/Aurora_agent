@@ -58,7 +58,8 @@ internal static class AgentVariantProbe
                 Require(main.InputRow.ActualHeight >= main.AgentMark.ActualHeight && (clip is null || clip.Bounds.Contains(new Rect(main.MarkToggle.RenderSize))), "底部图标仍被输入行裁切。");
             }
             ScaleTransform[] scales = [main.CenterScale, main.TopFootScale, main.RightFootScale, main.LeftFootScale, main.UpperRightRayScale, main.BottomRayScale, main.UpperLeftRayScale];
-            bool Clean() => main.VariantMotionClean && main.MessageMotionClean && !main.ThinkingRotation.HasAnimatedProperties && main.ThinkingRotation.Angle == 0 && scales.All(scale => !scale.HasAnimatedProperties && scale.ScaleX == 1 && scale.ScaleY == 1);
+            bool Clean() => main.VariantMotionClean && main.MessageMotionClean && !main.ProClickRotation.HasAnimatedProperties && main.ProClickRotation.Angle == 0
+                && !main.ThinkingRotation.HasAnimatedProperties && main.ThinkingRotation.Angle == 0 && scales.All(scale => !scale.HasAnimatedProperties && scale.ScaleX == 1 && scale.ScaleY == 1);
             async Task SettleVariant()
             {
                 for (var attempt = 0; main.IsVariantTransitioning && attempt < 70; attempt++) await Task.Delay(20);
@@ -114,7 +115,7 @@ internal static class AgentVariantProbe
             var data = Path.Combine(output, "data");
             await Render("light-compact");
             UnclippedMark();
-            Require(main.SelectedVariant == AgentVariant.Light && Rays() == 3 && main.PresentedHeight == 44 && !main.VariantPicker.IsVisible, "默认图标或紧凑入口改变。");
+            Require(main.SelectedVariant == AgentVariant.Light && Rays() == 3 && main.PresentedHeight == 52 && main.InputRow.ActualHeight == 36 && !main.VariantPicker.IsVisible, "默认图标、52高紧凑入口或36高输入行改变。");
             Toggle(); await Task.Delay(400); await Render("light-chat");
             Require(main.VariantPicker.IsVisible && main.LightVariant.IsChecked == true && main.ProVariant.IsChecked == false && main.HistoryEmpty.IsVisible, "空聊天里没有模式选择。");
             main.Request.Text = "保留我的草稿";
@@ -125,9 +126,20 @@ internal static class AgentVariantProbe
             Require(new AgentVariantPreferences(data).Current == AgentVariant.Pro && File.ReadAllText(Path.Combine(data, "agent-variant.txt")) == "pro", "选择没有持久化或保存了供应商信息。");
             var native = new { pro_standalone = DesktopLayer.VerifyStandalone(main) };
             Require(native.pro_standalone, "Pro 没有切换为独立原生窗口。");
+            var proWindowState = main.WindowState;
             Toggle(); await Task.Delay(100);
-            Require(main.WindowState == WindowState.Minimized && main.SelectedVariant == AgentVariant.Pro && Rays() == 6 && Clean(), "Pro 标志没有按普通窗口最小化。");
-            main.WindowState = WindowState.Normal; await Task.Delay(100); await Render("pro-restored");
+            Require(main.WindowState == proWindowState && main.IsVisible && main.HistoryExpanded && main.SelectedVariant == AgentVariant.Pro && Rays() == 6
+                && (!SystemParameters.ClientAreaAnimation || main.ProClickRotation.HasAnimatedProperties && main.ProClickRotation.Angle > 0), "Pro 标志未旋转或改变了窗口/聊天状态。");
+            for (var attempt = 0; main.ProClickRotation.HasAnimatedProperties && attempt < 60; attempt++) await Task.Delay(20);
+            await Render();
+            Require(Clean(), "Pro 点击旋转结束后遗留时钟或角度。");
+            SystemCommands.MinimizeWindow(main);
+            for (var attempt = 0; main.WindowState != WindowState.Minimized && attempt < 40; attempt++) await Task.Delay(25);
+            Require(main.WindowState == WindowState.Minimized && main.SelectedVariant == AgentVariant.Pro && Rays() == 6 && Clean()
+                && main.Request.Text == "保留我的草稿" && main.HistoryExpanded, "Pro 原生最小化改变了模式、草稿或动画状态。");
+            main.WindowState = proWindowState; await Task.Delay(100); await Render("pro-restored");
+            Require(main.WindowState == proWindowState && main.IsVisible && main.Request.Text == "保留我的草稿" && main.HistoryExpanded,
+                "Pro 原生最小化后未还原窗口、草稿或聊天状态。");
             UnclippedMark();
             main.Request.Clear();
             main.ShowExternalError("保留这条历史。"); await Render();
@@ -148,8 +160,10 @@ internal static class AgentVariantProbe
             Require(Rays() == 3 && main.VariantMotionClean, "减少动画没有立即采用最终形态。");
             main.Request.Text = string.Concat(Enumerable.Repeat("很长的草稿。", 14));
             main.ProVariant.IsChecked = true; await Task.Delay(250);
+            var switchingWindowState = main.WindowState;
             Toggle(); await Task.Delay(100); await Render();
-            Require(main.WindowState == WindowState.Minimized && main.HistoryExpanded && !main.MessageRotation.HasAnimatedProperties, "最小化时中心提示抢占了模式切换。");
+            Require(main.WindowState == switchingWindowState && main.IsVisible && main.HistoryExpanded && !main.MessageRotation.HasAnimatedProperties
+                && !main.ProClickRotation.HasAnimatedProperties && main.ProClickRotation.Angle == 0, "切换途中点击标志改变窗口或抢占了模式切换。");
             if (SystemParameters.ClientAreaAnimation) Require(main.IsVariantTransitioning, "开合聊天提前中断了模式切换。");
             UnclippedMark();
             main.WindowState = WindowState.Normal; await SettleVariant(); main.Request.Clear();
@@ -213,6 +227,9 @@ internal static class AgentVariantProbe
                 rapid_reversal_keeps_displayed_values = true, reduced_motion_finishes_immediately = true,
                 request_interrupts_switch = true,
                 chat_toggle_preserves_switch_and_fixed_center = true,
+                compact_height = 52, input_row_height = 36,
+                pro_mark_rotates_without_minimizing = true, pro_click_clock_removed = true,
+                native_minimize_preserves_mode_draft_and_history = true,
                 bottom_mark_unclipped_in_compact_and_chat = true,
                 backend = "synthetic planner; production uses configured Aurora gateway"
             }, JsonData.Options));

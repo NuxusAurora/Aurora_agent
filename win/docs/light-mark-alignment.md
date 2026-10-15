@@ -13,3 +13,11 @@ MainWindow.xaml / MainWindow.ProLayout.cs 将标志按钮垂直居中。Light �
 InputProbe改为累积相邻采样的有向角位移并要求向前至少720度；保留160帧、缩放周期、速度变化、收尾、取消和退出清理检查，额外覆盖整圈同角度、停转、反转三组样本。`thinking-frames.json`在断言前保存，后续失败可直接检查采样。运行入口仍为`--message-smoke <独立目录>`；实际应用动画、Light居中和数据格式不变。
 
 解耦复查：通过，仅InputProbe及其现有message验收调用链。新增计算为无状态纯函数；采样文件仅写入显式验收输出目录，正常运行无新依赖、反射、时钟控制或事件订阅。功能验收结果见`artifacts/thinking-animation`，旧variant-smoke保留项不在本次范围。
+
+## 模式验收契约同步（2026-10-15）
+
+用户要求继续处理剩余模式断言。来源提交`1c0d053`及[头像与点击契约](avatar-layout-verification.md)已将Light高度从44改为52、输入行改为36，并把Pro标志从最小化改为独立720ms旋转；旧AgentVariantProbe未同步。正式客户端的旧探针复现高度失败，前次仅校正高度后的Pro断言失败证据也保留在`artifacts/light-mark-center`。
+
+AgentVariantProbe现明确验收52/36尺寸、点击Pro标志不改变窗口/聊天且确有旋转、结束释放ProClickRotation、原生SystemCommands.MinimizeWindow保持模式/草稿/历史、切换途中点击不叠加旋转。原有3/6角块、持久化、快速反向、减少动画、请求禁用、同步缩放、取消、托盘恢复及关闭清理检查保留。完整`--variant-smoke`和`--light-mark-smoke`已通过；JSON/PNG证据在`artifacts/variant-contract`。上文两项旧variant-smoke保留项已解决。
+
+解耦复查通过：仅验收代码及契约文档变化；探针使用既有点击事件和原生窗口命令，生产窗口、动画时钟、偏好保存及资源生命周期未改动。Clean检查补充独立Pro点击旋转，防止模式/退出清理漏检；无新运行时依赖。
