@@ -70,7 +70,7 @@ public partial class App : Application
         var messageTest = tokenReminderTest || startupTest || typingTest || variantTest || dockIconTest || connectionTest || e.Args.Length == 2 && e.Args[0] is "--message-smoke" or "--message-close-smoke";
         var probeSuffix = messageTest ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(e.Args[1]))))[..12] : "";
         _instance = new Mutex(true, dockHitTest ? "Local\\ClearDeskDockHitProbe" : messageTest ? "Local\\ClearDeskMessageProbe-" + probeSuffix : "Local\\ClearDeskDesktopAgent", out var first);
-        if (!first) { MessageBox.Show("Aurora已经在运行，请从任务栏打开。", "Aurora"); Shutdown(); return; }
+        if (!first) { MessageBox.Show("Aurora已经在运行，请从任务栏或系统托盘打开。", "Aurora"); Shutdown(); return; }
         try
         {
             var work = SystemParameters.WorkArea;

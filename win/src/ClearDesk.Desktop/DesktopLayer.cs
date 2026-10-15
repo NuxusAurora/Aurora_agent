@@ -192,7 +192,9 @@ public sealed partial class DesktopLayer
             SetRegion(window, host, true);
             return;
         }
-        if (host.ViewportHeight is null || !IsWindowVisible(host.Standalone ? new WindowInteropHelper(window).Handle : host.Handle))
+        // A tray-hidden ordinary window still owns a valid surface. Background
+        // messages may finish layout/clip updates without making it visible.
+        if (host.ViewportHeight is null || !host.Standalone && !IsWindowVisible(host.Handle))
             throw new InvalidOperationException("组件没有可见的桌面容器。");
         if (!double.IsFinite(height) || height <= host.Inset * 2 || height > window.Height + 0.01)
             throw new ArgumentOutOfRangeException(nameof(height));

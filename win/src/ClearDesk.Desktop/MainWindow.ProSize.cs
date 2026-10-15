@@ -39,7 +39,7 @@ public partial class MainWindow
     }
     private IntPtr VariantWindowHook(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        const int systemCommand = 0x0112, close = 0xF060, exitSizeMove = 0x0232;
+        const int exitSizeMove = 0x0232;
         if (message == exitSizeMove && HasProSizing && WindowState == WindowState.Normal)
         {
             try
@@ -50,9 +50,6 @@ public partial class MainWindow
             }
             catch (Exception error) { ShowExternalError("窗口尺寸未保存：" + error.Message); }
         }
-        if (message != systemCommand || (wParam.ToInt64() & 0xFFF0) != close || SelectedVariant != AgentVariant.Pro) return IntPtr.Zero;
-        handled = true;
-        ExitProToLight(false);
         return IntPtr.Zero;
     }
     private void ApplyVariantWindowSize(bool animate = false)

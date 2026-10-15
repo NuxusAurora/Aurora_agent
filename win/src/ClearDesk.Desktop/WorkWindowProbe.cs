@@ -95,6 +95,9 @@ internal static class WorkWindowProbe
         var variants = new AgentVariantPreferences(data);
         var planner = new NoPlanner();
         var main = new MainWindow(new ClearDesk.Core.DesktopController(new(1, 0, []), screen, new StateStore(data, screen), host, new NoExternal()), host, planner, screen, "", variants);
+        // These fixtures are driven programmatically, not by the user's keyboard.
+        main.PreviewTextInput += (_, e) => e.Handled = true;
+        main.PreviewKeyDown += (_, e) => e.Handled = true;
         try
         {
             main.BindProWindowSize(new(data, "pro-chat"));
@@ -106,6 +109,7 @@ internal static class WorkWindowProbe
             main.Show(); layer.AttachStandalone(main, main.Left, main.Top, main.PresentedHeight);
             main.BindSurfaceResize((width, height, x, y) => layer.ResizeSurface(main, width, height, x, y));
             main.BindVariantHost(standalone => layer.SetStandalone(main, standalone));
+            using var tray = new TrayIconHost(main, () => main.Close());
             main.BindInputReveal(height =>
             {
                 if (main.PresentedWidth > main.Width || height > main.Height)
@@ -274,16 +278,25 @@ internal static class WorkWindowProbe
             check(Math.Abs(main.Width - width) < 1 && Math.Abs(main.PresentedHeight - main.WindowClientArea.ActualHeight) < 1 && layer.IsStandalone(main) &&
                 restoredProBounds == resizedProBounds,
                 $"returning to Pro animates to its saved independent size and screen anchor: original={resizedProBounds}, restored={restoredProBounds}, logical=({main.Left},{main.Top})");
+            main.PinWindow.IsChecked = true;
+            main.PinWindow.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             using (var closeTrace = new NativeBoundsTrace(main))
             {
                 SendMessage(new System.Windows.Interop.WindowInteropHelper(main).Handle, 0x0112, new IntPtr(0xF060), IntPtr.Zero);
-                closeTrace.CheckLight(main, output, "close-pro-light", check);
+                closeTrace.Save(Path.Combine(output, "close-pro-tray-bounds.json"));
+                check(!main.IsVisible && !DesktopLayer.IsWindowVisible(new System.Windows.Interop.WindowInteropHelper(main).Handle) && tray.IsVisible &&
+                    main.SelectedVariant == AgentVariant.Pro && ShellDesktopIcons.Bounds(new System.Windows.Interop.WindowInteropHelper(main).Handle) == resizedProBounds &&
+                    main.Request.Text == "保留这份草稿" && new AgentVariantPreferences(data).Current == AgentVariant.Pro,
+                    "native close hides Pro to a live tray without shrinking, changing mode or losing draft");
+                check(closeTrace.Bounds.All(bounds => bounds == resizedProBounds), "native close never resizes Pro before hiding to tray");
             }
-            check(main.SelectedVariant == AgentVariant.Light && !main.IsVariantSizeTransitioning, "native system close returns immediately to Light");
-            await WaitForVariantSizeAsync(main);
-            check(main.Width == 360 && main.PresentedHeight == 44 && layer.IsStandalone(main) && layer.SurfaceViewportBounds(main) == originalLightBounds,
-                "system close exits the normal Pro app surface to the correctly anchored Light window");
-            main.ProVariant.IsChecked = true; await WaitForVariantSizeAsync(main);
+            tray.ShowWindow(); await Task.Delay(100);
+            check(main.IsVisible && DesktopLayer.VerifyStandalone(main) && main.SelectedVariant == AgentVariant.Pro && main.Topmost &&
+                (DesktopLayer.GetStyle(new System.Windows.Interop.WindowInteropHelper(main).Handle, -20).ToInt64() & 8) != 0 &&
+                ShellDesktopIcons.Bounds(new System.Windows.Interop.WindowInteropHelper(main).Handle) == resizedProBounds,
+                "tray show restores the same Pro window, native pinning and screen anchor");
+            main.PinWindow.IsChecked = false;
+            main.PinWindow.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             main.ProExit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             check(main.SelectedVariant == AgentVariant.Light && !main.IsVariantSizeTransitioning, "legacy close action also returns immediately to Light");
             await WaitForVariantSizeAsync(main);
@@ -302,6 +315,12 @@ internal static class WorkWindowProbe
             check(main.WindowState == WindowState.Maximized && DesktopLayer.IsZoomed(new System.Windows.Interop.WindowInteropHelper(main).Handle) &&
                 Math.Abs(main.PresentedHeight - main.WindowClientArea.ActualHeight) < 1, "reopening Pro restores its native maximized state and client layout");
             SystemCommands.CloseWindow(main); await Task.Delay(100);
+            check(!main.IsVisible && tray.IsVisible && main.WindowState == WindowState.Maximized && main.SelectedVariant == AgentVariant.Pro,
+                "maximized Pro closes to tray without restoring or shrinking first");
+            tray.ShowWindow(); await Task.Delay(100);
+            check(main.IsVisible && main.WindowState == WindowState.Maximized && DesktopLayer.IsZoomed(new System.Windows.Interop.WindowInteropHelper(main).Handle),
+                "tray restoration preserves maximized Pro");
+            main.LightVariant.IsChecked = true;
             var invalidPinRoot = Path.Combine(output, "pin-not-directory");
             File.WriteAllText(invalidPinRoot, "fixture");
             var invalidPin = new WindowPinPreferences(invalidPinRoot);
@@ -310,6 +329,18 @@ internal static class WorkWindowProbe
             main.PinWindow.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             check(!main.Topmost && !main.PinWindow.IsChecked && !invalidPin.IsPinned,
                 "a failed pin preference save preserves the previous native and menu state");
+            main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            SystemCommands.CloseWindow(main); await Task.Delay(400);
+            check(!main.IsVisible && tray.IsVisible && main.SelectedVariant == AgentVariant.Light && main.ChatBoundsMotionClean,
+                "Light can hide to tray during content animation without resurfacing or invalidating its clip");
+            tray.ShowWindow(); await Task.Delay(100);
+            check(main.IsVisible && DesktopLayer.VerifyStandalone(main), "tray also restores the existing Light window");
+            var closed = false;
+            main.Closed += (_, _) => closed = true;
+            tray.ShowWindow();
+            tray.ExitApplication(); await Task.Delay(100);
+            check(closed && !main.IsVisible && !tray.IsVisible,
+                "explicit tray exit closes the window, disposes the icon and prevents queued restore from reviving it");
         }
         finally { main.Close(); }
     }

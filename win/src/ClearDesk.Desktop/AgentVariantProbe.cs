@@ -18,6 +18,9 @@ internal static class AgentVariantProbe
         Directory.CreateDirectory(output);
         try
         {
+            using var tray = new TrayIconHost(main, () => main.Close());
+            main.PreviewTextInput += (_, e) => e.Handled = true;
+            main.PreviewKeyDown += (_, e) => e.Handled = true;
             void Require(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
             async Task Render(string? name = null)
             {
@@ -154,9 +157,15 @@ internal static class AgentVariantProbe
             Require(!main.IsBusy && main.LightVariant.IsEnabled && main.ProVariant.IsEnabled && Clean(), "取消后切换未恢复或遗留新角块动画。");
             var exitPending = main.RunRequestAsync("等待"); await Task.Delay(250);
             SystemCommands.CloseWindow(main);
-            await exitPending; await SettleVariant();
-            Require(main.SelectedVariant == AgentVariant.Light && !main.IsBusy && main.VariantMotionClean, "Pro 忙碌时点击关闭没有取消请求并回到 Light。");
-            main.ProVariant.IsChecked = true; await SettleVariant();
+            await Task.Delay(150);
+            Require(!main.IsVisible && tray.IsVisible && main.SelectedVariant == AgentVariant.Pro && main.IsBusy && !exitPending.IsCompleted,
+                "Pro 忙碌时点击×没有隐藏到托盘，或错误取消了后台请求。");
+            tray.ShowWindow(); await Task.Delay(100);
+            Require(main.IsVisible && main.IsBusy && main.SelectedVariant == AgentVariant.Pro,
+                "托盘没有恢复仍在执行的同一Pro窗口。");
+            await main.RunRequestAsync("取消"); await exitPending; await SettleVariant();
+            Require(!main.IsBusy && main.SelectedVariant == AgentVariant.Pro && main.VariantMotionClean,
+                "托盘恢复后不能显式取消后台请求。");
             main.LightVariant.IsChecked = true;
             Require(main.WindowStyle == WindowStyle.None && !main.IsVariantSizeTransitioning, "返回 Light 仍有窗口变形动画。");
             main.ProVariant.IsChecked = true;
