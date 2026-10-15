@@ -65,6 +65,47 @@ internal static class TypingMotionProbe
             }
             await Render("idle");
             await ThinkingStopProbe.RunAsync(output, main);
+            if (SystemParameters.ClientAreaAnimation)
+            {
+                foreach (var variant in new[] { AgentVariant.Light, AgentVariant.Pro })
+                {
+                    main.SelectAgentVariant(variant, false);
+                    main.Request.Clear(); main.Request.Focus();
+                    Type("连续发送"); await Task.Delay(100);
+                    var angle = main.TypingRotation.Angle;
+                    var speed = main.TypingSpeed;
+                    Check(speed > 0 && angle > 0, variant + " has moving input before submit");
+                    var pendingSubmit = main.RunRequestAsync("等待");
+                    Check(Math.Abs(main.ThinkingRotation.Angle - angle) < .01 && main.TypingMotionClean,
+                        variant + " submit transfers current pose without snapping upright");
+                    var samples = new List<object>();
+                    var clock = Stopwatch.StartNew(); var previousTime = 0d;
+                    var previousAngle = main.ThinkingRotation.Angle;
+                    var peak = 0d; var tailDistance = 0d; var tailTime = 0d;
+                    for (var i = 0; i < 52; i++)
+                    {
+                        await Task.Delay(20);
+                        var now = clock.Elapsed.TotalSeconds;
+                        var current = main.ThinkingRotation.Angle;
+                        var velocity = (current - previousAngle) / (now - previousTime);
+                        Check(current >= previousAngle, variant + " submit continues forward frame " + i);
+                        if (now < .4) peak = Math.Max(peak, velocity);
+                        if (previousTime > .9) { tailDistance += current - previousAngle; tailTime += now - previousTime; }
+                        samples.Add(new { seconds = now, angle = current, velocity });
+                        previousAngle = current; previousTime = now;
+                    }
+                    // WPF's render clock and Task.Delay do not tick in lockstep;
+                    // measure the tail over a window rather than one frame.
+                    var tail = tailDistance / tailTime;
+                    File.WriteAllText(Path.Combine(output, "submit-" + variant + ".json"),
+                        JsonSerializer.Serialize(new { initial_speed = speed, peak, tail, samples }, JsonData.Options));
+                    Check(peak > speed * 1.8 && peak > 500 && tail > 30 && tail < 160,
+                        variant + " submit accelerates then returns to normal thinking speed");
+                    await main.RunRequestAsync("取消"); await pendingSubmit;
+                    Check(main.TypingMotionClean && !main.IsThinking && !main.ThinkingRotation.HasAnimatedProperties,
+                        variant + " cancel releases submission animation");
+                }
+            }
             main.Request.Focus();
             Check(main.Request.IsKeyboardFocusWithin, "actual desktop input owns keyboard focus");
             main.SelectAgentVariant(AgentVariant.Light, false);
@@ -138,7 +179,8 @@ internal static class TypingMotionProbe
             main.Request.Focus(); Type("v"); await Task.Delay(100);
             await Render("before-close");
             main.Closed += (_, _) => File.WriteAllText(Path.Combine(output, "typing-close.json"), JsonSerializer.Serialize(new { passed = main.TypingMotionClean, typing_timer_released = main.TypingMotionClean }, JsonData.Options));
-            File.WriteAllText(Path.Combine(output, "typing-smoke.json"), JsonSerializer.Serialize(new { passed = true, count = checks.Count, system_animation = SystemParameters.ClientAreaAnimation, checks, frames, native = DesktopLayer.Verify(main) }, JsonData.Options));
+            File.WriteAllText(Path.Combine(output, "typing-smoke.json"), JsonSerializer.Serialize(new { passed = true, count = checks.Count, system_animation = SystemParameters.ClientAreaAnimation, checks, frames,
+                native = DesktopLayer.VerifyStandalone(main) ? (object)new { standalone = true, diagnostic = DesktopLayer.StandaloneDiagnostic(main) } : DesktopLayer.Verify(main) }, JsonData.Options));
             main.Close();
         }
         catch (Exception error)

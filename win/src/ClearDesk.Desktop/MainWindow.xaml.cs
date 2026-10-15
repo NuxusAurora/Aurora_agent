@@ -72,7 +72,6 @@ public partial class MainWindow : Window
         RecordIdleHintActivity();
         CompleteStartupMotion(false);
         DismissStartupWelcome();
-        StopTypingMotion();
         text = text.Trim();
         if (text.Length == 0) return (null, null);
         if (_recoveryOpen) { ShowExternalError("请先关闭恢复窗口，再执行新的操作。"); return (null, null); }
@@ -178,19 +177,27 @@ public partial class MainWindow : Window
     private string WithToolResults(string message) => string.Join(Environment.NewLine, new[] { _planner.ToolExecutionSummary, message }.Where(value => !string.IsNullOrWhiteSpace(value)));
     private void StartThinking()
     {
+        // Transfer the displayed pose before releasing the input timer. Both
+        // transforms are updated in one dispatcher turn, with no upright frame.
+        var typingAngle = TypingRotation.Angle;
+        var typingSpeed = _typingSpeed;
+        StopTypingMotion();
         StopMessageMotion();
         RefreshAgentVariant();
         IsThinking = true; var generation = ++_markGeneration;
         if (!SystemParameters.ClientAreaAnimation) { AgentMark.Opacity = 0.55; return; }
         // Ease into the cycle's slowest speed (75 degrees/second).
-        var from = ThinkingRotation.Angle;
-        var entry = new DoubleAnimation(from, from + 6.75, TimeSpan.FromMilliseconds(180)) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn } };
+        var from = ThinkingRotation.Angle + typingAngle;
+        var boost = typingSpeed > 0 ? new SubmissionSpinEase(typingSpeed) : null;
+        var travel = boost?.Travel ?? 6.75;
+        var entry = new DoubleAnimation(from, from + travel, TimeSpan.FromSeconds(boost is null ? .18 : .9))
+        { EasingFunction = boost is null ? new QuadraticEase { EasingMode = EasingMode.EaseIn } : boost };
         entry.Completed += (_, _) =>
         {
             if (!IsThinking || generation != _markGeneration) return;
             var duration = TimeSpan.FromSeconds(2.4);
             var cycle = new ParallelTimeline { Duration = duration, RepeatBehavior = RepeatBehavior.Forever };
-            cycle.Children.Add(new DoubleAnimation(from + 6.75, from + 366.75, duration) { EasingFunction = new ThinkingPaceEase { EasingMode = EasingMode.EaseIn } });
+            cycle.Children.Add(new DoubleAnimation(from + travel, from + travel + 360, duration) { EasingFunction = new ThinkingPaceEase { EasingMode = EasingMode.EaseIn } });
             var breath = new DoubleAnimationUsingKeyFrames { Duration = duration };
             breath.KeyFrames.Add(new DiscreteDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.Zero)));
             breath.KeyFrames.Add(new EasingDoubleKeyFrame(0.72, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(1.2))) { EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } });
@@ -199,7 +206,27 @@ public partial class MainWindow : Window
             ApplyMarkClock(cycle);
         };
         Timeline.SetDesiredFrameRate(entry, 60);
+        ThinkingRotation.Angle = from;
         ThinkingRotation.BeginAnimation(RotateTransform.AngleProperty, entry);
+    }
+    private sealed class SubmissionSpinEase : EasingFunctionBase
+    {
+        private readonly double _initial;
+        private const double Peak = 660, Normal = 75, Rise = .12, Fall = .78;
+        internal double Travel => (_initial + Peak) * Rise / 2 + (Peak + Normal) * Fall / 2;
+        internal SubmissionSpinEase(double initial) { _initial = initial; EasingMode = EasingMode.EaseIn; }
+        // Integrate a cosine velocity ramp: preserve entry velocity, accelerate,
+        // then brake gently to the existing cycle's 75 degrees/second boundary.
+        private static double Integral(double from, double to, double time, double duration)
+            => (from + to) * time / 2 + (from - to) * duration * Math.Sin(Math.PI * time / duration) / (2 * Math.PI);
+        protected override double EaseInCore(double progress)
+        {
+            var time = progress * (Rise + Fall);
+            var distance = time <= Rise ? Integral(_initial, Peak, time, Rise)
+                : (_initial + Peak) * Rise / 2 + Integral(Peak, Normal, time - Rise, Fall);
+            return distance / Travel;
+        }
+        protected override Freezable CreateInstanceCore() => new SubmissionSpinEase(_initial);
     }
     private Task SettleMarkAsync()
     {

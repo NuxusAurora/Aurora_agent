@@ -155,7 +155,7 @@ public partial class MainWindow
         if (_projectHub is null) return (null, null);
         if (_recoveryOpen || _connectionWindow is not null || _closingProjectSessions)
         { ShowExternalError("请先关闭账号或恢复窗口。"); return (null, null); }
-        CompleteStartupMotion(false); DismissStartupWelcome(); StopTypingMotion();
+        CompleteStartupMotion(false); DismissStartupWelcome();
         try { return await _projectHub.RunActiveAsync(text, UserDisplayName); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
         { ShowExternalError(error.Message); return (null, null); }
