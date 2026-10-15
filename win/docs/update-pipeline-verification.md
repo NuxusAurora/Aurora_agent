@@ -43,3 +43,15 @@ rtk proxy powershell -NoProfile -File win/scripts/measure-release-step.ps1 -Stag
 解耦复查：通过，限publish → common、deliver → common及独立验证脚本调用链。构建拥有缓存与输入摘要，验证拥有与产物绑定的批准，交付仅复制已验证文件且没有编译调用；锁在finally释放，失败不发布批准，通用计时不含业务动作或反向应用依赖。正式服务器发布/本机安装规则不因计时或缓存改变。
 
 后续修复：2026-10-15用户要求继续排查后，已修正原生探针对开发目录数量的假设，并同步旧消息/输入探针与当前独立窗口、紧凑高度、用户身份和短活动状态契约。零/多个开发根及消息串联输入已复验通过，根因、回归入口和最终候选证据见[原生工具验收](native-tools-verification.md#2026-10-15-独立发布包探针修复)。上文失败保留为本轮构建优化首次验收的历史记录。
+
+## 正式安装与WebView收尾备份（2026-10-15）
+
+`scripts/install-client-candidate.ps1 -DeliveryDirectory <Stage交付目录> -EvidenceDirectory <回执目录>` 复用已批准的EXE，校验输入/输出摘要及大小，不触发构建。仅正常关闭精确匹配 `%LOCALAPPDATA%/Programs/Aurora/Aurora.exe` 的进程；由安装锁串行保护正式程序和数据操作。
+
+此前安装脚本在遍历ClearDesk后立即打开每个文件计算摘要，WebView退出收尾删除临时lockfile会使读取失败。新流程先等候引用本Aurora数据目录的WebView进程自行退出（限时，不终止其他应用），再由 `backup-snapshot.ps1` 连续取得两个一致的完整目录摘要；遇到文件消失、目录消失或共享锁，只在限时内重新枚举整棵目录，不跳过任何文件名。权限或重解析点错误直接停止。
+
+程序和ClearDesk均完整复制到受限ACL的独立备份快照，包含既有程序备份、持久lockfile及空目录。复制前后的源目录摘要必须与备份摘要一致；复制中发生变化时最多重试三次，每次使用新目录并保留未完成快照。持久变化/占用或备份不匹配时不得替换。安装只更新EXE；安装后、启动前再次核对数据摘要，启动后核对版本、文件摘要、进程响应和可见窗口。失败只恢复程序，不覆盖用户数据，现有备份保留。
+
+专项验证：`rtk proxy powershell -NoProfile -File win/tests/BackupSnapshotChecks.ps1 -OutputDirectory <全新隔离目录>`。14项通过，覆盖枚举后锁文件消失、持续锁文件仍被备份、完整目录/空目录摘要、复制期间变化重新生成整份快照、持续变化拒绝、永久共享锁限时失败、权限错误立即失败，以及只等待Aurora自有WebView配置目录。正式安装真实结果保存在指定EvidenceDirectory的 `local-install.json`，失败写唯一的 `install-failed-*.json`；回执不包含文件内容或完整命令参数。
+
+解耦复查：通过，快照模块只拥有目录读取、稳定性判断和备份副本；安装模块负责已验证候选、精确进程退出、ACL、替换/程序回退和启动核验。客户端、WebView组件、账号和封存恢复源码不参与此次修改。已验证的114d3ff客户端可直接安装，无需因安装脚本修复重新编译。

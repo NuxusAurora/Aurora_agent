@@ -1,5 +1,7 @@
 # 运行说明
 
+- 已验证候选的正式本机安装使用`scripts/install-client-candidate.ps1`；WebView正常收尾、完整稳定备份与14项回归入口见[本机安装流程](docs/update-pipeline-verification.md#正式安装与webview收尾备份2026-10-15)。
+
 - Windows构建计时、持久缓存及同一候选验证/交付入口见[构建缓存与候选复用](docs/update-pipeline-verification.md)。此入口替代下文单文件发布的旧缓存清理说明。
 
 - Pro多项目/多对话、附件及头像设置入口与`--project-smoke`见[项目对话](docs/plans/project-conversations.md)。配置仍在应用根，Pro会话在`pro/conversations/<ID>/`，工作文件使用用户选择的真实项目目录。
