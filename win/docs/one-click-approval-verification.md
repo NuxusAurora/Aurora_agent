@@ -8,6 +8,10 @@ App为Light/Pro及项目独立会话注入同一客户端策略的只读查询�
 
 验证：AgentLoop 136项通过，新增5项覆盖双模式开启状态/执行中关闭及默认关闭；NativeToolChecks 116项通过，包括普通读写与Shell自动放行、高风险批准/拒绝及取消。本次直接调用链解耦复查通过：Tools独占开关，Planner只读状态，App组合，无Core/Protocol反向依赖或模型可写模式。模型措辞属于指令约束，自动化验证的是实际出站请求和本地执行策略，不代表所有模型输出均已人工验收。
 
+交付：源码`9a7f9e3`已在main，main实际提交重新通过136项检查；自包含候选通过native-tools/connection/message基础探针及11项approval探针。首次approval输出在程序目录内，外部样本被程序路径保护正确拒绝；将输出改到独立缓存后同一EXE通过，未放宽任何保护。证据集中`win/artifacts/approval-direct`。
+
+正式目录已安装并启动`2.0.6+9a7f9e3`，PID37392响应且窗口可见，程序摘要与候选一致，启动前数据摘要不变；旧程序和ClearDesk数据已验证备份到受限ACL的`%LOCALAPPDATA%/AuroraDeploymentBackups/client-install-d47f6aaa5d394d859cf3040baf7b9d0a`。未部署服务器。现有workbook记录同一origin/main此前TLS推送失败且等待明确重试，本次未自动重试该远端；本地提交保留。后续仅在用户明确要求重试后同步远端。
+
 ## 行为与入口
 
 展开聊天→更多功能→「一键批准：已关闭」，一次点击开启，再点关闭。默认关闭，只有本次程序运行有效；关闭主窗口时清除。不持久化、不增加模型工具或协议字段。
