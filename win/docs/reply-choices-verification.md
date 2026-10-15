@@ -22,4 +22,6 @@ MainWindow.ReplyChoices在输入框上方显示回答按钮，输入框始终可
 
 解耦复查通过，限GatewayPlanner呈现偏好→普通reply、独立ReplyChoices解析→MainWindow当前会话展示→既有发送链。解析无WPF/领域依赖，UI不直接执行工具或修改Session内部状态，无新反向引用或共享可变领域状态；退出沿用既有视图/动画清理。
 
-main正式候选、安装及远端结果待本轮交付回执补充；不发布服务器。
+源码`20af3f8`已在main；main上131项逻辑检查及正式自包含EXE的native-tools/connection/message/input/project五组验收全部通过，其中项目WPF为52项。候选`artifacts/reply-choices/candidate-20af3f8`的`validated.json`绑定本次EXE摘要与完整证据目录；最终Light/Pro截图均已目检。生成证据不纳入源码提交。
+
+同一EXE已通过Stage安装至`C:/Users/jacky/AppData/Local/Programs/Aurora/Aurora.exe`，版本`2.0.2+20af3f8`。SHA-256为`88CDD8015AE51E7D35FE4E80F96BDE1A88168573F5ECFD33F93526B348FC85E8`；正常退出、受限ACL完整程序/数据备份、替换前后数据摘要一致、正式路径启动窗口可见/响应正常均通过。回执在`artifacts/reply-choices/local-install-20af3f8/local-install.json`，受保护备份保留；未发布服务器。
