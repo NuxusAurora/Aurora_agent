@@ -22,14 +22,27 @@
      <Grid.RowDefinitions><RowDefinition Height="30"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
      <Grid>
       <Grid.ColumnDefinitions><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-      <ToggleButton x:Name="ExpandToggle" IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" Foreground="#AAAAAA" Background="Transparent" BorderThickness="0" Content="›" FontSize="17" AutomationProperties.Name="展开或折叠项目">
-       <ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border Background="Transparent"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border></ControlTemplate></ToggleButton.Template>
+      <ToggleButton x:Name="ExpandToggle" IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" Background="Transparent" BorderThickness="0" Cursor="Hand">
+       <ToggleButton.Style><Style TargetType="ToggleButton"><Setter Property="Foreground" Value="#AAAAAA"/><Setter Property="AutomationProperties.Name" Value="展开项目"/><Setter Property="ToolTip" Value="展开项目"/></Style></ToggleButton.Style>
+       <ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
+        <Border x:Name="ChevronSurface" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="4">
+         <Path x:Name="Chevron" Width="10" Height="10" HorizontalAlignment="Center" VerticalAlignment="Center" Data="M 3,1 L 7,5 L 3,9" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" RenderTransformOrigin="0.5,0.5">
+          <Path.RenderTransform><RotateTransform Angle="0"/></Path.RenderTransform>
+         </Path>
+        </Border>
+        <ControlTemplate.Triggers>
+         <Trigger Property="IsChecked" Value="True"><Setter TargetName="Chevron" Property="RenderTransform"><Setter.Value><RotateTransform Angle="90"/></Setter.Value></Setter><Setter Property="AutomationProperties.Name" Value="收起项目"/><Setter Property="ToolTip" Value="收起项目"/></Trigger>
+         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ChevronSurface" Property="Background" Value="#292929"/><Setter Property="Foreground" Value="#ECECEC"/></Trigger>
+         <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="ChevronSurface" Property="BorderBrush" Value="#A5A5A5"/><Setter Property="Foreground" Value="#ECECEC"/></Trigger>
+         <Trigger Property="IsPressed" Value="True"><Setter TargetName="ChevronSurface" Property="Background" Value="#333333"/></Trigger>
+        </ControlTemplate.Triggers>
+       </ControlTemplate></ToggleButton.Template>
       </ToggleButton>
       <ContentPresenter Grid.Column="1" ContentSource="Header" VerticalAlignment="Center" HorizontalAlignment="Stretch"/>
      </Grid>
      <ContentPresenter x:Name="Contents" Grid.Row="1" ContentSource="Content" Visibility="Collapsed"/>
     </Grid>
-    <ControlTemplate.Triggers><Trigger Property="IsExpanded" Value="True"><Setter TargetName="Contents" Property="Visibility" Value="Visible"/><Setter TargetName="ExpandToggle" Property="Content" Value="⌄"/></Trigger></ControlTemplate.Triggers>
+    <ControlTemplate.Triggers><Trigger Property="IsExpanded" Value="True"><Setter TargetName="Contents" Property="Visibility" Value="Visible"/></Trigger></ControlTemplate.Triggers>
    </ControlTemplate></Setter.Value></Setter>
   </Style>
  </UserControl.Resources>
@@ -37,7 +50,6 @@
   <Grid.ColumnDefinitions><ColumnDefinition Width="44"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
   <Border Background="#101010" BorderBrush="#262626" BorderThickness="0,0,1,0">
    <DockPanel LastChildFill="False">
-    <TextBlock DockPanel.Dock="Top" Text="A" FontSize="17" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,16,0,0"/>
     <local:AccountMenuView x:Name="Account" DockPanel.Dock="Bottom" Margin="5,0,5,12"/>
    </DockPanel>
   </Border>

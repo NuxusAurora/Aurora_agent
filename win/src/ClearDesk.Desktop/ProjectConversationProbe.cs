@@ -64,6 +64,28 @@ internal static class ProjectConversationProbe
             Check(main.LegacySidebar.Visibility == Visibility.Collapsed && main.ProjectBrowser.IsVisible && !main.MoreFunctions.IsVisible && main.AttachFiles.IsVisible,
                 "production sidebar replaces legacy controls, plus is visible and duplicate settings entry is absent");
             CheckToolbarAlignment(main, "wide");
+            Check(!Descendants(main.ProjectBrowser).OfType<TextBlock>().Any(text => text.Text == "A")
+                && !Descendants(main.LegacySidebar).OfType<TextBlock>().Any(text => text.Text == "A"), "both sidebar surfaces omit the decorative top-left A and retain the account avatar");
+            var folder = Descendants(main.ProjectBrowser).OfType<Expander>().First();
+            var expandToggle = (System.Windows.Controls.Primitives.ToggleButton)folder.Template.FindName("ExpandToggle", folder);
+            var chevron = (System.Windows.Shapes.Path)expandToggle.Template.FindName("Chevron", expandToggle);
+            Check(folder.IsExpanded && chevron.RenderTransform is RotateTransform { Angle: 90 }
+                && System.Windows.Automation.AutomationProperties.GetName(expandToggle) == "收起项目", "expanded project uses a fine rounded vector chevron with the collapse label");
+            expandToggle.Focus(); await Render(main);
+            var focusSurface = (Border)expandToggle.Template.FindName("ChevronSurface", expandToggle);
+            Check(expandToggle.IsKeyboardFocused && focusSurface.BorderBrush is SolidColorBrush { Color: var focusColor } && focusColor == Color.FromRgb(165, 165, 165), "project disclosure keeps visible keyboard focus feedback");
+            var toggleProvider = (System.Windows.Automation.Provider.IToggleProvider)new System.Windows.Automation.Peers.ToggleButtonAutomationPeer(expandToggle).GetPattern(System.Windows.Automation.Peers.PatternInterface.Toggle);
+            toggleProvider.Toggle(); await Render(main);
+            Check(!folder.IsExpanded && !((FrameworkElement)folder.Content).IsVisible && chevron.RenderTransform is RotateTransform { Angle: 0 }
+                && System.Windows.Automation.AutomationProperties.GetName(expandToggle) == "展开项目", "project disclosure collapses its content and points right with the expand label");
+            Capture(main.ProjectBrowser, Path.Combine(output, "sidebar-collapsed.png"));
+            hub.NewChat(first.Project.Id); hub.Select(first.Definition.Id); await Render(main);
+            folder = Descendants(main.ProjectBrowser).OfType<Expander>().First();
+            Check(!folder.IsExpanded, "project disclosure preserves its collapsed state through sidebar reconstruction");
+            expandToggle = (System.Windows.Controls.Primitives.ToggleButton)folder.Template.FindName("ExpandToggle", folder);
+            ((System.Windows.Automation.Provider.IToggleProvider)new System.Windows.Automation.Peers.ToggleButtonAutomationPeer(expandToggle).GetPattern(System.Windows.Automation.Peers.PatternInterface.Toggle)).Toggle(); await Render(main);
+            Check(folder.IsExpanded && ((FrameworkElement)folder.Content).IsVisible, "project disclosure expands again through its original two-way binding");
+            Capture(main.ProjectBrowser, Path.Combine(output, "sidebar-expanded.png"));
             var attachment = Path.Combine(first.Project.Directory, "bubble_sort.py"); File.WriteAllText(attachment, "# fixture");
             first.AddAttachment(attachment); await Render(main);
             Check(main.AttachmentItems.Items.Count == 1 && main.AttachmentItems.IsVisible, "local attachment appears only in owning composer");

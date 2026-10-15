@@ -102,7 +102,6 @@
           <Grid.ColumnDefinitions><ColumnDefinition Width="44"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
           <Border Background="{StaticResource RailSurface}" BorderBrush="#262626" BorderThickness="0,0,1,0">
             <DockPanel LastChildFill="False" Margin="0,8">
-              <TextBlock DockPanel.Dock="Top" Text="A" FontSize="17" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,6,0,12" Foreground="{StaticResource InputInk}"/>
               <Button DockPanel.Dock="Top" Content="" Style="{StaticResource RailButton}" AutomationProperties.Name="主页"/>
               <Button DockPanel.Dock="Top" Content="" Style="{StaticResource RailButton}" AutomationProperties.Name="搜索"/>
               <Button DockPanel.Dock="Top" Content="" Style="{StaticResource RailButton}" AutomationProperties.Name="任务"/>
