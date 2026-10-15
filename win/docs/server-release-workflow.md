@@ -130,4 +130,4 @@ if ($LASTEXITCODE -ne 0) { throw 'Server publication failed; preserve the receip
 
 固定入口执行同步后的新版部署脚本；本次上传仍须携带同一提交的清理模块并纳入包校验，网关清理调用安装后版本目录中的模块，客户端调用已校验上传目录中的模块。缺少模块或摘要校验失败会在业务发布前停止。发布验收成功后自动保留当前及上一版并清理更早构建，回执位于受保护备份目录的cleanup.json；退出码2只表示清理失败。
 
-差分发布前须将固定入口升级为支持包预检的工具版本：独立`/home/ubuntu/aurora-update-tools-<十六进制唯一ID>`上传`install-update-tools.sh`、`deploy-client-updates.sh`、`validate-client-package.py`、`prune-releases.py`及覆盖四者的`package.sha256`；以`sudo -n bash <上传目录>/install-update-tools.sh <40位源码提交>`安装。该入口取得同一发布锁，校验上传、要求prune与当前相同，复制现用工具目录，仅更新Windows部署和包预检模块，核对网关部署脚本字节不变后原子切换current。保留原工具目录及回执；失败不重试。后续仍调用`/usr/local/sbin/aurora-deploy-windows`，不执行上传目录中的客户端部署脚本。更新托管仅扩展现有静态更新片段，不修改公网监听、其他路由或网关业务。
+差分发布前须将固定入口升级为支持包预检的工具版本：独立`/home/ubuntu/aurora-update-tools-<十六进制唯一ID>`上传`install-update-tools.sh`、`deploy-client-updates.sh`、`validate-client-package.py`、`prune-releases.py`及覆盖四者的`package.sha256`；以`sudo -n bash <上传目录>/install-update-tools.sh <上传目录> <40位源码提交>`安装。该入口取得同一发布锁，校验上传、要求prune与当前相同，复制现用工具目录，仅更新Windows部署和包预检模块，核对网关部署脚本字节不变后原子切换current。保留原工具目录及回执；失败不重试。后续仍调用`/usr/local/sbin/aurora-deploy-windows`，不执行上传目录中的客户端部署脚本。更新托管仅扩展现有静态更新片段，不修改公网监听、其他路由或网关业务。
