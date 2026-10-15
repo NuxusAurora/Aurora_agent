@@ -34,14 +34,16 @@ $releaseVersion = [string]$project.Project.PropertyGroup.Version
 if ($releaseVersion -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid release version.' }
 $releaseId = $releaseVersion.Replace('.', '-') + '-' + [Guid]::NewGuid().ToString('N')
 $releaseRoot = [IO.Path]::GetFullPath((Join-Path 'win/artifacts/client-updates' $releaseId))
-$releaseCache = Join-Path $env:TEMP ('codex-work/aurora/client-update-' + $releaseId)
-rtk proxy powershell -NoProfile -File win/scripts/publish.ps1 -OutputDirectory "$releaseRoot/exe" -ArtifactsPath "$releaseCache/build"
+$releaseCache = Join-Path $env:LOCALAPPDATA 'AuroraBuildCache/windows-release'
+rtk proxy powershell -NoProfile -File win/scripts/publish.ps1 -OutputDirectory "$releaseRoot/exe" -ArtifactsPath "$releaseCache"
 if ($LASTEXITCODE -ne 0) { throw 'Candidate build failed.' }
 ```
 
 必须传 `-OutputDirectory`；脚本省略该参数时会写入现用 `artifacts/exe/`。不使用现用 `artifacts/app/` 作为dotnet输出，也不通过 `启动Aurora.cmd` 做候选验收，以免缺失程序时自动重建现用包。
 
 按本次变更执行必要功能检查，再使用[更多功能验证](more-functions-verification.md#复验)中的候选菜单、HTTP契约、安装助手和受影响回归；需要 `download-fixture.exe` 时只复制到独立测试目录。候选程序只用隔离数据的专项验收入口，不以普通模式接入现用账号、对话或桌面。检查失败不上传。证据保存到候选 `evidence/`，构建成功不能替代实际更新或视觉验收。
+
+2026-10-15起，候选必须通过 `deliver-candidate.ps1 -Action Validate` 记录与文件摘要绑定的验证结果，再用 `-Action Stage` 复制同一候选。具体命令和阶段计时见[构建缓存与候选复用](update-pipeline-verification.md)。基础验证脚本为 `validate-client-candidate.ps1`；有本次功能专项检查时，用接受同样参数的验证脚本依次运行基础检查和专项检查，失败必须抛异常或返回非零。不得仅写入批准JSON替代验证。
 
 ## 3. 准备服务器包
 
@@ -56,7 +58,9 @@ function Get-ReleaseSha256([string]$path) {
 }
 $uploadRoot = Join-Path $releaseRoot 'upload'
 New-Item -ItemType Directory -Path $uploadRoot -ErrorAction Stop | Out-Null
-Copy-Item -LiteralPath "$releaseRoot/exe/Aurora.exe" -Destination "$uploadRoot/Aurora-win-x64.exe"
+rtk proxy powershell -NoProfile -File win/scripts/deliver-candidate.ps1 -Action Stage -CandidateDirectory "$releaseRoot/exe" -DestinationDirectory "$releaseRoot/delivery"
+if ($LASTEXITCODE -ne 0) { throw 'Candidate was not validated; stop delivery.' }
+Copy-Item -LiteralPath "$releaseRoot/delivery/Aurora.exe" -Destination "$uploadRoot/Aurora-win-x64.exe"
 Copy-Item -LiteralPath 'win/scripts/server/deploy-client-updates.sh', 'win/scripts/server/aurora-updates.conf', 'win/scripts/server/prune-releases.py' -Destination $uploadRoot
 $asset = Get-Item -LiteralPath "$uploadRoot/Aurora-win-x64.exe"
 $releaseManifest = @{
@@ -105,7 +109,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Server publication failed; preserve the receip
 3. 本机现用程序和进程保持原样；不替换、安装或重启现用客户端。真实安装仍由用户手动触发，未执行时保留「真实安装待验收」。
 4. 上传或部署失败保留产物和回执并报告，不自动重试；退出码2按步骤4记录「发布成功、清理未完成」，不重新部署。
 
-推送完成后保存持久回执并清理本任务构建缓存/源码worktree；现用旧版、候选发布包和必要证据保留。服务器失败或仍依赖worktree时按项目规则保留并记录恢复条件。
+推送完成后保存持久回执并清理本任务临时缓存/源码worktree；持久构建缓存保留供下次增量构建，不属于每次任务清理范围。现用旧版、候选发布包和必要证据保留。服务器失败或仍依赖worktree时按项目规则保留并记录恢复条件。
 
 ## 6. 用户手动验收更新
 

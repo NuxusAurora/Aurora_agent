@@ -1,0 +1,43 @@
+# Windows 构建缓存与候选复用
+
+## 入口与边界
+
+`scripts/publish.ps1` 保持原有 Release / win-x64 / 自包含单文件参数。默认缓存位于 `%LOCALAPPDATA%/AuroraBuildCache/<Git公共目录摘要>/release-win-x64-single`，同一仓库的worktree共用缓存；独立源码快照发布显式使用 `%LOCALAPPDATA%/AuroraBuildCache/windows-release`。缓存与候选均使用独占文件句柄锁，等待最多10分钟，进程退出自动释放，锁文件存在不代表占用。显式 `-ArtifactsPath` 仍受锁保护，脚本不再自动删除缓存。
+
+缓存属于可再生工具数据，不作为交付物或成功证据。候选目录保持任务独立。禁止在持有锁的构建过程中清理缓存；磁盘清理时先核对绝对路径、占用和依赖。Git工作区、源码和NuGet下载缓存不由此锁隔离。串行缓存不应被未采用此脚本的dotnet命令共用。
+
+源码、资源、工程、Directory.Build/Packages、NuGet配置、源码提交、SDK版本及打包脚本内容组成输入摘要。`candidate.json`记录输入摘要、实际源码提交、EXE大小和SHA-256；输入及EXE摘要均一致才跳过publish。未提交源码会计入输入摘要，正式发布仍必须从已完成提交的干净快照运行。编译过程中输入变化会保留产物但不生成可交付回执。自定义环境/MSBuild导入或包源内容变化不在完整环境重现保证内，此类变更应换新缓存/候选并重新验证。
+
+`deliver-candidate.ps1` 只消费候选和验证回执，不调用编译器，不接入账号、恢复或安装逻辑。验证失败删除旧批准；文件变化使批准失效。Stage只写全新目录，校验复制后摘要并输出 `delivery.json`。不把整个候选目录作为安装载荷；程序载荷仍为 `Aurora.exe`，JSON、锁文件与证据留在候选/交付记录中。
+
+## 执行
+
+从仓库根目录运行，路径按任务替换：
+
+```powershell
+rtk proxy powershell -NoProfile -File win/scripts/publish.ps1 -OutputDirectory <候选目录>
+rtk proxy powershell -NoProfile -File win/scripts/deliver-candidate.ps1 -Action Validate -CandidateDirectory <候选目录> -ValidationScript win/scripts/validate-client-candidate.ps1
+rtk proxy powershell -NoProfile -File win/scripts/deliver-candidate.ps1 -Action Stage -CandidateDirectory <候选目录> -DestinationDirectory <全新交付目录>
+```
+
+验证脚本接受 `-Executable` 和 `-EvidenceDirectory`，在独立PowerShell进程运行；失败须抛异常/非零退出，原生命令的退出码须显式检查。基础验证串行执行native-tools/connection/message隔离验收；功能专项验证追加到任务验证脚本中。视觉和实际安装验收仍按受影响范围执行。
+
+服务器上传使用Stage复制的同一EXE并改名 `Aurora-win-x64.exe`，清单按实际摘要生成；本机交付也使用Stage的同一EXE，不再次publish。现有正式安装目录的精确退出、受限ACL完整程序/数据备份、替换、回退及窗口核验仍按项目规则执行，Stage本身不安装。此次为工具脚本修改，无客户端行为变化，不为安装脚本而重装现用客户端。
+
+`publish-timing.json`记录锁等待、构建总阶段（含restore/编译/打包）与总耗时；复用时记录reused=true。`validated.json`记录验证耗时，基础验证还记录三项检查耗时；`delivery.json`记录复制及校验耗时。其他阶段统一包装任务已有PowerShell脚本：
+
+```powershell
+rtk proxy powershell -NoProfile -File win/scripts/measure-release-step.ps1 -Stage upload -ReceiptDirectory <计时目录> -Script <上传脚本>
+```
+
+在PowerShell内调用可用 `-ScriptArguments @('参数名','参数值')` 传参。上传、服务器部署、本机备份、本机安装分别命名独立阶段；脚本必须检查原生命令退出码。包装器成功/失败均写唯一JSON，只记阶段名、时间和结果，不记参数、凭据或输出。不为测时额外上传、安装或重跑已经成功的阶段。计时不替代原成功回执。
+
+## 验证与交接（2026-10-15）
+
+专项回归：`rtk proxy powershell -NoProfile -File win/tests/PublishPipelineChecks.ps1 -OutputDirectory <独立新目录>`。22项检查通过，覆盖候选复用、源码/SDK/提交变化、篡改拒绝、验证失败撤销旧批准、构建失败、构建中源码变化、独占缓存锁、默认持久缓存、同文件交付、拒绝覆盖、失败阶段计时。
+
+真实已提交源码快照（仅覆盖本次打包脚本）打包成功：冷构建15.13秒/总16.44秒；同一缓存向新目录打包3.30秒/总4.65秒；已有候选直接复用0.74秒。此为本机单次样本，不是所有更新总耗时承诺。上传/正式安装未执行，计时包装器的失败路径及成功/失败候选交付通过隔离夹具验证。
+
+完整应用基础验收真实运行时，native-tools探针返回非零，error.txt为 `Sequence contains no elements / NativeToolsProbe.RunAsync`；验证脚本正确拒绝批准，connection/message未继续执行。不修改应用探针或声称客户端完整回归通过。该应用来自本次脚本变更前的已提交源码快照，不包含其他任务当前未提交变更。失败证据保存在 `artifacts/update-pipeline/evidence`，本次工具回归结果与测时摘要一并保存。后续真实功能交付仍须先解决该探针失败或使用符合本次影响范围且实际通过的专项验证脚本。
+
+解耦复查：通过，限publish → common、deliver → common及独立验证脚本调用链。构建拥有缓存与输入摘要，验证拥有与产物绑定的批准，交付仅复制已验证文件且没有编译调用；锁在finally释放，失败不发布批准，通用计时不含业务动作或反向应用依赖。正式服务器发布/本机安装规则不因计时或缓存改变。
