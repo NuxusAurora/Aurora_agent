@@ -24,4 +24,15 @@
 
 验证命令：`dotnet run --project win/tests/ClearDesk.GatewayChecks/ClearDesk.GatewayChecks.csproj -c Release -- --portal-sso <独立目录>`；门户候选复制生产源和迁移文件到独立目录后`patch_site.py --api portal/api.py`、`python -m unittest test_portal_sso.SsoTests -v`。浏览器`check_navigation.cjs <preview目录>`使用已安装Edge及Playwright，账号接口全部模拟。
 
-部署尚待执行。部署后记录release/备份/匿名拒绝/原生更新仍可用/服务健康，真实首次绑定留给账号所有者操作。
+源码已合并main并推送，发布源码3cff10d的干净快照完成Linux构建及27项专项复验。另一个任务对Program.cs的未提交roles入口已保留，本次通过独立索引补丁合入并记录分支父提交，未暂存或覆盖其内容。
+
+首次发布被固定部署入口的LF清单检查拦下（清单含CRLF），发生在备份/停止服务/切换current之前。用户明确授权“继续发布修正包”后才重新发布；`package_gateway.py`改为write_bytes固定LF，并核对压缩包内清单字节和prune行，修正包随后通过服务器校验。密钥不输出、不入库。
+
+## 已部署与交接
+
+- Gateway：`/opt/aurora-gateway/releases/aurora-gateway-upload-space-sso-20261015-3cff10d-lf`；固定部署入口成功，health正常，原账号/账本/配置摘要保持，保留上一版`aurora-gateway-upload-pro-20261014-c3b5c46`。受保护备份：`/var/backups/aurora-gateway/aurora-gateway-upload-space-sso-20261015-3cff10d-lf`；自动清理回执cleanup.json已验证。
+- 门户与网站：Nginx语法及门户ready通过，原门户会话/数据库未覆盖；备份和receipt.json/verification.json位于`/var/backups/nuxus-homepage/portal-sso-20261015`。root0600 `/etc/aurora-portal-sso.env`由两个systemd的`90-portal-sso.conf`引用，两个服务已重启加载。回退只恢复网站/门户/Nginx源码及Gateway previous链接，绝不使用旧账本覆盖上线后的用量。
+- 线上16项检查通过：未登录status/admin/client/downloads拒绝，内部接口公网404，旧浏览器登录转入网站，更新清单及1.0.9原生安装包HEAD仍200，静态资源/受保护下载链接/私有桥接正常。没有生产账号绑定或额度消耗。
+- Edge再使用线上实际静态资源完成桌面/手机导航检查（账号API仍为模拟）。截图和27项检查回执持久保存：`D:/Code/codex/codex-work/服务器/aurora-space-sso-20261015`。网站原登录/退出收合及双语欢迎保持。
+- 后续：账号所有者首次点击“管理你的Aurora”，输入原Aurora账号验证绑定；管理员绑定后自动出现“Aurora后台”。真实生产账号端到端绑定由账号所有者操作，未代输密码。上面的两项既有邮箱验证回归问题仍需单独复核。
+- 任务源码已保存，临时发布目录、失败包和本机缓存在成功后按范围清理，受保护备份及当前/上一版Gateway保留。任务worktree在最终记录并入main后归档。
