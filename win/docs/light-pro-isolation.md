@@ -17,10 +17,13 @@
 - `dotnet run --project win/tests/ClearDesk.GatewayChecks/ClearDesk.GatewayChecks.csproj -c Release -- --roles <隔离输出>`：15项通过，覆盖Pro编码提示/工具schema、供应商越界工具及桌面计划拒绝、Light看图/桌面能力、思考续接和超时计费边界；模拟供应商。
 - 完整网关回归462项通过；随后最终角色提示及新增断言由上述15项专项复验。独立源码快照Desktop Release构建0警告/0错误。共享工作区首次构建被进行中的项目栏/附件改造缺失入口阻塞；入口补齐后的共享构建通过。
 - 未真实供应商编码验收、未部署网关、未发布或替换现用客户端。服务端提示/过滤部署后才生效；新版客户端本机越界拒绝不依赖新版服务器。
+- 本任务源码提交`657ff1b`已在main；其实际提交快照再次完成Desktop Release零警告/零错误构建、12项模式隔离、5项WPF切换和15项网关角色专项。提交不包含并发项目栏改造；后续文档提交不改变已验证源码。
 
 ## 并发项目会话兼容
 
 `aurora-project-chats-01a13aed`任务拥有项目栏/多对话代码。共享工作区补上模式兼容hunk：项目hub仅Pro接管输入/显示；切换保存Pro会话草稿，抑制过渡文本回写，迟到回调不得写入Light；账号更换同时重建Pro会话和当前Light planner。这些hunk依赖其未提交文件，应随该任务验证/提交，不混入本任务独立提交。
+
+已核对该聊天中用户明确“允许”的协调授权，向其交接源码SHA和边界。App、MainWindow.ProjectConversations及GatewayConnection后续集成由该任务接管，本任务不再并发编辑。
 
 该任务的App工厂须将项目注册/会话数据放到`AgentModePaths.DataRoot(dataRoot, AgentVariant.Pro)`下；项目planner固定Pro，长期记忆使用Pro根，不能重接根目录或Light记忆。真实工作目录继续由用户选择，配置/凭据保护覆盖整个ClearDesk根。须补测绑定hub后的模式切换、回调隔离和账号更换；本任务无hub探针不代表这一集成完成。
 
