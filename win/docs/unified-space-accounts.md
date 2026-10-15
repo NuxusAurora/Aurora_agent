@@ -26,8 +26,18 @@
 - 原网关464项检查通过，供应商为模拟服务；旧SSO27项兼容检查通过。
 - 服务器独立源码副本上门户/SSO/身份权威/清理/提供者共46项通过，使用临时SQLite和模拟邮件/网关，不写生产账号。
 - 浏览器Edge实际加载线上站点静态资源并替换候选导航模块，账号API模拟；游客限制、无绑定直入、管理员入口、桌面及390px展开侧栏通过，截图已目检。
-- 当前待完成：源码并入main后的验证、网关与门户部署和实际内测数据清理、1.0.10客户端独立发布；实际邮件送达和本人新账号登录未验收。
+- 源码9e312d4已在main并正常推送origin/main；该提交干净快照上的36项统一身份专项通过。Linux网关及门户已部署，线上15项检查通过，内测身份/账本已清空。
+- 1.0.10客户端独立候选构建成功，46项连接检查、25项恢复检查通过且恢复窗口已目检；更新发布暂缓：既有MoreFunctionsProbe仍期待已移除菜单项，局部校正后又发现360宽模式选择文字裁切（截图中Aurora-light被截断）。该显示问题与本次身份功能无关，未扩大修改或发布未通过验收的客户端；临时测试修订已撤回。
+- 实际邮件送达和本人新账号登录未代验；空间owner配置已清空，需本人注册验证后明确指定UUID。
 
 验证入口：`dotnet <GatewayChecks.dll> --space <独立目录>`；门户`python -m unittest test_portal_sso.SsoTests test_space_identity.SpaceTests test_reset_accounts.ResetTests tests.test_portal.PortalTests tests.test_providers.ProviderTests -q`；浏览器`check_space_navigation.cjs <证据目录> --live`账号API均模拟。
 
 解耦复查通过（限本次直接调用链）：检查空间权威→网关投影→SSO/桌面/额度/恢复的状态归属、持久化、取消及失败路径；空间不依赖桌面或工具，Core与恢复内核没有反向身份依赖。SpaceIdentityAuthority的HTTP边界可替换并由DI释放，SSO单次码和PKCE生命周期保持；账号落盘失败补偿零额度。保留必要的网关到空间回环同步查询，5秒超时且失败关闭；不将此描述为可离线登录。36项专项提供身份版本变更、故障和单次码证据，既有回归验证协议兼容。
+
+## 线上回执
+
+Gateway当前`/opt/aurora-gateway/releases/aurora-gateway-upload-unified-space-20261015-9e312d4`，固定发布入口成功，health/provider_configured正常，发布阶段数据摘要保持；随后用户授权重置事务成功。门户清空3个users、44个sessions、3个email_tokens、3个outbox、3个audit_log及52个rate_limits，其余授权表原为空；所有表余数0。网关移出accounts.json、tokens.json、api-keys.json，portal-bindings.json原不存在；provider.json摘要保持。
+
+受保护快照、portal-reset.json、receipt.json及15项verification.json在`/var/backups/nuxus-homepage/unified-space-20261015`；网关发布回退和cleanup.json在`/var/backups/aurora-gateway/aurora-gateway-upload-unified-space-20261015-9e312d4`。旧内测凭据仅留在受保护历史/回退快照，不再参与在线鉴权，不自动恢复。门户/API/邮件/网关服务ready，公网内部身份接口404，旧独立登录410，匿名管理/客户端/下载401，旧1.0.9更新入口仍200。
+
+1.0.10候选及持久证据位于`win/artifacts/client-updates/1.0.10-unified-space/`。未上传该客户端、不更新latest.json、不替换或重启本机现用程序；当前公开客户端仍1.0.9，8–9位空间密码的恢复功能需后续通过客户端验收并发布1.0.10后可用，正常空间浏览器登录由服务器统一。
