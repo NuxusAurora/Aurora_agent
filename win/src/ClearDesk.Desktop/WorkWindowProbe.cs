@@ -102,7 +102,7 @@ internal static class WorkWindowProbe
             main.BindPersonalization(personalization, "jacky");
             check(main.UserDisplayName == "jacky", "public login name is default user display name");
             main.BindWorkFiles(work, (id, path, token) => { work.Export(id, path, token); return Task.CompletedTask; });
-            main.Show(); layer.Attach(main, main.Left, main.Top, 6, 16, viewportHeight: main.PresentedHeight, avoidTaskbar: true);
+            main.Show(); layer.AttachStandalone(main, main.Left, main.Top, main.PresentedHeight);
             main.BindSurfaceResize((width, height, x, y) => layer.ResizeSurface(main, width, height, x, y));
             main.BindVariantHost(standalone => layer.SetStandalone(main, standalone));
             main.BindInputReveal(height =>

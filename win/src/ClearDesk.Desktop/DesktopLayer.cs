@@ -126,6 +126,20 @@ public sealed partial class DesktopLayer
         window.Closed += (_, _) => { _hosts.Remove(window); if (IsWindow(host)) DestroyWindow(host); UpdateTaskbarWatch(window.Dispatcher); };
         UpdateTaskbarWatch(window.Dispatcher);
     }
+    internal void AttachStandalone(Window window, double x, double y, double viewportHeight)
+    {
+        if (_hosts.ContainsKey(window)) throw new InvalidOperationException("窗口已经注册。");
+        var handle = new WindowInteropHelper(window).Handle;
+        var target = HwndSource.FromHwnd(handle)?.CompositionTarget ?? throw new InvalidOperationException("窗口尚未创建。");
+        target.RenderMode = RenderMode.Default;
+        var style = GetStyle(handle, -16).ToInt64();
+        var extended = GetStyle(handle, -20).ToInt64();
+        SetStyle(handle, -20, new IntPtr((extended & ~ToolWindow) | AppWindow));
+        _hosts.Add(window, new(handle, 6, 16, viewportHeight, x, y, false, style, extended, GetParent(handle), Standalone: true));
+        window.Closed += (_, _) => _hosts.Remove(window);
+        Place(window, x, y);
+    }
+
     public void Place(Window window, double x, double y)
         => Place(window, x, y, redraw: true);
 
@@ -135,6 +149,7 @@ public sealed partial class DesktopLayer
     {
         var handle = new WindowInteropHelper(window).Handle;
         if (!_hosts.TryGetValue(window, out var host) || host.Standalone == standalone) return;
+        if (host.Handle == handle) throw new InvalidOperationException("普通窗口不能改挂桌面宿主。");
         if (standalone)
         {
             if (HwndSource.FromHwnd(handle)?.CompositionTarget is { } target) target.RenderMode = RenderMode.Default;
@@ -223,7 +238,6 @@ public sealed partial class DesktopLayer
         host = host with { X = x, Y = y, Lift = host.AvoidTaskbar ? _taskbarLift : 0 };
         var scale = GetDpiForWindow(host.Handle) / 96.0;
         var point = new Point { X = (int)Math.Round(x * scale), Y = (int)Math.Round((y - host.Lift) * scale) };
-        if (!ScreenToClient(_parent, ref point)) throw new Win32Exception(Marshal.GetLastPInvokeError());
         var width = (int)Math.Round(window.Width * scale);
         var height = (int)Math.Round(window.Height * scale);
         if (host.Standalone)
@@ -236,6 +250,7 @@ public sealed partial class DesktopLayer
         }
         // The WPF child stays at its container's origin. Only our container is
         // positioned in Explorer; HWND_TOP never raises it above ordinary apps.
+        if (!ScreenToClient(_parent, ref point)) throw new Win32Exception(Marshal.GetLastPInvokeError());
         var flags = 0x10u | (redraw ? 0x20u | 0x40u : 0x08u);
         if (!SetWindowPos(handle, IntPtr.Zero, 0, 0, width, height, flags) ||
             !SetWindowPos(host.Handle, IntPtr.Zero, point.X, point.Y, width, height, flags))
