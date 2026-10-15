@@ -10,3 +10,5 @@
 - 限制：未使用真实账号登录，未完成浏览器视觉验收；浏览器工具此前持续超时。
 
 登录后默认边框修订：`fix-gate-focus-outline.py`仅对`#main.gate:focus`及`#gate-title:focus`隐藏outline，保留动画聚焦和交互控件focus-visible。线上HTML样式版本`20261015-gate-focus1`和CSS规则核对通过，视觉待确认。备份位于`/var/backups/nuxus-homepage/gate-focus-20261015`。
+
+退出登录：`logout-refold.py`将成功退出后的立即刷新改为复用replaceContent，收合后更新双语欢迎及登录表单。动画控制器未修改，退出失败保持原账号内容并显示错误；不新增计时器或监听，解耦复查通过。线上JS语法及隔离执行退出成功的收合/更新顺序、退出失败无动画和按钮恢复检查通过；app版本`20261015-logout-refold1`。备份`/var/backups/nuxus-homepage/logout-refold-20261015`。真实账号交互与视觉待验收。
