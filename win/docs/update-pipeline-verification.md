@@ -55,3 +55,5 @@ rtk proxy powershell -NoProfile -File win/scripts/measure-release-step.ps1 -Stag
 专项验证：`rtk proxy powershell -NoProfile -File win/tests/BackupSnapshotChecks.ps1 -OutputDirectory <全新隔离目录>`。14项通过，覆盖枚举后锁文件消失、持续锁文件仍被备份、完整目录/空目录摘要、复制期间变化重新生成整份快照、持续变化拒绝、永久共享锁限时失败、权限错误立即失败，以及只等待Aurora自有WebView配置目录。正式安装真实结果保存在指定EvidenceDirectory的 `local-install.json`，失败写唯一的 `install-failed-*.json`；回执不包含文件内容或完整命令参数。
 
 解耦复查：通过，快照模块只拥有目录读取、稳定性判断和备份副本；安装模块负责已验证候选、精确进程退出、ACL、替换/程序回退和启动核验。客户端、WebView组件、账号和封存恢复源码不参与此次修改。已验证的114d3ff客户端可直接安装，无需因安装脚本修复重新编译。
+
+实际交付：安装工具修复`986b3f5`已在main复验14项并推送。复用`artifacts/native-probe/candidate-114d3ff`原EXE安装至`%LOCALAPPDATA%/Programs/Aurora/Aurora.exe`，版本`2.0.0+114d3ff`，SHA-256与原候选一致。完整程序与ClearDesk备份一次通过，备份ACL仅当前用户和SYSTEM可访问；替换前后、启动前的数据摘要一致。正式路径启动8秒后及再次独立检查均Responding=True、具有窗口句柄且安装检查窗口可见；安装包装总耗时44.52秒。回执为`artifacts/native-probe/evidence/local-install.json`及`summary.json`。保留所有旧备份和候选，未重新构建、未发布服务器。
