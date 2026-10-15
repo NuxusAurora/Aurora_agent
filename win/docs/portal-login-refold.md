@@ -8,3 +8,5 @@
 - 验证：候选和线上实际模块通过JavaScript语法、收合到零后更新、重开高度、聚焦、隐藏暂停/恢复、旧回调取消、减少动态和destroy清理检查。命令：`node win/scripts/server/check-login-refold.mjs <gate-reveal.mjs绝对路径>`。
 - 解耦复查通过：动画状态、帧、更新回调及取消属于既有createGateReveal；submitAuth仅在登录成功后调用replaceContent。close/destroy取消未执行更新；无新增事件订阅或账号接口改动。
 - 限制：未使用真实账号登录，未完成浏览器视觉验收；浏览器工具此前持续超时。
+
+登录后默认边框修订：`fix-gate-focus-outline.py`仅对`#main.gate:focus`及`#gate-title:focus`隐藏outline，保留动画聚焦和交互控件focus-visible。线上HTML样式版本`20261015-gate-focus1`和CSS规则核对通过，视觉待确认。备份位于`/var/backups/nuxus-homepage/gate-focus-20261015`。
