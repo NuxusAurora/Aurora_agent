@@ -15,7 +15,10 @@ public partial class MainWindow
     private void RefreshToolApproval()
     {
         OneClickApproval.IsEnabled = _approvalPolicy is not null && !_messageClosed;
-        OneClickApproval.Header = _approvalPolicy?.Enabled == true ? "一键批准：已开启" : "一键批准：已关闭";
+        var enabled = _approvalPolicy?.Enabled == true;
+        OneClickApproval.Content = enabled ? "一键批准：开" : "一键批准：关";
+        OneClickApproval.Foreground = enabled ? System.Windows.Media.Brushes.Coral : (System.Windows.Media.Brush)FindResource("InputMuted");
+        OneClickApproval.ToolTip = enabled ? "关闭一键批准" : "开启一键批准";
     }
     private void OneClickApproval_OnClick(object sender, RoutedEventArgs e)
     {

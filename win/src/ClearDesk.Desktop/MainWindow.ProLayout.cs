@@ -34,7 +34,11 @@ public partial class MainWindow
         Composer.BorderThickness = pro ? new Thickness(1) : new Thickness(0);
         Composer.Padding = pro ? new Thickness(12, 10, 10, 7) : new Thickness(0);
         ComposerToolbar.Height = new(pro ? 36 : 0);
-        SendColumn.Width = new(pro ? 36 : 0);
+        SendColumn.Width = new(pro ? 36 : (_historyExpanded ? 130 : 0));
+        var approvalBar = (FrameworkElement)OneClickApproval.Parent;
+        Grid.SetRow(approvalBar, pro ? ComposerGrid.RowDefinitions.Count - 1 : 0);
+        Grid.SetColumn(approvalBar, pro ? 1 : 2);
+        OneClickApproval.Visibility = pro || _historyExpanded ? Visibility.Visible : Visibility.Collapsed;
         ProSend.Visibility = ProTaskStatus.Visibility = pro ? Visibility.Visible : Visibility.Collapsed;
         Grid.SetRow(MarkToggle, pro ? 1 : 0);
         Grid.SetColumn(Request, pro ? 0 : 1); Grid.SetColumnSpan(Request, pro ? 3 : 1);
