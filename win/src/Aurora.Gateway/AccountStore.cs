@@ -204,6 +204,19 @@ public sealed class AccountStore
             Commit(next); return Identity(next[index]);
         }
     }
+    // Shared credential verification for a portal binding; no quota or role is granted here.
+    public AdministratorIdentity AuthenticatePortal(AccountLoginRequest input, string source)
+    {
+        lock (_gate)
+        {
+            var (index, result) = Authenticate(input, source, false); var account = _accounts[index];
+            var next = _accounts.ToArray(); next[index] = account with { Failures = 0, LockedUntil = null,
+                PasswordHash = result == PasswordVerificationResult.SuccessRehashNeeded ? _hasher.HashPassword(this, input.Password) : account.PasswordHash };
+            Commit(next); return Identity(next[index]);
+        }
+    }
+    public bool PortalIdentityValid(AdministratorIdentity identity)
+    { lock (_gate) return _accounts.Any(a => a.Id == identity.Id && a.Enabled && a.Revision == identity.Revision); }
     public AccountLoginReply Login(AccountLoginRequest input, string source)
     { lock (_gate) return IssueSession(AuthenticateDesktop(input, source)); }
     public DesktopAccountIdentity AuthenticateDesktop(AccountLoginRequest input, string source)

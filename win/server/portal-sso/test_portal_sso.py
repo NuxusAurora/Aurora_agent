@@ -1,0 +1,112 @@
+"""Isolated portal database + simulated private gateway, never production accounts."""
+import unittest
+from unittest.mock import patch
+import httpx
+from fastapi.testclient import TestClient
+from tests.test_portal import PortalTests
+
+class SsoTests(unittest.TestCase):
+    make_app = PortalTests.make_app
+    post = PortalTests.post
+    seed = PortalTests.seed
+    login = PortalTests.login
+
+    def setUp(self):
+        self.bound = False
+        self.admin = False
+        self.gateway_user = 'aurora_user'
+        self.seen = []
+        original = httpx.AsyncClient
+        self.env = patch.dict('os.environ', {'AURORA_PORTAL_BRIDGE_KEY':'s'*43})
+        self.env.start()
+        self.http = patch('portal.aurora_sso.httpx.AsyncClient', side_effect=lambda **kw: original(transport=httpx.MockTransport(self.gateway), **kw))
+        self.http.start()
+        self.addCleanup(self.env.stop)
+        self.addCleanup(self.http.stop)
+        PortalTests.setUp(self)
+        self.addCleanup(self.temp.cleanup)
+
+    def gateway(self, request):
+        self.seen.append(request)
+        path = request.url.path
+        if path.startswith('/internal/'):
+            self.assertEqual(request.headers['x-aurora-portal-bridge'], 's'*43)
+            if path.endswith('/status') or path.endswith('/bind'):
+                if path.endswith('/bind'): self.bound=True
+                return httpx.Response(200,json={'bound':self.bound,'username':'aurora_user','administrator':self.admin})
+            if path.endswith('/ticket'):
+                return httpx.Response(200,json={'code':'C'*43})
+            if path.endswith('/consume'):
+                return httpx.Response(200,json={'redirect':'/client/'},headers={'set-cookie':'aurora_client=fixture; Secure; HttpOnly; Path=/'})
+        if path.endswith('/session'):
+            return httpx.Response(200,json={'username':self.gateway_user,'csrf':'native-csrf'})
+        if path == '/client/':
+            return httpx.Response(200,text='<html><script src="/auth/client.js"></script><img src="/admin/logo.svg"></html>',headers={'content-type':'text/html','content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'"})
+        return httpx.Response(200,json={'ok':True})
+
+    def signin(self, verified=True, owner=False):
+        self.seed(verified=verified,owner=owner)
+        self.assertEqual(self.login().status_code,200)
+
+    def test_guest_denied_and_legacy_login_unified(self):
+        for path in ['/api/v1/aurora/status','/client/session','/admin/session','/downloads/aurora/windows']:
+            self.assertEqual(self.client.get(path).status_code,401,path)
+        self.assertEqual(self.post('/aurora/bind',{'username':'x','password':'secret'}).status_code,401)
+        self.assertEqual(self.client.get('/auth/desktop?request='+'R'*43,follow_redirects=False).headers['location'],'/?aurora_target=client&aurora_request='+'R'*43)
+        self.assertEqual(len(self.seen),0)
+
+    def test_verified_binding_csrf_and_subject_derived(self):
+        self.signin()
+        self.assertEqual(self.post('/aurora/bind',{'username':'x','password':'secret','subject':'spoof'}).status_code,422)
+        self.assertEqual(self.client.post('/api/v1/aurora/bind',json={'username':'x','password':'secret'},headers={'Origin':self.settings.public_origin}).status_code,403)
+        result=self.post('/aurora/bind',{'username':'x','password':'secret'})
+        self.assertEqual(result.status_code,200,result.text)
+        import json
+        sent=json.loads(self.seen[-1].content)
+        self.assertEqual(len(sent['session']),43)
+        self.assertEqual(sent['subject'],self.client.get('/api/v1/session').json()['user']['id'])
+
+    def test_unverified_and_stale_auth_denied(self):
+        self.signin(verified=False)
+        self.assertEqual(self.client.get('/api/v1/aurora/status').status_code,403)
+        self.assertEqual(self.post('/aurora/bind',{'username':'x','password':'secret'}).status_code,403)
+
+    def test_recent_auth_required_for_binding(self):
+        self.signin();self.time[0]+=901
+        self.assertEqual(self.post('/aurora/bind',{'username':'x','password':'secret'}).status_code,403)
+
+    def test_sso_cookie_csp_and_wrong_cookie_identity(self):
+        self.signin();self.bound=True
+        result=self.post('/aurora/enter',{'target':'client','request':'R'*43})
+        self.assertEqual(result.json()['redirect'],'/aurora/sso?code='+'C'*43)
+        response=self.client.get(result.json()['redirect'],follow_redirects=False)
+        self.assertEqual(response.status_code,303)
+        self.assertIn('HttpOnly',response.headers['set-cookie'])
+        response=self.client.get('/client/')
+        self.assertIn("script-src 'self'",response.headers['content-security-policy'])
+        self.assertIn('/auth/logo.svg',response.text)
+        self.gateway_user='other_account'
+        self.assertEqual(self.client.get('/client/session').status_code,401)
+
+    def test_owner_cannot_escalate_and_logout_revokes_proxy(self):
+        self.signin(owner=True);self.bound=True
+        self.assertEqual(self.post('/aurora/enter',{'target':'admin'}).status_code,403)
+        self.assertEqual(self.client.get('/admin/session').status_code,403)
+        self.admin=True
+        self.assertEqual(self.client.get('/admin/session').status_code,200)
+        self.assertEqual(self.client.get('/admin/login-ticket').status_code,404)
+        self.assertEqual(self.post('/auth/logout',{}).status_code,200)
+        self.assertEqual(self.client.get('/admin/session').status_code,401)
+        self.assertEqual(self.client.get('/client/session').status_code,401)
+
+    def test_proxy_origin_and_csrf_are_separate(self):
+        self.signin();self.bound=True
+        response=self.client.put('/client/reminder',json={},headers={'Origin':'https://evil.test','X-CSRF-Token':'native-csrf'})
+        self.assertEqual(response.status_code,403)
+        response=self.client.put('/client/reminder',json={},headers={'Origin':self.settings.public_origin,'X-CSRF-Token':'native-csrf'})
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(self.seen[-1].headers['origin'],'http://127.0.0.1:5286')
+        self.assertEqual(self.seen[-1].headers['x-csrf-token'],'native-csrf')
+        self.assertNotIn('authorization',self.seen[-1].headers)
+
+if __name__ == '__main__': unittest.main()

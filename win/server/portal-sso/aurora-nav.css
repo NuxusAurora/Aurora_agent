@@ -1,0 +1,9 @@
+.aurora-right-nav{position:fixed;right:24px;top:112px;width:184px;display:flex;flex-direction:column;gap:4px;border-left:1px solid #88949b55;padding-left:18px;z-index:10}
+.aurora-right-nav button{border:0;background:none;text-align:left;color:#dce4e9;font:inherit;font-size:14px;padding:12px 0;min-height:44px;cursor:pointer}
+.aurora-right-nav button:hover{color:#fff;text-decoration:underline}.aurora-right-nav button:disabled{opacity:.45;cursor:default;text-decoration:none}
+.dashboard .page-content{margin-right:220px}.aurora-binding{background:#252c31;color:#edf1f4;border:1px solid #8496a1;padding:28px;width:min(420px,calc(100vw - 32px));max-height:90dvh;overflow:auto}
+.aurora-binding::backdrop{background:#000a}.aurora-binding-heading{display:flex;align-items:center;justify-content:space-between;gap:20px}.aurora-binding h2{font-size:20px;font-weight:500;margin:0 0 20px}
+.aurora-binding label{display:block;margin:16px 0 8px}.aurora-binding input{width:100%;box-sizing:border-box;background:#1b2227;color:inherit;border:1px solid #778894;padding:12px;font:inherit}
+.aurora-binding button{min-height:44px;border:1px solid #8f9fa9;color:inherit;background:transparent;padding:10px 16px;font:inherit;cursor:pointer}.aurora-binding [data-close]{border:0;align-self:flex-start;font-size:24px;padding:0 8px}
+.aurora-binding [data-status]{min-height:20px;font-size:13px;color:#b9cbd5}.guest-read-only{opacity:.45!important;cursor:not-allowed!important}
+@media(max-width:1100px){.aurora-right-nav{position:static;width:auto;margin:12px 24px;flex-direction:row;flex-wrap:wrap;gap:20px;border-left:0;border-bottom:1px solid #88949b55;padding:0;grid-area:auto}.dashboard .page-content{margin-right:0}}

@@ -111,6 +111,11 @@ public sealed class AdminAccess(string key, AccountStore accounts, TimeProvider?
             return Issue(context, identity);
         }
     }
+    internal void SignInPortal(HttpContext context, AdministratorIdentity identity)
+    {
+        if (!accounts.IsAdministrator(identity)) throw Unauthorized();
+        lock (_gate) { Prune(); _ = Issue(context, identity); }
+    }
     private object Issue(HttpContext context, AdministratorIdentity? identity)
     {
         _sessions.Remove(context.Request.Cookies[Cookie] ?? "");
