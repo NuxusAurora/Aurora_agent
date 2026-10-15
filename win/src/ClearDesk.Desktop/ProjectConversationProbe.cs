@@ -68,6 +68,21 @@ internal static class ProjectConversationProbe
             Check(main.AttachmentItems.Items.Count == 1 && main.AttachmentItems.IsVisible, "local attachment appears only in owning composer");
             main.Request.Text = "用 Python 写冒泡排序"; var run1 = main.RunRequestAsync(main.Request.Text);
             await planners[first.Definition.Id].Started.Task;
+            await Render(main);
+            Check(main.MarkToggle.IsVisible, "Pro retains its visible Aurora rotating mark alongside attachments");
+            var markBounds = main.MarkToggle.TransformToAncestor(main.Composer).TransformBounds(new Rect(main.MarkToggle.RenderSize));
+            var addBounds = main.AttachFiles.TransformToAncestor(main.Composer).TransformBounds(new Rect(main.AttachFiles.RenderSize));
+            Check(!markBounds.IntersectsWith(addBounds), "Aurora mark and attachment plus have separate non-overlapping hit targets");
+            if (SystemParameters.ClientAreaAnimation)
+            {
+                var firstAngle = main.ThinkingRotation.Angle; await Task.Delay(300);
+                Check(main.IsThinking && main.ThinkingRotation.HasAnimatedProperties && Math.Abs(main.ThinkingRotation.Angle - firstAngle) > 0.5,
+                    "visible Pro mark actually rotates while the selected conversation is running");
+            }
+            Capture(main.Composer, Path.Combine(output, "pro-rotating-mark.png"));
+            main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Render(main);
+            Check(main.WindowState == WindowState.Minimized && first.IsBusy, "restored Pro mark invokes native minimization without cancelling the running conversation");
+            main.WindowState = WindowState.Normal; await Render(main);
             Check(first.Definition.Title == "用 Python 写冒泡排序", "new conversation title defaults to its first user submission");
             second.Draft = ""; hub.Select(second.Definition.Id); await Render(main);
             Check(main.Request.Text.Length == 0 && main.AttachmentItems.Items.Count == 0, "switching does not copy draft or attachments");
@@ -96,6 +111,7 @@ internal static class ProjectConversationProbe
             await main.RunRequestAsync("取消"); await run2; await Render(main);
             hub.Select(first.Definition.Id); await Render(main);
             Check(main.ChatHistory.Any(message => message.Text.Contains("Python 源码已返回")) && !hub.AnyBusy, "returning shows owning result and stops only completed indicators");
+            Check(!main.IsThinking && !main.ThinkingRotation.HasAnimatedProperties, "completed conversation releases the mark rotation clock");
             main.Request.Text = "Pro 独立草稿"; main.SelectAgentVariant(AgentVariant.Light, false); await Render(main);
             Check(main.Request.Text.Length == 0 && !main.ChatHistory.Any(message => message.Text.Contains("Python 源码已返回")) && !main.AttachFiles.IsVisible,
                 "Light retains independent input and transcript with no Pro attachment control");
@@ -113,6 +129,9 @@ internal static class ProjectConversationProbe
             Check(main.Request.Text == "Pro 独立草稿" && main.ChatHistory.Any(message => message.Text.Contains("Python 源码已返回")), "Pro restores selected session across mode round trip");
             main.Width = 620; main.Height = 460; await Render(main);
             Check(!main.ProSidebar.IsVisible && main.MoreFunctions.IsVisible && main.AttachFiles.IsVisible, "narrow Pro keeps accessible settings fallback and attachment action");
+            Check(main.MarkToggle.IsVisible && !main.MarkToggle.TransformToAncestor(main.Composer).TransformBounds(new Rect(main.MarkToggle.RenderSize))
+                .IntersectsWith(main.AttachFiles.TransformToAncestor(main.Composer).TransformBounds(new Rect(main.AttachFiles.RenderSize))),
+                "narrow Pro preserves distinct Aurora mark and attachment targets");
             var send = main.ProSend.TransformToAncestor(main.WindowClientArea).TransformBounds(new Rect(main.ProSend.RenderSize));
             Check(new Rect(main.WindowClientArea.RenderSize).Contains(send), "small native window retains send control inside client area");
             Capture(main.WindowClientArea, Path.Combine(output, "projects-narrow.png"));

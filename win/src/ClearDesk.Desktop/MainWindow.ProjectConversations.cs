@@ -115,6 +115,13 @@ public partial class MainWindow
     {
         LightAccountTop.Visibility = SelectedVariant == AgentVariant.Light ? Visibility.Visible : Visibility.Collapsed;
         LightAccountCompact.Visibility = SelectedVariant == AgentVariant.Light && !_historyExpanded ? Visibility.Visible : Visibility.Collapsed;
+        ComposerGrid.ColumnDefinitions[0].Width = new(pro ? 72 : 36);
+        AttachFiles.Margin = pro ? new Thickness(36, 0, 0, 0) : new Thickness(0);
+        if (pro)
+        {
+            System.Windows.Automation.AutomationProperties.SetName(MarkToggle, "最小化 Aurora");
+            System.Windows.Automation.AutomationProperties.SetHelpText(MarkToggle, "任务运行时显示旋转状态；点击使用 Windows 原生最小化。");
+        }
         if (_projectHub is null)
         {
             if (_proProjectHub is not null)
@@ -130,7 +137,7 @@ public partial class MainWindow
         }
         var session = _projectHub.Active;
         AttachFiles.Visibility = pro ? Visibility.Visible : Visibility.Collapsed;
-        MarkToggle.Visibility = pro ? Visibility.Collapsed : Visibility.Visible;
+        MarkToggle.Visibility = Visibility.Visible;
         AttachmentItems.Visibility = pro && session.Attachments.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         // Narrow Pro and expanded Light keep a settings fallback when the avatar sidebar is absent.
         MoreFunctions.Content = "设置";
