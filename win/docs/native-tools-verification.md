@@ -40,6 +40,22 @@
 
 ## 解耦复查
 
+### 2026-10-15 独立发布包探针修复
+
+原生工具失败已复现于源码目录外的自包含EXE：UIA、截图、工作进程和审批检查完成后，`App.ToolProtectedRoots().Single()` 因开发目录集合为空抛出 `Sequence contains no elements`。该集合允许零个或多个根，不能作为验收夹具的唯一来源。
+
+`NativeToolsProbe` 现在显式注入两个自建保护目录，保留发现的真实开发根；分别断言拒绝写入、无文件副作用、没有触发审批，并以工作区正常写入作为正向对照。生产保护根发现、ToolPaths及恢复模块不改动；失败额外保存已通过的检查列表。
+
+复验入口（仓库根目录）：`rtk proxy powershell -NoProfile -File win/tests/NativeProbePackageChecks.ps1 -Executable <候选EXE> -OutputDirectory <全新隔离目录>`。脚本复制并核对同一EXE，以零个和两个开发根分别运行真实原生探针；所有目录标记与文件写入仅发生在测试夹具内。
+
+候选验证继续暴露旧消息探针与当前窗口契约不符：假定Explorer父容器、使用会隐藏独立窗口的VisibleBounds、硬编码44高度和旧用户消息身份。`MessageExpandProbe` 现按实际顶层/嵌入关系选择HWND，以SurfaceViewportBounds查询显示区域，验证收起回到启动时紧凑高度，并保留父关系、尺寸、圆角、裁剪、重绘、动画和用户消息身份断言。App仅对message验收模式注入固定的空任务栏快照，避免真实Shell避让干扰动画几何；正常运行仍使用真实任务栏适配器，任务栏行为由专用taskbar探针覆盖。
+
+串联的InputProbe也同步核对当前短活动状态与独立窗口契约，保留160帧旋转/缩放、成功/澄清/错误/取消和退出清理检查，不改变生产状态文案或动画。
+
+复验：发布包在零个、两个开发根下均退出0，各29项；消息/裁剪和串联输入/160帧动画及退出清理已实际通过。三项基础验证与交付摘要在main最终提交生成的同一候选上再次执行，最终回执保存在 `artifacts/native-probe/evidence`。
+
+解耦复查通过，范围为三个验收探针与App的测试依赖组合：探针拥有夹具及证据，依赖现有运行时/窗口查询契约；生产运行时不依赖探针，普通启动和恢复契约保持。App仅为显式message测试选择现有任务栏读取依赖，不更改普通运行组合。
+
 **通过，范围为本次App/GatewayPlanner/Protocol目录/Engine → Aurora.Tools → 审批与Windows进程适配及直接调用方。** 主代理按requesting-code-review、decoupling-check复查最终diff、真实调用方、资源及取消/销毁路径；修复了失败后模型成功回复覆盖实测错误、UIA线程不可强制取消、开发源码目录未受保护以及浏览器启动可能归入可销毁工具进程树的问题，没有剩余的已确认阻断缺陷。
 
 证据：Core未修改源码或新增项目引用，仍独立通过88项；工具类库仅引用Protocol且不含WPF/供应商/Controller；Protocol没有平台执行器。替换供应商及HTTP、审批委托、桌面适配器可独立注入。GatewayPlanner只持有请求级工具记录与语义历史，App注册并拥有运行时，WPF只返回按次确认决定；工具不可改组件状态。工作区生成文件持久保留，临时提交文件清理；Windows Job/工作进程、管道与确认取消分别归自己的生命周期。实际进程清理/请求作用域及既有UI回归验证支持这些边界，测试通过不单独作为解耦证明。

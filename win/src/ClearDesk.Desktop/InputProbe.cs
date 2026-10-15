@@ -10,7 +10,7 @@ using ClearDesk.Core;
 
 namespace ClearDesk.Desktop;
 
-// Only injected by the explicit --input-smoke entry point, never the normal app.
+// Explicit input/message acceptance only, never the normal app.
 internal static class InputProbe
 {
     internal sealed class Planner : IPlanner
@@ -87,7 +87,8 @@ internal static class InputProbe
             Require(!SystemParameters.ClientAreaAnimation || rampAngle is > 0 and < 6.75, "起转没有经过缓入阶段。");
             await Task.Delay(180);
             await Render();
-            Require(VisibleText().Length == 0 && main.IsThinking && (!SystemParameters.ClientAreaAnimation || main.ThinkingRotation.HasAnimatedProperties && main.ThinkingRotation.Angle > 0), "处理时标志没有旋转或仍有冗余状态文字。");
+            Require(main.CurrentActivity.Length > 0 && VisibleText().SequenceEqual([main.CurrentActivity]) && main.IsThinking
+                && (!SystemParameters.ClientAreaAnimation || main.ThinkingRotation.HasAnimatedProperties && main.ThinkingRotation.Angle > 0), "处理时活动状态不符或标志没有旋转。");
             await Render("thinking");
             var thinkingAngle = main.ThinkingRotation.Angle;
             var frames = new List<object>();
@@ -152,7 +153,7 @@ internal static class InputProbe
             await Render();
             Require(VisibleText().Length == 0, "再次成功后仍有旧提示。");
             Stopped();
-            File.WriteAllText(Path.Combine(output, "input-smoke.json"), JsonSerializer.Serialize(new { passed = true, single_input = true, idle_and_success_no_text = true, clarification_inside_input = true, typing_hides_feedback = true, planner_and_execution_errors_visible = true, cancellation_cleans_feedback = true, fixed_hexagon_position = true, hexagon_does_not_rotate = true, rotating_ray_count = main.SelectedVariant == AgentVariant.Pro ? 6 : 3, synchronized_local_scaling = true, thinking_rotation = SystemParameters.ClientAreaAnimation, ramp_angle = rampAngle, thinking_angle = thinkingAngle, cycle_seconds = 2.4, minimum_scale = samples.Min(sample => sample.Scale), expanded_scale = samples.Max(sample => sample.Scale), completed_expansions = expansions, idle_clearance = idleClearance, maximum_clearance = samples.Max(sample => sample.Gap), expanded_speed = slowSpeed, contracted_speed = fastSpeed, exit_transition_ms = 240, stop_has_no_angle_or_scale_jump = true, stopped_after_success_clarification_errors_cancel = true, width = main.ActualWidth, height = main.ActualHeight, main_native = DesktopLayer.Verify(main), frames }, JsonData.Options));
+            File.WriteAllText(Path.Combine(output, "input-smoke.json"), JsonSerializer.Serialize(new { passed = true, single_input = true, idle_and_success_no_text = true, clarification_inside_input = true, typing_hides_feedback = true, planner_and_execution_errors_visible = true, cancellation_cleans_feedback = true, fixed_hexagon_position = true, hexagon_does_not_rotate = true, rotating_ray_count = main.SelectedVariant == AgentVariant.Pro ? 6 : 3, synchronized_local_scaling = true, thinking_rotation = SystemParameters.ClientAreaAnimation, ramp_angle = rampAngle, thinking_angle = thinkingAngle, cycle_seconds = 2.4, minimum_scale = samples.Min(sample => sample.Scale), expanded_scale = samples.Max(sample => sample.Scale), completed_expansions = expansions, idle_clearance = idleClearance, maximum_clearance = samples.Max(sample => sample.Gap), expanded_speed = slowSpeed, contracted_speed = fastSpeed, exit_transition_ms = 240, stop_has_no_angle_or_scale_jump = true, stopped_after_success_clarification_errors_cancel = true, width = main.ActualWidth, height = main.ActualHeight, main_native = DesktopLayer.VerifyStandalone(main) ? (object)new { standalone = true, diagnostic = DesktopLayer.StandaloneDiagnostic(main) } : DesktopLayer.Verify(main), frames }, JsonData.Options));
             main.Closed += (_, _) => File.WriteAllText(Path.Combine(output, "quit-motion.json"), JsonSerializer.Serialize(new { passed = !main.IsBusy && !main.IsThinking && !main.ThinkingRotation.HasAnimatedProperties && main.ThinkingRotation.Angle == 0 && scales.All(scale => !scale.HasAnimatedProperties && scale.ScaleX == 1 && scale.ScaleY == 1), shutdown_cleans_request_and_animation = true }, JsonData.Options));
             await main.RunRequestAsync("退出验收");
         }

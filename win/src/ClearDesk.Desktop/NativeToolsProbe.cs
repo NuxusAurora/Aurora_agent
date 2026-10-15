@@ -47,7 +47,14 @@ internal static class NativeToolsProbe
             var handle = int.Parse(File.ReadAllText(Path.Combine(root, "ready.txt")));
             var dataRoot = Path.Combine(output, "data"); var workspace = Path.Combine(dataRoot, "agent-workspace");
             var desktop = new IsolatedDesktopTools(workspace);
-            using var runtime = new NativeToolRuntime(dataRoot, (_, _) => Task.FromResult(true), desktop, App.ToolProtectedRoots());
+            // Published clients need not be near a checkout. Explicit fixtures make
+            // the protection assertion independent of zero/one/many discovered roots.
+            var discoveredRoots = App.ToolProtectedRoots();
+            var protectedFixtures = new[] { Path.Combine(output, "protected-one"), Path.Combine(output, "protected-two") };
+            foreach (var folder in protectedFixtures) Directory.CreateDirectory(folder);
+            var approvals = 0;
+            using var runtime = new NativeToolRuntime(dataRoot, (_, _) => { Interlocked.Increment(ref approvals); return Task.FromResult(true); }, desktop,
+                discoveredRoots.Concat(protectedFixtures));
             async Task<LocalToolResult> Call(string name, object values) => await runtime.ExecuteAsync("仅操作Aurora独立验收窗口", new(Guid.NewGuid().ToString("N"), name, JsonSerializer.Serialize(values)), default);
             var list = await Call("list_windows", new { });
             using (var json = JsonDocument.Parse(list.Output)) Check(list.Success && json.RootElement.GetProperty("windows").EnumerateArray().Any(window => window.GetProperty("window").GetInt32() == handle), "native list_windows finds actual independent fixture");
@@ -120,17 +127,30 @@ internal static class NativeToolsProbe
                 catch (OperationCanceledException) { Check(!dialog.IsVisible, "request cancellation closes confirmation and returns cancellation"); }
             }
             var assembly = typeof(App).Assembly;
-            var protectedRoot = App.ToolProtectedRoots().Single();
-            var forbidden = Path.Combine(protectedRoot, "native-tools-must-not-write.txt");
-            Check(!(await Call("write_file", new { path = forbidden, content = "blocked", overwrite = false })).Success && !File.Exists(forbidden), "development source root is protected before approval and side effects");
+            var control = Path.Combine(workspace, "allowed-write.txt");
+            var approvalsBeforeWrite = approvals;
+            Check((await Call("write_file", new { path = control, content = "allowed", overwrite = false })).Success
+                && File.ReadAllText(control) == "allowed" && approvals == approvalsBeforeWrite, "workspace write succeeds without approval as protection positive control");
+            for (var index = 0; index < protectedFixtures.Length; index++)
+            {
+                var forbidden = Path.Combine(protectedFixtures[index], "native-tools-must-not-write.txt");
+                approvalsBeforeWrite = approvals;
+                Check(!(await Call("write_file", new { path = forbidden, content = "blocked", overwrite = false })).Success
+                    && !File.Exists(forbidden) && approvals == approvalsBeforeWrite, $"explicit protected root {index + 1} is rejected before approval and side effects");
+            }
             Check(assembly.GetType("ClearDesk.Desktop.CodexPlanner") is null && assembly.GetType("ClearDesk.Desktop.CodexLocalTools") is null, "production assembly excludes both legacy Codex runtime types");
             var unavailable = new UnavailableGatewayPlanner("请配置Aurora网关");
             try { await unavailable.PlanAsync("创建文件", DesktopState.Initial, new(0, 0, 1600, 1000), default); Check(false, "offline"); }
             catch (InvalidOperationException error) { Check(error.Message.Contains("网关"), "unconfigured product reports gateway setup without CLI fallback"); }
-            File.WriteAllText(Path.Combine(output, "native-desktop.json"), JsonSerializer.Serialize(new { passed = checks.Count, checks, codex_called = false, provider_called = false }, JsonData.Options));
+            File.WriteAllText(Path.Combine(output, "native-desktop.json"), JsonSerializer.Serialize(new { passed = checks.Count, checks, discovered_protected_roots = discoveredRoots.Length, fixture_protected_roots = protectedFixtures.Length, codex_called = false, provider_called = false }, JsonData.Options));
             Application.Current.Shutdown();
         }
-        catch (Exception error) { File.WriteAllText(Path.Combine(output, "error.txt"), error.ToString()); Application.Current.Shutdown(1); }
+        catch (Exception error)
+        {
+            File.WriteAllText(Path.Combine(output, "error.txt"), error.ToString());
+            File.WriteAllText(Path.Combine(output, "native-desktop-failed.json"), JsonSerializer.Serialize(new { passed = checks.Count, checks }, JsonData.Options));
+            Application.Current.Shutdown(1);
+        }
         finally
         {
             if (fixture is not null)

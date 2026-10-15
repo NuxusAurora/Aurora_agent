@@ -41,3 +41,5 @@ rtk proxy powershell -NoProfile -File win/scripts/measure-release-step.ps1 -Stag
 完整应用基础验收真实运行时，native-tools探针返回非零，error.txt为 `Sequence contains no elements / NativeToolsProbe.RunAsync`；验证脚本正确拒绝批准，connection/message未继续执行。不修改应用探针或声称客户端完整回归通过。该应用来自本次脚本变更前的已提交源码快照，不包含其他任务当前未提交变更。失败证据保存在 `artifacts/update-pipeline/evidence`，本次工具回归结果与测时摘要一并保存。后续真实功能交付仍须先解决该探针失败或使用符合本次影响范围且实际通过的专项验证脚本。
 
 解耦复查：通过，限publish → common、deliver → common及独立验证脚本调用链。构建拥有缓存与输入摘要，验证拥有与产物绑定的批准，交付仅复制已验证文件且没有编译调用；锁在finally释放，失败不发布批准，通用计时不含业务动作或反向应用依赖。正式服务器发布/本机安装规则不因计时或缓存改变。
+
+后续修复：2026-10-15用户要求继续排查后，已修正原生探针对开发目录数量的假设，并同步旧消息/输入探针与当前独立窗口、紧凑高度、用户身份和短活动状态契约。零/多个开发根及消息串联输入已复验通过，根因、回归入口和最终候选证据见[原生工具验收](native-tools-verification.md#2026-10-15-独立发布包探针修复)。上文失败保留为本轮构建优化首次验收的历史记录。

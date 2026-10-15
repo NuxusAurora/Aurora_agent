@@ -110,7 +110,9 @@ public partial class App : Application
             var store = new StateStore(dataRoot, screen);
             var state = store.Load(out var warning);
             _music = new MusicSource();
-            var desktop = new DesktopLayer();
+            // Message animation acceptance needs a stationary Shell baseline;
+            // real taskbar movement is covered by the dedicated taskbar probe.
+            var desktop = messageTest ? new DesktopLayer(() => []) : new DesktopLayer();
             var visibilityTest = e.Args.Length == 2 && e.Args[0] == "--music-visibility-smoke" ? new TestMusicViewSource() : null;
             _host = new WidgetHost(visibilityTest is null ? _music : visibilityTest, desktop, dataRoot);
             var interactionTest = dockHitTest || e.Args.Length == 2 && e.Args[0] == "--dock-interaction-smoke";
