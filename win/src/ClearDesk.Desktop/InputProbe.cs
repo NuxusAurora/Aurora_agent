@@ -13,6 +13,21 @@ namespace ClearDesk.Desktop;
 // Explicit input/message acceptance only, never the normal app.
 internal static class InputProbe
 {
+    // A repeating clock can return to the same angle after multiple full turns.
+    // Integrate adjacent samples, retaining direction across the 360-degree wrap.
+    internal static double RotationTravel(IReadOnlyList<double> angles)
+    {
+        var travel = 0.0;
+        for (var index = 1; index < angles.Count; index++)
+        {
+            var delta = angles[index] - angles[index - 1];
+            if (delta < -180) delta += 360;
+            else if (delta > 180) delta -= 360;
+            travel += delta;
+        }
+        return travel;
+    }
+
     internal sealed class Planner : IPlanner
     {
         public async Task<ActionPlan> PlanAsync(string text, DesktopState state, ScreenArea screen, CancellationToken cancellation)
@@ -42,6 +57,10 @@ internal static class InputProbe
                 using var stream = File.Create(Path.Combine(output, name + ".png")); encoder.Save(stream);
             }
             void Require(bool condition, string error) { if (!condition) throw new InvalidOperationException(error); }
+            Require(RotationTravel([0, 90, 180, 270, 0, 90, 180, 270, 0]) == 720
+                && RotationTravel([30, 30, 30]) == 0
+                && RotationTravel([0, 270, 180, 90, 0, 270, 180, 90, 0]) == -720,
+                "整圈同角度、停转或反转的动画采样判定错误。");
             ScaleTransform[] scales = [main.TopFootScale, main.RightFootScale, main.LeftFootScale, main.UpperRightRayScale, main.BottomRayScale, main.UpperLeftRayScale, main.CenterScale];
             void Stopped() => Require(!main.IsThinking && !main.ThinkingRotation.HasAnimatedProperties && main.ThinkingRotation.Angle == 0 && main.AgentMark.Opacity == 1 && scales.All(scale => !scale.HasAnimatedProperties && scale.ScaleX == 1 && scale.ScaleY == 1), "请求结束后标志仍在旋转、缩放或未恢复。");
             string[] VisibleText() => Descendants(main).OfType<TextBlock>().Where(text => text.IsVisible && !string.IsNullOrEmpty(text.Text)).Select(text => text.Text).ToArray();
@@ -110,7 +129,9 @@ internal static class InputProbe
                 frames.Add(new { frame, elapsed_ms = milliseconds, angle, scale = size, clearance = gap });
                 await Task.Delay(35);
             }
-            Require(!SystemParameters.ClientAreaAnimation || main.ThinkingRotation.Angle != thinkingAngle, "思考标志没有持续旋转。");
+            File.WriteAllText(Path.Combine(output, "thinking-frames.json"), JsonSerializer.Serialize(frames, JsonData.Options));
+            var rotationTravel = RotationTravel(samples.Select(sample => sample.Angle).ToArray());
+            Require(!SystemParameters.ClientAreaAnimation || rotationTravel >= 720, "思考标志没有持续向前旋转两圈。");
             var speeds = new List<(double Degrees, double Scale)>();
             for (var index = 4; index < samples.Count; index++)
             {
