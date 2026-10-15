@@ -194,8 +194,20 @@ internal static class WorkWindowProbe
             main.LightVariant.IsChecked = true;
             check(main.SelectedVariant == AgentVariant.Light && main.IsVariantSizeTransitioning && layer.IsStandalone(main) && switchToLight.ElapsedMilliseconds < 200,
                 "Light switch starts immediately but keeps the Pro host until its visible resize animation finishes");
-            var lightWidths = new List<double>();
-            for (var frame = 0; frame < 8; frame++) { await Task.Delay(70); lightWidths.Add(main.PresentedWidth); }
+            var mainHandle = new System.Windows.Interop.WindowInteropHelper(main).Handle;
+            var lightFrames = new List<(double Width, double VisibleHeight, int NativeHeight)>();
+            for (var frame = 0; frame < 8; frame++)
+            {
+                await Task.Delay(70);
+                var native = ShellDesktopIcons.Bounds(mainHandle) ?? throw new InvalidOperationException("Light 过渡原生窗口位置不可读");
+                lightFrames.Add((main.PresentedWidth, main.PresentedHeight, native.Height));
+            }
+            var firstWidthShrink = lightFrames.FindIndex(frame => frame.Width < width - 1);
+            check(firstWidthShrink > 0 && lightFrames.Take(firstWidthShrink).Any(frame => frame.VisibleHeight <= 44.5 && frame.NativeHeight <= originalLightBounds.Height),
+                $"Pro-to-Light reaches a real one-row native window before horizontal shortening: frames={string.Join(";", lightFrames)}");
+            check(lightFrames.Skip(firstWidthShrink).All(frame => frame.NativeHeight <= originalLightBounds.Height),
+                $"Pro-to-Light keeps the native window at one row throughout horizontal shortening: frames={string.Join(";", lightFrames)}");
+            var lightWidths = lightFrames.Select(frame => frame.Width).ToList();
             check(lightWidths.DistinctBy(value => Math.Round(value)).Count() >= 3 && lightWidths.Zip(lightWidths.Skip(1)).All(pair => pair.First >= pair.Second),
                 "Light switch contains multiple monotonic animated width frames");
             await WaitForVariantSizeAsync(main);

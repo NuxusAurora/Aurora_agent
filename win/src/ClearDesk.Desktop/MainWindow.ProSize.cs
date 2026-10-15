@@ -71,27 +71,31 @@ public partial class MainWindow
         var targetVisibleHeight = pro ? target.Height : CompactHeight;
         var allocationHeight = pro ? target.Height : Math.Max(44, Math.Min(440, _screen.Height - 48));
         var started = System.Diagnostics.Stopwatch.StartNew();
-        const double first = 320, total = 760;
+        const double first = 320, lightSecondStart = 400, total = 800;
         _variantSizeTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Render, (_, _) =>
         {
             if (generation != _variantSizeGeneration) return;
             var elapsed = started.Elapsed.TotalMilliseconds;
             var firstProgress = Smooth(Math.Clamp(elapsed / first, 0, 1));
-            var secondProgress = Smooth(Math.Clamp((elapsed - first) / (total - first), 0, 1));
+            var secondStart = pro ? first : lightSecondStart;
+            var secondProgress = Smooth(Math.Clamp((elapsed - secondStart) / (total - secondStart), 0, 1));
             var width = pro ? Lerp(startWidth, target.Width, firstProgress) : Lerp(startWidth, target.Width, secondProgress);
             var visibleHeight = pro ? Lerp(startHeight, targetVisibleHeight, secondProgress) : Lerp(startHeight, targetVisibleHeight, firstProgress);
-            VariantSizePhase = elapsed < first ? (pro ? "widening" : "flattening") : (pro ? "rising" : "shortening");
+            VariantSizePhase = elapsed < first ? (pro ? "widening" : "flattening") :
+                !pro && elapsed < lightSecondStart ? "one-row" : (pro ? "rising" : "shortening");
             PresentedWidth = width;
-            SetSurfaceSize(new Size(width, pro ? Math.Max(Math.Ceiling(visibleHeight), CompactHeight) : allocationHeight));
+            SetSurfaceSize(new Size(width, Math.Max(Math.Ceiling(visibleHeight), CompactHeight)));
             ApplyChatBounds(visibleHeight, Math.Clamp(visibleHeight - 100, 28, 56));
             _revealInput?.Invoke(visibleHeight);
             if (elapsed < total) return;
             StopVariantSizeMotion();
-            SetSurfaceSize(new Size(target.Width, allocationHeight));
+            SetSurfaceSize(new Size(target.Width, pro ? allocationHeight : CompactHeight));
             ApplyChatBounds(targetVisibleHeight, pro ? Math.Min(56, target.Height - 100) : 28);
-            // Keep the whole transition in its current native host. On the last
-            // frame, commit the final anchor and clip before changing ownership.
+            // Keep the whole transition in its current native host. For Light,
+            // first commit the real one-row window, then reparent it before
+            // restoring the hidden allocation used by expanded chat content.
             _setStandalone?.Invoke(pro);
+            if (!pro) SetSurfaceSize(new Size(target.Width, allocationHeight));
             _revealInput?.Invoke(targetVisibleHeight);
         }, Dispatcher);
         _variantSizeTimer.Start();
