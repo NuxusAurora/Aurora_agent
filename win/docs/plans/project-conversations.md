@@ -4,7 +4,7 @@
 
 文件夹展开/收起从字体字符改为10×10细线圆角矢量chevron，默认朝右、展开朝下；保留18×30鼠标命中区、原ToggleButton双向绑定及_collapsed状态维护，增加悬停、按下、键盘焦点与准确的展开/收起无障碍名称。移除生产与旧侧栏左上角装饰A，保留底部头像及现有深色层级。仅视图模板变更，无新任务状态、存储或动画时钟，直接链解耦复查通过。
 
-Release构建0警告/错误，43项真实WPF检查通过；新增验证装饰移除、矢量方向/标签、焦点反馈、实际UIAutomation开合和列表重建后收起保持，展开/收起截图已目检。候选与main复验结果在完成时补充；不替换或重启现用客户端、不部署，不重试此前TLS失败的origin/main推送。
+Release构建0警告/错误，43项真实WPF检查通过；新增验证装饰移除、矢量方向/标签、焦点反馈、实际UIAutomation开合和列表重建后收起保持，展开/收起截图已目检。main源码`fe76f0e`的隔离快照自包含发布成功，候选本体43项再次通过；候选`win/artifacts/project-conversations/candidate-fe76f0e/Aurora.exe`，版本`1.0.10+fe76f0e`，证据`win/artifacts/project-conversations/evidence/fe76f0e/`。不替换或重启现用客户端、不部署，不重试此前TLS失败的origin/main推送。
 
 ## Pro输入栏水平对齐（2026-10-15）
 
