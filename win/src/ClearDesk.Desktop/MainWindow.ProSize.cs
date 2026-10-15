@@ -73,7 +73,7 @@ public partial class MainWindow
         // Allocate once; animation changes only retained content and its native
         // viewport. Resizing a software-rendered HWND every frame invalidates
         // its backing surface before WPF has produced the replacement frame.
-        SetSurfaceSize(new Size(Math.Max(startWidth, target.Width), Math.Max(Height, allocationHeight)));
+        SetSurfaceSize(new Size(Math.Ceiling(Math.Max(startWidth, target.Width)), Math.Ceiling(Math.Max(Height, allocationHeight))));
         PresentedWidth = startWidth;
         ChatSurface.HorizontalAlignment = HorizontalAlignment.Right;
         ChatSurface.Width = Math.Max(1, startWidth - 12);
