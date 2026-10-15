@@ -4,7 +4,7 @@
 
 用户确认 `612318f` 结束仍闪且能看到 Pro 试图缩小，随后明确要求 Light 与 Pro 都作为普通窗口并提供置顶。两种模式现在始终保持普通顶层任务栏身份，模式切换不再改变父窗口；Light 可正常最小化/恢复。更多功能增加可取消的“窗口置顶”，`WindowPinPreferences` 单独原子保存 `window-topmost.txt`，保存成功才更新真实 Topmost 与菜单，跨模式/重启沿用；失败保留旧状态。Pro 的关闭按钮和系统关闭继续回 Light。
 
-新增回归在旧版捕获到最终分配提交时原生窗口仍可见（`visible=True`）。新增独立 `VariantHandoffWindow`，在现有尺寸动画最终帧按实际 DPI 捕获 ChatSurface，显示不激活、不进任务栏的短时覆盖帧。先等 WPF 渲染提交与 [DwmFlush](https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/nf-dwmapi-dwmflush) 呈现，再通过 App 注入的呈现开关隐藏真实窗口、提交目标分配和裁剪；恢复真实窗口并等待呈现后撤掉覆盖帧。暂时关闭系统 DWM 显示/隐藏过渡，原设置在恢复时还原。覆盖帧跟随用户的置顶状态，不参与桌面或底栏占位。原先下降到单行、停稳、再缩短的两段式动效保持不变。
+新增回归在旧版捕获到最终分配提交时原生窗口仍可见（`visible=True`）。新增独立 `VariantHandoffWindow`，在现有尺寸动画最终帧按实际 DPI 捕获 ChatSurface，显示不激活、不进任务栏的短时覆盖帧。先等 WPF 渲染提交与 [DwmFlush](https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/nf-dwmapi-dwmflush) 呈现，再通过 App 注入的呈现开关用 DWM cloak 遮蔽真实窗口、提交目标分配和裁剪；恢复真实画面并等待呈现后撤掉覆盖帧。普通窗口保持 WS_VISIBLE 和任务栏身份，不使用显示/隐藏去触发系统动画；覆盖帧自身关闭 DWM 显示/隐藏过渡。覆盖帧跟随用户的置顶状态，不参与桌面或底栏占位。原先下降到单行、停稳、再缩短的两段式动效保持不变。
 
 MainWindow 拥有窗口偏好、覆盖帧、取消源和代次，完成/反向/关闭/异常均清理覆盖帧并恢复适用的原生可见性；渲染等待失败会完成同一目标模式并报告错误。DesktopLayer 继续提供已有平台适配和一次性初始窗口身份恢复，之后两种模式都不再挂回 Explorer；它只执行显式隐藏/恢复、原生裁剪与定位，不引用覆盖视图。App 组合层将覆盖帧排除出桌面占位；普通窗口的额度提醒跟随窗口层级与置顶状态。无新增 Core、网关或账号依赖，解耦复查通过。
 

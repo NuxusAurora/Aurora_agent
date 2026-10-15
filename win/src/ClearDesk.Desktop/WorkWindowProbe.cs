@@ -106,6 +106,7 @@ internal static class WorkWindowProbe
             var resizeAllocations = new List<double>();
             var recordTerminalResize = false;
             var terminalResizeVisible = new List<bool>();
+            var terminalTaskbarVisible = new List<bool>();
             var terminalResizeCovered = new List<bool>();
             var handoffBounds = new List<ClearDesk.Core.IconRect>();
             main.BindSurfaceResize((width, height, x, y) =>
@@ -113,7 +114,8 @@ internal static class WorkWindowProbe
                 resizeAllocations.Add(height);
                 if (recordTerminalResize)
                 {
-                    terminalResizeVisible.Add(DesktopLayer.IsWindowVisible(new System.Windows.Interop.WindowInteropHelper(main).Handle));
+                    terminalResizeVisible.Add(DesktopLayer.IsPresentationVisible(main));
+                    terminalTaskbarVisible.Add(DesktopLayer.IsWindowVisible(new System.Windows.Interop.WindowInteropHelper(main).Handle));
                     terminalResizeCovered.Add(main.HasVariantHandoffFrame);
                     var cover = Application.Current.Windows.OfType<VariantHandoffWindow>().SingleOrDefault();
                     if (cover is not null)
@@ -266,6 +268,7 @@ internal static class WorkWindowProbe
             recordTerminalResize = false;
             check(terminalResizeVisible.Count > 0 && terminalResizeVisible.All(visible => !visible),
                 $"Light final native allocation is committed offscreen rather than visibly shrinking Pro: visible={string.Join(",", terminalResizeVisible)}");
+            check(terminalTaskbarVisible.All(visible => visible), "handoff retains WS_VISIBLE and ordinary taskbar identity while cloaked");
             check(terminalResizeCovered.All(covered => covered) && !main.HasVariantHandoffFrame,
                 "a presented final frame covers native allocation changes and is released after Light is ready");
             check(handoffBounds.Count > 0 && handoffBounds.All(bounds => bounds == originalLightBounds),

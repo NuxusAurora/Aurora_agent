@@ -132,10 +132,25 @@ public sealed partial class DesktopLayer
 
     internal bool IsStandalone(Window window) => _hosts.TryGetValue(window, out var host) && host.Standalone;
 
+    internal static bool IsPresentationVisible(Window window)
+    {
+        var handle = new WindowInteropHelper(window).Handle;
+        return IsWindowVisible(handle) && (DwmGetWindowAttribute(handle, 14, out var cloaked, sizeof(int)) < 0 || cloaked == 0);
+    }
+
     internal void SetPresentationVisible(Window window, bool visible)
     {
         if (!_hosts.TryGetValue(window, out var host)) return;
         var handle = new WindowInteropHelper(window).Handle;
+        if (host.Standalone)
+        {
+            // Cloaking keeps the ordinary window's WS_VISIBLE/taskbar identity
+            // and composition alive while the snapshot covers its resize.
+            var cloaked = visible ? 0 : 1;
+            Marshal.ThrowExceptionForHR(DwmSetWindowAttribute(handle, 13, ref cloaked, sizeof(int)));
+            _hosts[window] = host with { PresentationSuspended = !visible };
+            return;
+        }
         if (!visible)
         {
             DwmGetWindowAttribute(handle, 3, out var previous, sizeof(int));
