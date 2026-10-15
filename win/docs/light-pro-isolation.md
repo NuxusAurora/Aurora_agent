@@ -39,6 +39,8 @@ Aurora.ModeChecks新增双向上下文及重开隔离、已有组件下SVG/追�
 
 解耦复查通过：只在Planner请求边界投影，未新增共享可变状态、存储写入或反向依赖；已有Light/Pro历史、记忆、任务和草稿独立路径保持。
 
-独立输出的真实WPF模式切换5项、项目会话52项及AgentLoop 131项通过；自包含单文件候选经deliver-candidate的原生工具/连接/消息三组验证通过。main验证和正式安装状态待完成后补充。
+独立输出的真实WPF模式切换5项、项目会话52项及AgentLoop 131项通过；自包含单文件候选经deliver-candidate的原生工具/连接/消息三组验证通过。源码`52ed142`已在main并正常推送origin/main；该main提交再次完成19项模式回归，最终单文件候选三组验证通过（48.22秒）。
+
+正式目录`C:/Users/jacky/AppData/Local/Programs/Aurora/Aurora.exe`已安装`2.0.2+52ed142`，PID42696响应正常且主窗口可见。旧进程PID41692仅因托盘隐藏导致MainWindowHandle为0；按正式路径及唯一标题Aurora-pro枚举确认隐藏主窗口后发送正常WM_CLOSE并成功退出，未强杀。安装器完成受限ACL的完整程序/数据备份、替换前后摘要校验及启动验证（57.45秒），数据摘要一致。备份保存在`%LOCALAPPDATA%/AuroraDeploymentBackups/client-install-88085aba2e8d407abfde78ab94676518/`。最终候选、模式/WPF检查及安装回执集中在`win/artifacts/light-pro-isolation/pro-widget-capability-20261015/`；未部署服务器，真实模型SVG输出未验收。
 
 本任务独立范围通过：模式路径、角色策略、存储、执行器实例和UI选择分属明确所有者；不修改账号/桌面设置，无反向依赖或全局cwd，App统一释放工具。账号、额度、桌面及一键批准策略保留应用级共享；并发项目会话最终集成以上述补测为准。
