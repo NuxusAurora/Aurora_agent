@@ -47,14 +47,21 @@ internal static class ToolApprovalProbe
             Application.Current.MainWindow = main;
             var notices = 0;
             var policy = new ToolApprovalPolicy((operation, token) => { token.ThrowIfCancellationRequested(); notices++; main.ShowToolRisk(operation.Tool + " · " + operation.Risk); return Task.CompletedTask; });
-            main.BindToolApproval(policy); main.Show(); main.Request.Text = "保留草稿";
+            main.BindToolApproval(policy); main.BindProWindowSize(new(Path.Combine(output, "data"), "pro-chat")); main.Show(); main.Request.Text = "保留草稿";
             main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(400);
             main.MoreFunctions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await main.Dispatcher.InvokeAsync(main.UpdateLayout, DispatcherPriority.Render);
-            Check(main.OneClickApproval.IsEnabled && !policy.Enabled && main.OneClickApproval.Header.ToString() == "一键批准：已关闭", "menu initially shows approval off");
-            main.OneClickApproval.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); main.MoreFunctionsMenu.IsOpen = false;
+            Check(main.OneClickApproval.IsEnabled && !policy.Enabled && main.OneClickApproval.Content.ToString() == "一键批准：关", "composer initially shows approval off");
+            main.OneClickApproval.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); main.MoreFunctionsMenu.IsOpen = false;
             await main.Dispatcher.InvokeAsync(main.UpdateLayout, DispatcherPriority.Render);
             Check(policy.Enabled && main.ChatHistory.Any(message => message.Text.Contains("上传私人数据")) && main.Request.Text == "保留草稿", "one click enables and records risks without clearing input");
             await Task.Delay(350); Capture(main.ChatSurface, "enabled-risk");
+            main.ProVariant.IsChecked = true; await Task.Delay(400);
+            await main.Dispatcher.InvokeAsync(main.UpdateLayout, DispatcherPriority.Render);
+            Check(main.OneClickApproval.IsVisible && main.Composer.IsAncestorOf(main.OneClickApproval), "Pro approval is inside composer");
+            var approvalBounds = main.OneClickApproval.TransformToAncestor(main.Composer).TransformBounds(new Rect(main.OneClickApproval.RenderSize));
+            Check(approvalBounds.Left >= 0 && approvalBounds.Right <= main.Composer.ActualWidth && approvalBounds.Bottom <= main.Composer.ActualHeight,
+                "Pro approval fits composer without clipping");
+            Capture(main.ChatSurface, "pro-composer");
             main.MoreFunctions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await main.Dispatcher.InvokeAsync(main.UpdateLayout, DispatcherPriority.Render);
             Capture((FrameworkElement)VisualTreeHelper.GetChild(main.MoreFunctionsMenu, 0), "enabled-menu"); main.MoreFunctionsMenu.IsOpen = false;
             using var runtime = new NativeToolRuntime(Path.Combine(output, "tools"), (_, _) => Task.FromResult(false), approvalPolicy: policy);
@@ -62,8 +69,8 @@ internal static class ToolApprovalProbe
             var result = await runtime.ExecuteAsync("读取验收文件", new("read", "read_file", JsonSerializer.Serialize(new { path = external })), default);
             Check(result.Success && notices == 1 && main.ChatHistory.Last().Text.Contains("私人数据"), "automatic tool shows nonblocking risk in chat");
             var active = main.RunRequestAsync("等待"); await Task.Delay(80);
-            main.MoreFunctions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); main.OneClickApproval.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); main.MoreFunctionsMenu.IsOpen = false;
-            Check(!policy.Enabled && main.OneClickApproval.Header.ToString() == "一键批准：已关闭", "approval can be disabled during an active request");
+            main.MoreFunctions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); main.OneClickApproval.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); main.MoreFunctionsMenu.IsOpen = false;
+            Check(!policy.Enabled && main.OneClickApproval.Content.ToString() == "一键批准：关", "approval can be disabled during an active request");
             main.Close(); await active;
             Check(!policy.Enabled, "closing owner clears automatic approval");
             var operation = new ToolApproval("测试严重风险", "run_shell", "Format-Volume -DriveLetter Z", "可能破坏磁盘并造成数据丢失。");

@@ -162,7 +162,6 @@
                 <MenuItem x:Name="PinWindow" Header="窗口置顶" IsCheckable="True" Click="PinWindow_OnClick"/>
                 <MenuItem x:Name="RecoverySettings" Header="恢复" IsEnabled="False" Click="Recovery_OnClick"/>
                 <MenuItem x:Name="WorkResults" Header="任务与成果" IsEnabled="False" Click="WorkResults_OnClick"/>
-                <MenuItem x:Name="OneClickApproval" Header="一键批准：已关闭" IsEnabled="False" Click="OneClickApproval_OnClick" AutomationProperties.Name="一键批准"/>
                 <Separator/>
                 <MenuItem x:Name="UpdateApplication" Header="更新" IsEnabled="False" Click="UpdateApplication_OnClick"/>
                 <MenuItem x:Name="RestartApplication" Header="重启" IsEnabled="False" Click="RestartApplication_OnClick"/>
@@ -230,7 +229,25 @@
       <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition x:Name="ComposerToolbar" Height="0"/></Grid.RowDefinitions>
       <Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="*"/><ColumnDefinition x:Name="SendColumn" Width="0"/></Grid.ColumnDefinitions>
       <Button x:Name="ProSend" Grid.Row="1" Grid.Column="2" Content="↑" FontSize="24" Style="{StaticResource MoreButton}" Visibility="Collapsed" Click="ProSend_OnClick" AutomationProperties.Name="发送"/>
-      <TextBlock x:Name="ProTaskStatus" Grid.Row="1" Grid.Column="1" FontSize="12" Foreground="{StaticResource InputMuted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
+      <DockPanel Grid.Row="1" Grid.Column="1" LastChildFill="True">
+        <Button x:Name="OneClickApproval" Content="一键批准：关" IsEnabled="False" DockPanel.Dock="Left" Height="28" Padding="10,0" Margin="0,0,10,0" Style="{StaticResource MoreButton}" Click="OneClickApproval_OnClick" AutomationProperties.Name="一键批准">
+          <Button.Template><ControlTemplate TargetType="Button">
+            <Border x:Name="ApprovalSurface" Background="#333333" BorderBrush="Transparent" BorderThickness="1" CornerRadius="14" Padding="{TemplateBinding Padding}">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Path Data="M 7,1 L 12,3 L 12,7 C 12,10 10,12 7,14 C 4,12 2,10 2,7 L 2,3 Z M 7,4 L 7,8 M 7,10 L 7,11" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.3" Width="14" Height="15" Margin="0,0,5,0"/>
+                <ContentPresenter VerticalAlignment="Center"/>
+              </StackPanel>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ApprovalSurface" Property="Background" Value="#444444"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="ApprovalSurface" Property="BorderBrush" Value="{StaticResource InputMuted}"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="ApprovalSurface" Property="Background" Value="#505050"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate></Button.Template>
+        </Button>
+        <TextBlock x:Name="ProTaskStatus" FontSize="12" Foreground="{StaticResource InputMuted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
+      </DockPanel>
       <Button x:Name="MarkToggle" Width="32" Height="28" HorizontalAlignment="Left" VerticalAlignment="Top" Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand" Click="MarkToggle_OnClick" AutomationProperties.Name="展开聊天记录">
         <Button.RenderTransform><TranslateTransform x:Name="StartupTranslation"/></Button.RenderTransform>
         <Button.ContextMenu><ContextMenu><MenuItem x:Name="TokenSettingsMenu" Header="登录…" IsEnabled="False" Click="TokenSettings_OnClick"/><MenuItem x:Name="TokenReminderMenu" Header="显示 Token 提醒" IsEnabled="False" Click="TokenReminderShow_OnClick"/><MenuItem x:Name="RecoveryMenu" Header="恢复 Aurora 的修改…" IsEnabled="False" Click="Recovery_OnClick"/></ContextMenu></Button.ContextMenu>
