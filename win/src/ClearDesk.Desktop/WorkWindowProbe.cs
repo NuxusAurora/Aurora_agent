@@ -130,7 +130,8 @@ internal static class WorkWindowProbe
             var defaultSize = new WindowSizePreferences(data, "pro-chat").For(area);
             check(main.SelectedVariant == AgentVariant.Pro && main.HistoryExpanded && Math.Abs(main.Width - area.Width) < 1 && Math.Abs(main.PresentedHeight - main.WindowClientArea.ActualHeight) < 1,
                 $"clicking Pro changes icon and expands full desktop work area: size=({main.Width},{main.PresentedHeight}), expected=({area.Width},{area.Height}), phase={main.VariantSizePhase}");
-            check(main.UpperRightRay.Visibility == Visibility.Visible && main.ProResizeGrip.Visibility == Visibility.Collapsed && main.Request.Text == "保留这份草稿", "expanded Pro retains icon, resize handle and draft");
+            check(main.UpperRightRay.Visibility == Visibility.Visible && main.ProResizeGrip.Visibility == Visibility.Collapsed && main.Request.Text == "保留这份草稿",
+                $"expanded Pro retains icon, resize handle and draft: ray={main.UpperRightRay.Visibility}, grip={main.ProResizeGrip.Visibility}, draft={main.Request.Text}");
             check(layer.IsStandalone(main), "Pro expansion switches the host to standalone mode");
             check(DesktopLayer.VerifyStandalone(main), "Pro expansion becomes an independent native window: " + DesktopLayer.StandaloneDiagnostic(main));
             var proStyle = DesktopLayer.GetStyle(new System.Windows.Interop.WindowInteropHelper(main).Handle, -16).ToInt64();
