@@ -11,7 +11,7 @@ public static class Program
         try { await Build(GatewayOptions.FromEnvironment(), args).RunAsync(); }
         catch { Console.Error.WriteLine("网关启动失败。请检查配置、账本和单实例状态；未输出凭据或请求内容。"); Environment.ExitCode = 1; }
     }
-    public static WebApplication Build(GatewayOptions options, string[]? args = null, HttpMessageHandler? upstream = null, TimeProvider? clock = null)
+    public static WebApplication Build(GatewayOptions options, string[]? args = null, HttpMessageHandler? upstream = null, TimeProvider? clock = null, SpaceIdentityAuthority? spaceAuthority = null)
     {
         var builder = WebApplication.CreateBuilder(args ?? []);
         builder.Logging.ClearProviders(); // Self-use gateway never logs request bodies or bearer credentials.
@@ -26,7 +26,8 @@ public static class Program
         });
         builder.Services.AddSingleton(_ => new TokenLedger(options.DataDirectory, clock));
         builder.Services.AddSingleton(_ => new ProviderSettings(options, clock));
-        builder.Services.AddSingleton(sp => new AccountStore(options.DataDirectory, sp.GetRequiredService<TokenLedger>(), clock));
+        builder.Services.AddSingleton(_ => spaceAuthority ?? new SpaceIdentityAuthority(new HttpClient(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false, UseCookies = false }) { Timeout = TimeSpan.FromSeconds(5) }, Environment.GetEnvironmentVariable("AURORA_PORTAL_BRIDGE_KEY") ?? ""));
+        builder.Services.AddSingleton(sp => new AccountStore(options.DataDirectory, sp.GetRequiredService<TokenLedger>(), clock, sp.GetRequiredService<SpaceIdentityAuthority>()));
         builder.Services.AddSingleton(sp => new ApiKeyStore(options.DataDirectory, sp.GetRequiredService<AccountStore>(), sp.GetRequiredService<TokenLedger>(), clock));
         builder.Services.AddSingleton<GatewayCredentials>();
         builder.Services.AddSingleton<MacBillingService>();
@@ -68,6 +69,16 @@ public static class Program
                 await context.Response.WriteAsJsonAsync(new GatewayError(failure?.Code ?? "request_failed",
                     failure?.Message ?? "请求无法完成，未返回可执行计划。"), JsonData.Options, context.RequestAborted);
             }
+        });
+        app.Use(async (context, next) =>
+        {
+            if (Environment.GetEnvironmentVariable("AURORA_UNIFIED_SPACE") == "true" &&
+                (context.Request.Path == "/v1/login" ||
+                 context.Request.Path.StartsWithSegments("/auth") && context.Request.Method != "GET" ||
+                 context.Request.Path == "/admin/accounts" && context.Request.Method == "POST" ||
+                 new[] { "/admin/setup", "/admin/bootstrap", "/admin/login", "/admin/login-ticket", "/admin/setup-status" }.Contains(context.Request.Path.Value)))
+                throw new GatewayFailure(410, "space_only", "请使用Aurora空间账号。");
+            await next(context);
         });
         app.Use(app.Services.GetRequiredService<AdminAccess>().Authorize);
         app.Use(async (context, next) =>

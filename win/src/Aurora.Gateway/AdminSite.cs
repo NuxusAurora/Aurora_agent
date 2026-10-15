@@ -12,6 +12,9 @@ public static class AdminSite
         {
             using var stream = typeof(AdminSite).Assembly.GetManifestResourceStream("Aurora.Gateway.Admin." + file)!;
             var content = new StreamReader(stream).ReadToEnd();
+            if (file == "index.html" && Environment.GetEnvironmentVariable("AURORA_UNIFIED_SPACE") == "true")
+                content = content.Replace("<head>", "<head><meta name=\"aurora-space-only\" content=\"true\">")
+                    .Replace("id=\"new-account\"", "id=\"new-account\" hidden");
             app.MapGet(path, () => Results.Content(content, type));
         }
         app.MapPost("/admin/login-ticket", (AdminAccess access) => Results.Json(access.Ticket(), JsonData.Options));
@@ -19,8 +22,8 @@ public static class AdminSite
         app.MapPost("/admin/bootstrap", (HttpContext context, BootstrapRequest request, AdminAccess access) => Results.Json(access.Bootstrap(context, request), JsonData.Options));
         app.MapPost("/admin/setup", (HttpContext context, AccountLoginRequest request, AdminAccess access) => Results.Json(access.Setup(context, request), JsonData.Options));
         app.MapPost("/admin/login", (HttpContext context, AccountLoginRequest request, AdminAccess access) => Results.Json(access.Login(context, request), JsonData.Options));
-        app.MapGet("/admin/session", (HttpContext context) => new { csrf = context.Items["admin_csrf"], username = (context.Items["admin_identity"] as AdministratorIdentity)?.Username,
-            setup = context.Items["admin_identity"] is null });
+        app.MapGet("/admin/session", (HttpContext context) => new { csrf = context.Items["admin_csrf"], account_id = (context.Items["admin_identity"] as AdministratorIdentity)?.Id, username = (context.Items["admin_identity"] as AdministratorIdentity)?.Username,
+            unified_space = Environment.GetEnvironmentVariable("AURORA_UNIFIED_SPACE") == "true", setup = context.Items["admin_identity"] is null });
         app.MapGet("/admin/accounts", (AccountStore accounts) => Results.Json(accounts.List(), JsonData.Options));
         app.MapPost("/admin/accounts", (CreateAccountRequest request, AccountStore accounts) => Results.Json(accounts.Create(request), JsonData.Options));
         app.MapPut("/admin/accounts/{id}", (string id, AccountUpdate request, AccountStore accounts) => Results.Json(accounts.Update(id, request), JsonData.Options));

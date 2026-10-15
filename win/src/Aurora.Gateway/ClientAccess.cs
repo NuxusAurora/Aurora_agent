@@ -48,7 +48,7 @@ public sealed class ClientAccess(AccountStore accounts, TimeProvider? clock = nu
     public object Profile(HttpContext context)
     {
         var session = Read(context); var profile = accounts.Profile(session.Identity);
-        return new { username = profile.Username, quota = profile.Quota, reminder_threshold = profile.Quota.ReminderThreshold, csrf = session.Csrf, expires_at = session.ExpiresAt };
+        return new { account_id = session.Identity.Id, username = profile.Username, quota = profile.Quota, reminder_threshold = profile.Quota.ReminderThreshold, csrf = session.Csrf, expires_at = session.ExpiresAt };
     }
     public object Usage(HttpContext context, TokenLedger ledger)
     {

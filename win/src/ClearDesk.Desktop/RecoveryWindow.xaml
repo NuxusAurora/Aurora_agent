@@ -8,7 +8,7 @@
   </StackPanel>
   <StackPanel Grid.Row="1" Margin="0,18,0,0">
    <TextBlock x:Name="AccountText" FontSize="14" Margin="0,0,0,8"/>
-   <PasswordBox x:Name="Password" Height="36" Padding="8,5" FontSize="15" MaxLength="128" AutomationProperties.Name="当前客户端账号密码"/>
+   <PasswordBox x:Name="Password" Height="36" Padding="8,5" FontSize="15" MaxLength="128" AutomationProperties.Name="当前Aurora空间账号密码"/>
   </StackPanel>
   <TextBlock x:Name="StatusText" Grid.Row="2" TextWrapping="Wrap" FontSize="13" Foreground="#55585F" Margin="0,12,0,12"/>
   <Grid x:Name="SelectionPanel" Grid.Row="3">

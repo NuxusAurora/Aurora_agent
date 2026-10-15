@@ -18,7 +18,7 @@ public sealed class AccountStore
     private sealed record Session(string Hash, DateTimeOffset ExpiresAt);
     private sealed record Account(string Id, string Username, string PasswordHash, string? TokenId, bool Enabled,
         DateTimeOffset CreatedAt, Session[] Sessions, int Failures = 0, DateTimeOffset? LockedUntil = null,
-        bool Administrator = false, int Revision = 0);
+        bool Administrator = false, int Revision = 0, string? SpaceSubject = null, string? SpaceVersion = null, string? DisplayName = null);
     private sealed record Document(int Version, Account[] Accounts);
     private sealed record Attempts(DateTimeOffset Since, int Count);
     private readonly string _path;
@@ -30,15 +30,17 @@ public sealed class AccountStore
     private readonly Dictionary<string, Attempts> _sources = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Attempts> _registrations = new(StringComparer.Ordinal);
     private Account[] _accounts;
-    public AccountStore(string directory, TokenLedger ledger, TimeProvider? clock = null)
+    private readonly SpaceIdentityAuthority? _space;
+    public AccountStore(string directory, TokenLedger ledger, TimeProvider? clock = null, SpaceIdentityAuthority? space = null)
     {
-        _path = Path.Combine(directory, "accounts.json"); _ledger = ledger; _clock = clock ?? TimeProvider.System;
+        _path = Path.Combine(directory, "accounts.json"); _ledger = ledger; _clock = clock ?? TimeProvider.System; _space = space;
         _dummyHash = _hasher.HashPassword(this, TokenLedger.Secret());
         if (File.Exists(_path) && new FileInfo(_path).Length > 2_097_152) throw new InvalidDataException("账号文件过大，拒绝重置。");
         var document = File.Exists(_path) ? JsonSerializer.Deserialize<Document>(File.ReadAllBytes(_path), JsonData.Options) : new(1, []);
         if (document is not { Version: 1, Accounts.Length: <= 1000 } || document.Accounts.Any(account => account is null ||
             account.Id is not { Length: 32 } || account.Username != AccountProtocol.Username(account.Username) || !ValidHash(account.PasswordHash) ||
             (account.TokenId is null ? !account.Administrator : account.TokenId.Length != 32) || account.Revision < 0 ||
+            (account.SpaceSubject is not null && (!Guid.TryParseExact(account.SpaceSubject, "D", out _) || account.SpaceVersion?.Length != 64 || account.DisplayName is not { Length: >= 1 and <= 40 })) ||
             account.Sessions is not { Length: <= 5 } || account.Sessions.Any(session =>
                 session is null || session.Hash is not { Length: 64 } || !session.Hash.All(char.IsAsciiHexDigit)) || account.Failures is < 0 or > 5) ||
             document.Accounts.Select(account => account.Username).Distinct().Count() != document.Accounts.Length ||
@@ -60,8 +62,49 @@ public sealed class AccountStore
         catch (Exception error) when (error is FormatException or ArgumentException) { return false; }
     }
     private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
-    private static AccountInfo Info(Account account) => new(account.Id, account.Username, account.TokenId, account.Enabled, account.CreatedAt, account.Administrator);
-    private static AdministratorIdentity Identity(Account account) => new(account.Id, account.Username, account.Revision);
+    private static AccountInfo Info(Account account) => new(account.Id, account.DisplayName ?? account.Username, account.TokenId, account.Enabled, account.CreatedAt, account.Administrator);
+    private static AdministratorIdentity Identity(Account account) => new(account.Id, account.DisplayName ?? account.Username, account.Revision);
+    private void ValidateSpace(Account account)
+    {
+        if (account.SpaceSubject is null)
+        {
+            if (Environment.GetEnvironmentVariable("AURORA_UNIFIED_SPACE") == "true") throw Unauthorized();
+            return;
+        }
+        var current = (_space ?? throw Unauthorized()).Read(account.SpaceSubject);
+        if (current.Version != account.SpaceVersion || current.Administrator != account.Administrator) throw Unauthorized();
+    }
+    public AdministratorIdentity EnsureSpace(string subject)
+    {
+        if (!Guid.TryParseExact(subject, "D", out var id)) throw new ArgumentException("空间身份无效。");
+        var current = (_space ?? throw Unauthorized()).Read(subject);
+        lock (_gate)
+        {
+            var index = Array.FindIndex(_accounts, a => a.SpaceSubject == subject);
+            if (index >= 0)
+            {
+                var previous = _accounts[index];
+                if (!previous.Enabled) throw Unauthorized();
+                if (previous.SpaceVersion != current.Version || previous.Administrator != current.Administrator || previous.DisplayName != current.Username)
+                {
+                    var next = _accounts.ToArray();
+                    next[index] = previous with { SpaceVersion = current.Version, Administrator = current.Administrator,
+                        DisplayName = current.Username, Revision = checked(previous.Revision + 1), Sessions = [] };
+                    Commit(next);
+                }
+                return Identity(_accounts[index]);
+            }
+            if (_accounts.Length >= 1000) throw new GatewayFailure(429, "account_limit", "账号数量已达上限。");
+            var name = id.ToString("N");
+            if (_accounts.Any(a => a.Id == name || a.Username == name)) throw new GatewayFailure(409, "space_conflict", "空间身份冲突。");
+            var quota = _ledger.RegistrationQuota(current.Username);
+            var account = new Account(name, name, _hasher.HashPassword(this, TokenLedger.Secret()), quota.Id, true, _clock.GetUtcNow(), [],
+                Administrator: current.Administrator, SpaceSubject: subject, SpaceVersion: current.Version, DisplayName: current.Username);
+            try { Commit([.. _accounts, account]); }
+            catch { try { _ledger.DiscardUnusedRegistration(quota.Id); } catch { } throw; }
+            return Identity(account);
+        }
+    }
     private static GatewayFailure Unauthorized() => new(401, "login_failed", "用户名或密码不正确，或账号已停用。");
     private void RequireQuota(string id)
     {
@@ -71,7 +114,7 @@ public sealed class AccountStore
     public AccountInfo[] List() { lock (_gate) return _accounts.Select(Info).ToArray(); }
     public bool HasAdministrator { get { lock (_gate) return _accounts.Any(account => account.Administrator); } }
     public bool IsAdministrator(AdministratorIdentity identity)
-    { lock (_gate) return _accounts.Any(account => account.Id == identity.Id && account.Enabled && account.Administrator && account.Revision == identity.Revision); }
+    { lock (_gate) { var account = _accounts.SingleOrDefault(a => a.Id == identity.Id && a.Enabled && a.Administrator && a.Revision == identity.Revision); if (account is null) return false; ValidateSpace(account); return true; } }
     public AdministratorIdentity CreateFirstAdministrator(AccountLoginRequest input)
     {
         lock (_gate)
@@ -129,7 +172,8 @@ public sealed class AccountStore
         {
             var account = _accounts.SingleOrDefault(a => a.Id == identity.Id && a.Revision == identity.Revision && a.Enabled);
             if (account?.TokenId is not { } id) throw Unauthorized();
-            try { return (account.Username, _ledger.Inspect(_ledger.AccessById(id))); }
+            ValidateSpace(account);
+            try { return (account.DisplayName ?? account.Username, _ledger.Inspect(_ledger.AccessById(id))); }
             catch (GatewayFailure) { throw Unauthorized(); }
         }
     }
@@ -142,6 +186,8 @@ public sealed class AccountStore
             var index = Array.FindIndex(_accounts, account => account.Id == id);
             if (index < 0) throw new GatewayFailure(404, "account_missing", "账号不存在。");
             var previous = _accounts[index]; var next = _accounts.ToArray();
+            if (previous.SpaceSubject is not null && (input.Password is not null || input.Administrator is not null))
+                throw new GatewayFailure(409, "space_owned", "密码与管理员身份由Aurora空间管理。");
             if (input.TokenId is { } tokenId)
             {
                 if (previous.TokenId is not null && previous.TokenId != tokenId || _accounts.Any(account => account.Id != id && account.TokenId == tokenId))
@@ -179,6 +225,7 @@ public sealed class AccountStore
         {
             Limit(source); var now = _clock.GetUtcNow(); var index = Array.FindIndex(_accounts, account => account.Username == name);
             var account = index < 0 ? null : _accounts[index];
+            if (account?.SpaceSubject is not null) throw Unauthorized();
             if (account?.LockedUntil > now) throw new GatewayFailure(429, "account_locked", "登录尝试过多，请稍后重试。");
             var result = _hasher.VerifyHashedPassword(this, account?.PasswordHash ?? _dummyHash, input.Password);
             if (account is null || !account.Enabled || administrator && !account.Administrator || result == PasswordVerificationResult.Failed)
@@ -216,7 +263,7 @@ public sealed class AccountStore
         }
     }
     public bool PortalIdentityValid(AdministratorIdentity identity)
-    { lock (_gate) return _accounts.Any(a => a.Id == identity.Id && a.Enabled && a.Revision == identity.Revision); }
+    { lock (_gate) { var account = _accounts.SingleOrDefault(a => a.Id == identity.Id && a.Enabled && a.Revision == identity.Revision); if (account is null) return false; ValidateSpace(account); return true; } }
     public AccountLoginReply Login(AccountLoginRequest input, string source)
     { lock (_gate) return IssueSession(AuthenticateDesktop(input, source)); }
     public DesktopAccountIdentity AuthenticateDesktop(AccountLoginRequest input, string source)
@@ -237,6 +284,7 @@ public sealed class AccountStore
             var index = Array.FindIndex(_accounts, account => account.Id == identity.Id && account.Revision == identity.Revision && account.Enabled);
             if (index < 0) throw Unauthorized();
             var account = _accounts[index]; var now = _clock.GetUtcNow();
+            ValidateSpace(account);
             LedgerAccess access;
             try { access = account.TokenId is { } id ? _ledger.AccessById(id) : throw Unauthorized(); } catch (GatewayFailure) { throw Unauthorized(); }
             var raw = AccountProtocol.SessionPrefix + TokenLedger.Secret();
@@ -244,7 +292,7 @@ public sealed class AccountStore
             var updated = account with { Sessions = [.. account.Sessions.Where(session => session.ExpiresAt > now).OrderBy(session => session.ExpiresAt).TakeLast(4), new(Hash(raw), expiry)],
                 Failures = 0, LockedUntil = null };
             var values = _accounts.ToArray(); values[index] = updated; Commit(values);
-            return new(raw, account.Username, expiry, _ledger.Inspect(access));
+            return new(raw, account.DisplayName ?? account.Username, expiry, _ledger.Inspect(access));
         }
     }
     public LedgerAccess Resolve(string credential)
@@ -256,6 +304,7 @@ public sealed class AccountStore
             var account = _accounts.SingleOrDefault(account => account.Enabled && account.Sessions.Any(session => session.ExpiresAt > now &&
                 CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(session.Hash), Encoding.ASCII.GetBytes(hash))));
             if (account?.TokenId is not { } id) throw Unauthorized();
+            ValidateSpace(account);
             _ = _ledger.AccessById(id);
             return new(id, "account");
         }
@@ -273,7 +322,7 @@ public sealed class AccountStore
     public void VerifyRecoveryPassword(string credential, string password, string source)
     {
         if (!AccountProtocol.IsSession(credential)) throw Unauthorized();
-        AccountProtocol.Password(password);
+        if (password.Length is < 1 or > 128) throw Unauthorized();
         lock (_gate)
         {
             var hash = Hash(credential); var now = _clock.GetUtcNow();
@@ -283,6 +332,13 @@ public sealed class AccountStore
             // Resolve also checks current quota validity. Reuse lockout/rate limits and
             // password verification, without minting or evicting any desktop session.
             _ = Resolve(credential);
+            if (account.SpaceSubject is { } subject)
+            {
+                Limit(source);
+                var current = (_space ?? throw Unauthorized()).Read(subject, password);
+                if (current.Version != account.SpaceVersion) throw Unauthorized();
+                return;
+            }
             var identity = AuthenticateDesktop(new(account.Username, password), source);
             if (identity.Id != account.Id || identity.Revision != account.Revision) throw Unauthorized();
         }

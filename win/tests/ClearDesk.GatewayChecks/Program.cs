@@ -14,6 +14,13 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Hosting;
 
+if (args is ["--space", var spaceDirectory])
+{
+    var count=0;
+    SpaceIdentityChecks.Run(spaceDirectory,(ok,label)=>{if(!ok)throw new Exception(label); count++;Console.WriteLine("PASS "+label);});
+    await SpaceIdentityChecks.HttpAsync(spaceDirectory,(ok,label)=>{if(!ok)throw new Exception(label);count++;Console.WriteLine("PASS "+label);});
+    Console.WriteLine($"{count} unified space identity checks passed.");return;
+}
 if (args is ["--portal-sso", var ssoDirectory])
 {
     var checks = new List<string>();

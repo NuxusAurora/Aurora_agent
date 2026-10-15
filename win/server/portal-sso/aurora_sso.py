@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import json
 import os
+import ipaddress
 from pathlib import Path
 import re
 from urllib.parse import urlencode
@@ -12,6 +13,7 @@ import httpx
 from fastapi import Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
+from .security import password_valid
 
 class BindInput(BaseModel):
     model_config = ConfigDict(extra='forbid')
@@ -23,9 +25,33 @@ class EnterInput(BaseModel):
     target: str = Field(pattern=r'^(client|admin)$')
     request: str | None = Field(default=None, pattern=r'^[A-Za-z0-9_-]{43}$')
 
+class SpaceCheck(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    subject: str = Field(pattern=r'^[0-9a-f-]{36}$')
+    password: str | None = Field(default=None, min_length=1, max_length=128, repr=False)
+
 def install(app, settings, db, session, rate, Problem, *, clock):
     key = os.environ.get('AURORA_PORTAL_BRIDGE_KEY', '')
     upstream = 'http://127.0.0.1:5286'
+
+    @app.post('/api/v1/internal/aurora/identity')
+    def space_check(value: SpaceCheck, request: Request):
+        supplied = request.headers.get('x-aurora-portal-bridge', '')
+        if len(key) < 43 or not request.client or not ipaddress.ip_address(request.client.host).is_loopback or not hmac.compare_digest(supplied, key):
+            raise Problem(403, 'BRIDGE_REQUIRED', '拒绝该请求。')
+        with db.transaction() as c:
+            user = c.one('SELECT * FROM users WHERE id=?', (value.subject,))
+        if not user or not user['verified_at'] or not user['password_hash']:
+            raise Problem(401, 'SPACE_IDENTITY', '空间账号已失效。')
+        if value.password is not None:
+            rate(request, 'aurora_password', 5, 300, value.subject)
+            if not password_valid(value.password, user['password_hash']):
+                raise Problem(401, 'SPACE_PASSWORD', '密码不正确。')
+        administrator = bool(settings.owner_user_id and user['id'] == settings.owner_user_id)
+        # An opaque version, never a password hash. Password/role changes revoke old credentials.
+        version = hmac.new(settings.app_secret.encode(),
+            ('aurora-version:' + user['password_hash'] + ':' + str(administrator)).encode(), hashlib.sha256).hexdigest()
+        return {'subject':user['id'], 'version':version, 'username':user['nickname'], 'administrator':administrator}
 
     def identity(request, csrf=False, verified=True, recent=False):
         with db.transaction() as c:
@@ -70,13 +96,8 @@ def install(app, settings, db, session, rate, Problem, *, clock):
 
     @app.post('/api/v1/aurora/bind')
     async def bind(value: BindInput, request: Request):
-        current = identity(request, csrf=True, recent=True)
-        rate(request, 'aurora_bind', 10, 900, current['subject'])
-        try:
-            result = await bridge('bind', dict(current, username=value.username, password=value.password))
-            return result.json()
-        finally:
-            value.password = ''
+        identity(request, csrf=True)
+        raise Problem(410, 'SPACE_ONLY', '请使用Aurora空间账号。')
 
     @app.post('/api/v1/aurora/enter')
     async def enter(value: EnterInput, request: Request):
@@ -134,7 +155,7 @@ def install(app, settings, db, session, rate, Problem, *, clock):
         # The user's role and browser cookie must agree on every request.
         async with httpx.AsyncClient(timeout=30, follow_redirects=False, trust_env=False) as http:
             who = await http.get(upstream + '/' + area + '/session', headers=headers)
-            if who.status_code != 200 or who.json().get('username') != state.get('username'):
+            if who.status_code != 200 or not state.get('account_id') or who.json().get('account_id') != state['account_id']:
                 if request.method == 'GET' and path == '':
                     return RedirectResponse(login_location(request, area), status_code=303)
                 raise Problem(401, 'AURORA_SESSION_REQUIRED', '请从Aurora空间重新进入。')

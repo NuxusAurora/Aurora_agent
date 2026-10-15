@@ -21,7 +21,7 @@ public partial class RecoveryWindow : Window
         Choices.ItemsSource = _choices;
         var summary = recovery.Summary;
         SummaryText.Text = $"可恢复 {summary.Recoverable} 项 · 未确认 {summary.Unconfirmed} 项 · 无法保证撤销 {summary.Irreversible} 项";
-        AccountText.Text = username is null ? "请先登录客户端账号" : "输入客户端账号「" + username + "」的密码";
+        AccountText.Text = username is null ? "请先登录Aurora空间账号" : "输入空间账号「" + username + "」的密码";
         StatusText.Text = _choices.Any(choice => choice.CanRestore) ? "" : "暂无可恢复项";
         UpdateControls();
         Loaded += (_, _) => Password.Focus();
@@ -45,8 +45,8 @@ public partial class RecoveryWindow : Window
         var selected = _choices.Where(choice => choice.IsSelected).Select(choice => choice.Target).ToArray();
         if (all ? !_choices.Any(choice => choice.CanRestore) : selected.Length == 0) { StatusText.Text = "请选择恢复项目"; return; }
         var password = Password.Password; Password.Clear();
-        if (password.Length == 0) { StatusText.Text = "请输入当前客户端账号的密码。"; return; }
-        _running = true; UpdateControls(); StatusText.Text = "正在验证客户端密码并恢复…";
+        if (password.Length == 0) { StatusText.Text = "请输入当前Aurora空间账号的密码。"; return; }
+        _running = true; UpdateControls(); StatusText.Text = "正在验证空间账号密码并恢复…";
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token); deadline.CancelAfter(TimeSpan.FromMinutes(2));
         try
         {

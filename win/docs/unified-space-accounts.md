@@ -1,0 +1,33 @@
+# Aurora空间唯一账号政策 · 2026-10-15
+
+用户要求取消独立Aurora账号，并确认当前没有正式用户、允许清空内测数据；不执行账号绑定或额度迁移。本文替代旧[空间SSO绑定方案](plans/aurora-space-sso.md)的身份政策。
+
+## 实现与边界
+
+空间门户唯一拥有邮箱、密码、邮箱验证、用户会话与owner身份。已验证空间账号直接进入Aurora；删除旧绑定表单，游客权限不变。Gateway的accounts.json仅保存空间UUID对应的额度/桌面会话投影，不允许这些投影使用本地密码登录。旧登录、注册、创建独立账号和管理员初始化HTTP入口在`AURORA_UNIFIED_SPACE=true`时返回410；空间密码和管理员角色不得由网关修改。
+
+网关通过受保护回环`/api/v1/internal/aurora/identity`查询真实空间身份、昵称、密码/角色不透明版本；门户从数据库读取，浏览器不能提交角色或身份版本。公网Nginx阻断internal路由；请求仍必须有桥接密钥及真实回环来源。投影初次创建独立零额度，重复进入不重复分配。管理员仅来自配置指定的已验证空间owner UUID，不将首位注册者自动提升。
+
+桌面会话、API key、网页会话使用不可变账号ID；允许昵称重复，不以昵称比对权限。每次使用凭据在线复验空间版本，密码重置、账号删除/未验证和管理员降权立即拒绝旧身份；服务不可用时拒绝访问。状态刷新会更新投影版本并撤销旧桌面会话。SSO仍使用30秒单次码、门户会话摘要与固定目标；桌面继续原S256/PKCE兑换和原子保存。
+
+恢复密码仍经过既有安全适配器和网关AccountStore在线复验，转交空间密码校验；不复制空间密码或哈希、不使用随机投影密码验证恢复、不修改封存恢复内核。客户端协议接受空间账号8–128位密码；旧1.0.9客户端本地恢复校验仍要求10位，新客户端候选1.0.10修正此限制。
+
+## 清理与部署
+
+部署先发布兼容Linux网关，再在现有发布锁内执行`win/server/portal-sso/deploy_unified_space.py`。部署脚本停止门户/邮件/网关写入，事务内清空门户users、sessions、email_tokens、applications、invitations、outbox、rate_limits、audit_log；移出网关accounts.json、tokens.json、api-keys.json、portal-bindings.json，保留provider.json、模型配置和无关服务。内测旧凭据、额度、历史用量全部失效。
+
+清理前保留root0600受保护快照到`/var/backups/nuxus-homepage/unified-space-20261015`；不自动用旧数据恢复已提交的清理。脚本失败保存failure.json，人工检查服务与事务状态后接续，不能重复执行或覆盖备份。既有受保护历史备份按原规则保留。
+
+清空后owner配置置空。需本人重新注册并验证空间账号，再由服务器维护者将该已验证账号UUID写入`PORTAL_OWNER_USER_ID`并重启门户；不创建默认管理员/默认密码。此后空间角色即为Aurora管理员身份来源。Mac源码未修改；Windows仍独占账本，共享身份契约继续由Windows网关提供。
+
+## 验证与当前状态
+
+- 36项统一身份检查通过，含真实Gateway HTTP、空间直入、不可变ID、PKCE兑换、8位恢复密码及密码重置撤销旧凭据；身份服务使用可替换模拟响应。
+- 原网关464项检查通过，供应商为模拟服务；旧SSO27项兼容检查通过。
+- 服务器独立源码副本上门户/SSO/身份权威/清理/提供者共46项通过，使用临时SQLite和模拟邮件/网关，不写生产账号。
+- 浏览器Edge实际加载线上站点静态资源并替换候选导航模块，账号API模拟；游客限制、无绑定直入、管理员入口、桌面及390px展开侧栏通过，截图已目检。
+- 当前待完成：源码并入main后的验证、网关与门户部署和实际内测数据清理、1.0.10客户端独立发布；实际邮件送达和本人新账号登录未验收。
+
+验证入口：`dotnet <GatewayChecks.dll> --space <独立目录>`；门户`python -m unittest test_portal_sso.SsoTests test_space_identity.SpaceTests test_reset_accounts.ResetTests tests.test_portal.PortalTests tests.test_providers.ProviderTests -q`；浏览器`check_space_navigation.cjs <证据目录> --live`账号API均模拟。
+
+解耦复查通过（限本次直接调用链）：检查空间权威→网关投影→SSO/桌面/额度/恢复的状态归属、持久化、取消及失败路径；空间不依赖桌面或工具，Core与恢复内核没有反向身份依赖。SpaceIdentityAuthority的HTTP边界可替换并由DI释放，SSO单次码和PKCE生命周期保持；账号落盘失败补偿零额度。保留必要的网关到空间回环同步查询，5秒超时且失败关闭；不将此描述为可离线登录。36项专项提供身份版本变更、故障和单次码证据，既有回归验证协议兼容。

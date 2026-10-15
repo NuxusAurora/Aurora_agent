@@ -52,6 +52,7 @@ public sealed class PortalSso
     }
     private AdministratorIdentity Read(string subject)
     {
+        if (Environment.GetEnvironmentVariable("AURORA_UNIFIED_SPACE") == "true") return _accounts.EnsureSpace(subject);
         var identity = _bindings.SingleOrDefault(b => b.Subject == subject)?.Identity;
         if (identity is null || !_accounts.PortalIdentityValid(identity))
             throw new GatewayFailure(409, "portal_binding", "请先绑定或重新验证 Aurora 账号。");
@@ -60,6 +61,7 @@ public sealed class PortalSso
     public object Status(PortalSubject value)
     {
         Validate(value);
+        if (Environment.GetEnvironmentVariable("AURORA_UNIFIED_SPACE") == "true") return Ensure(value);
         lock (_gate)
         {
             var identity = _bindings.SingleOrDefault(b => b.Subject == value.Subject)?.Identity;
@@ -67,8 +69,15 @@ public sealed class PortalSso
             return new { bound = true, username = identity.Username, administrator = _accounts.IsAdministrator(identity) };
         }
     }
+    public object Ensure(PortalSubject value)
+    {
+        Validate(value);
+        var identity = _accounts.EnsureSpace(value.Subject);
+        return new { bound = true, account_id = identity.Id, username = identity.Username, administrator = _accounts.IsAdministrator(identity) };
+    }
     public object Bind(PortalBind value)
     {
+        if (Environment.GetEnvironmentVariable("AURORA_UNIFIED_SPACE") == "true") throw new GatewayFailure(410, "space_only", "请使用Aurora空间账号。");
         Validate(new(value.Subject, value.Session));
         // Existing account lockout and password verification remain authoritative.
         var identity = _accounts.AuthenticatePortal(new(value.Username, value.Password), "portal:" + value.Subject);

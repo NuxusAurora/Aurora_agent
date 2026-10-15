@@ -12,9 +12,10 @@ class SsoTests(unittest.TestCase):
     login = PortalTests.login
 
     def setUp(self):
-        self.bound = False
+        self.bound = True
         self.admin = False
         self.gateway_user = 'aurora_user'
+        self.gateway_id = 'fixture-account'
         self.seen = []
         original = httpx.AsyncClient
         self.env = patch.dict('os.environ', {'AURORA_PORTAL_BRIDGE_KEY':'s'*43})
@@ -33,13 +34,13 @@ class SsoTests(unittest.TestCase):
             self.assertEqual(request.headers['x-aurora-portal-bridge'], 's'*43)
             if path.endswith('/status') or path.endswith('/bind'):
                 if path.endswith('/bind'): self.bound=True
-                return httpx.Response(200,json={'bound':self.bound,'username':'aurora_user','administrator':self.admin})
+                return httpx.Response(200,json={'bound':self.bound,'account_id':'fixture-account','username':'aurora_user','administrator':self.admin})
             if path.endswith('/ticket'):
                 return httpx.Response(200,json={'code':'C'*43})
             if path.endswith('/consume'):
                 return httpx.Response(200,json={'redirect':'/client/'},headers={'set-cookie':'aurora_client=fixture; Secure; HttpOnly; Path=/'})
         if path.endswith('/session'):
-            return httpx.Response(200,json={'username':self.gateway_user,'csrf':'native-csrf'})
+            return httpx.Response(200,json={'account_id':self.gateway_id,'username':self.gateway_user,'csrf':'native-csrf'})
         if path == '/client/':
             return httpx.Response(200,text='<html><script src="/auth/client.js"></script><img src="/admin/logo.svg"></html>',headers={'content-type':'text/html','content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'"})
         return httpx.Response(200,json={'ok':True})
@@ -55,11 +56,12 @@ class SsoTests(unittest.TestCase):
         self.assertEqual(self.client.get('/auth/desktop?request='+'R'*43,follow_redirects=False).headers['location'],'/?aurora_target=client&aurora_request='+'R'*43)
         self.assertEqual(len(self.seen),0)
 
-    def test_verified_binding_csrf_and_subject_derived(self):
+    def test_verified_space_identity_and_no_binding(self):
         self.signin()
         self.assertEqual(self.post('/aurora/bind',{'username':'x','password':'secret','subject':'spoof'}).status_code,422)
         self.assertEqual(self.client.post('/api/v1/aurora/bind',json={'username':'x','password':'secret'},headers={'Origin':self.settings.public_origin}).status_code,403)
-        result=self.post('/aurora/bind',{'username':'x','password':'secret'})
+        self.assertEqual(self.post('/aurora/bind',{'username':'x','password':'secret'}).status_code,410)
+        result=self.client.get('/api/v1/aurora/status')
         self.assertEqual(result.status_code,200,result.text)
         import json
         sent=json.loads(self.seen[-1].content)
@@ -71,9 +73,9 @@ class SsoTests(unittest.TestCase):
         self.assertEqual(self.client.get('/api/v1/aurora/status').status_code,401)
         self.assertEqual(self.post('/aurora/bind',{'username':'x','password':'secret'}).status_code,401)
 
-    def test_recent_auth_required_for_binding(self):
+    def test_legacy_binding_unavailable_even_after_login(self):
         self.signin();self.time[0]+=901
-        self.assertEqual(self.post('/aurora/bind',{'username':'x','password':'secret'}).status_code,403)
+        self.assertEqual(self.post('/aurora/bind',{'username':'x','password':'secret'}).status_code,410)
 
     def test_sso_cookie_csp_and_wrong_cookie_identity(self):
         self.signin();self.bound=True
@@ -85,7 +87,7 @@ class SsoTests(unittest.TestCase):
         response=self.client.get('/client/')
         self.assertIn("script-src 'self'",response.headers['content-security-policy'])
         self.assertIn('/auth/logo.svg',response.text)
-        self.gateway_user='other_account'
+        self.gateway_id='other-id'
         self.assertEqual(self.client.get('/client/session').status_code,401)
 
     def test_owner_cannot_escalate_and_logout_revokes_proxy(self):
