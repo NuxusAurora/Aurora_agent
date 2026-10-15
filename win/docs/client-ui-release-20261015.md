@@ -6,4 +6,8 @@ MoreFunctionsProbe更新为当前真实菜单，“一键批准”在输入栏�
 
 解耦复查通过（本次显示/探针直接调用链）：仅XAML内容尺寸调整，不新增状态/事件/资源，不修改ClientUpdates、模式切换或账号模块；工具与恢复内核不变。发布继续使用现有验证/安装助手，用户手动更新。
 
-当前：普通候选验收通过；待正式main提交快照构建、自包含验收与服务器发布。独立缓存`C:/Users/jacky/AppData/Local/Temp/codex-work/aurora/client-ui-release-20261015`，持久候选与证据`win/artifacts/client-updates/1.0.10-ui-release/`。本机现用程序保留。
+源码b99db2d已进入并推送main；正式提交干净快照发布的自包含包通过51项菜单/更新、46项连接、25项恢复、23项真实安装助手fixture检查，最终expanded.png已目检完整模式名称。候选与证据`win/artifacts/client-updates/1.0.10-ui-release/`。
+
+服务器固定入口发布成功：1.0.10，资产216753440字节，SHA256 `ad1435ce979852d0a6b0406770dd66b5fe629841beef11f2c60c1f01760118f6`，源码b99db2d。清单`https://nuxusaurora.cn/updates/windows/latest.json`；备份`/var/backups/aurora-updates/aurora-client-update-1-0-10-ui-b99db2d`。回执确认网关业务二进制、Nginx既有配置和网关数据摘要保持。清理成功，保留1.0.10与1.0.9，删除1.0.8。以固定部署命令成功回执完成发布，未额外重复下载或代点真实更新。
+
+本任务未替换或重启本机现用程序，artifacts/app与artifacts/exe摘要保持。正式安装目录摘要变化来自workbook登记的`aurora-formal-install-fe76f0e-01a13aed`并发安装任务；不能将该安装称作本次1.0.10更新验收。用户可在「更多功能→更新」安装1.0.10，真实更新安装待用户操作。本任务独立构建缓存清理，候选、截图和回执保留。
