@@ -153,7 +153,7 @@ public partial class App : Application
             });
             IPlanner CreateModePlanner(GatewaySettings? gateway, AgentVariant mode)
             {
-                if (gateway is null) return new UnavailableGatewayPlanner("请打开「登录」，登录账号或使用 API key。");
+                if (gateway is null) return new UnavailableGatewayPlanner("请先登陆");
                 _gatewayHttp ??= new(new System.Net.Http.SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
                     { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
                 var modeRoot = AgentModePaths.DataRoot(dataRoot, mode);

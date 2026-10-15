@@ -13,6 +13,15 @@ namespace ClearDesk.Desktop;
 // Browser view acceptance uses injected results; real HTTP/callback acceptance is in GatewayChecks.
 internal static class GatewayConnectionProbe
 {
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern IntPtr GetWindow(IntPtr handle, uint command);
+    private static bool Above(Window child, Window owner)
+    {
+        var childHandle = new System.Windows.Interop.WindowInteropHelper(child).Handle;
+        for (var handle = GetWindow(new System.Windows.Interop.WindowInteropHelper(owner).Handle, 3); handle != IntPtr.Zero; handle = GetWindow(handle, 3))
+            if (handle == childHandle) return true;
+        return false;
+    }
     internal static async Task RunAsync(string output, MainWindow main, string dataRoot)
     {
         Directory.CreateDirectory(output); var checks = new List<string>();
@@ -45,9 +54,27 @@ internal static class GatewayConnectionProbe
             Check(main.MoreFunctions.IsVisible && main.TokenSettings.IsVisible && main.TokenSettings.IsEnabled, "expanded login entry is available in more functions");
             main.MoreFunctionsMenu.IsOpen = false;
             var dialog = main.OpenGatewayConnection(false)!; await Render(); Capture(dialog, "empty");
+            Check(dialog.Owner == main, "login belongs to its main window");
+            main.Topmost = true; main.Activate(); await Render();
+            Check(Above(dialog, main), "login remains above pinned main window after owner activation");
+            Check(ReferenceEquals(main.OpenGatewayConnection(), dialog), "reopening pinned login reuses existing window");
+            main.Topmost = false; main.Activate(); await Render();
+            Check(Above(dialog, main), "login remains above owner after unpinning");
+            dialog.Close(); main.Topmost = true;
+            dialog = main.OpenGatewayConnection(false)!; await Render();
+            Check(dialog.Owner == main && Above(dialog, main), "opening login over an already pinned owner preserves native z order");
+            var origin = dialog.PointToScreen(new Point());
+            var edge = dialog.PointToScreen(new Point(dialog.ActualWidth, dialog.ActualHeight));
+            using (var screen = new System.Drawing.Bitmap((int)Math.Ceiling(edge.X - origin.X), (int)Math.Ceiling(edge.Y - origin.Y)))
+            {
+                using var graphics = System.Drawing.Graphics.FromImage(screen);
+                graphics.CopyFromScreen((int)origin.X, (int)origin.Y, 0, 0, screen.Size);
+                screen.Save(Path.Combine(output, "pinned-login-screen.png"));
+            }
+            main.Topmost = false;
             await LoginChromeProbe.CheckAsync(dialog, output, Check);
             Check(main.OpenGatewayConnection(false) == dialog, "reopening uses existing account view");
-            Check(loginCalls == 0 && dialog.ConnectionFields.Visibility == Visibility.Collapsed && main.TokenSettings.Header.ToString() == "登录", "login entry presents choice without opening browser");
+            Check(loginCalls == 0 && dialog.ConnectionFields.Visibility == Visibility.Collapsed && main.TokenSettings.Header.ToString() == "登录", $"login entry presents choice without opening browser (calls={loginCalls}, fields={dialog.ConnectionFields.Visibility}, header={main.TokenSettings.Header})");
             dialog.SelectMode(false);
             Check(!dialog.ApiKeyInput.IsVisible, "account mode contains no visible password field");
             Check(dialog.FindName("EndpointInput") is null, "login exposes no server address control");

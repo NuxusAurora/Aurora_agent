@@ -76,14 +76,26 @@ catch (InvalidDataException) { Check(rt.Calls == 0, "Pro rejects wrong-role tool
 handler.Reply = new(new("", [new("set_clock_count", Count: 1)]), 1);
 try { await pp.PlanAsync("编码", DesktopState.Initial, new(0, 0, 1200, 800), default); throw new Exception("Expected action rejection"); }
 catch (InvalidDataException) { Check(true, "Pro rejects desktop action plans before controller execution"); }
+foreach (var mode in new[] { AgentVariant.Light, AgentVariant.Pro })
+{
+    handler.Failure = new HttpRequestException("transport details", new System.Net.Sockets.SocketException((int)System.Net.Sockets.SocketError.ConnectionRefused));
+    try { await Planner(mode).PlanAsync("你好", DesktopState.Initial, new(0, 0, 1200, 800), default); throw new Exception("Expected refusal"); }
+    catch (Exception error) when (error is HttpRequestException or InvalidOperationException)
+    { Check(error is InvalidOperationException && error.Message == "请先登陆", mode + " refused connection uses login prompt"); }
+    handler.Failure = new HttpRequestException("other network failure", new System.Net.Sockets.SocketException((int)System.Net.Sockets.SocketError.HostNotFound));
+    try { await Planner(mode).PlanAsync("你好", DesktopState.Initial, new(0, 0, 1200, 800), default); throw new Exception("Expected DNS failure"); }
+    catch (HttpRequestException error) { Check(error.Message == "other network failure", mode + " other network errors retain original classification"); }
+}
 Console.WriteLine($"PASS {count} mode checks");
 
 sealed class Handler : HttpMessageHandler
 {
+    public Exception? Failure;
     public GatewayRequest? Last;
     public GatewayReply Reply = new(new("答复", []), 1, TaskComplete: true);
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellation)
     {
+        if (Failure is not null) throw Failure;
         Last = JsonSerializer.Deserialize<GatewayRequest>(await request.Content!.ReadAsStringAsync(cancellation), JsonData.Options);
         return new(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(Reply, JsonData.Options)) };
     }

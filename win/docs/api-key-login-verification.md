@@ -39,6 +39,16 @@ rtk proxy artifacts/api-key-login/app/Aurora.exe --connection-smoke <wpf-checks>
 
 ## 解耦复查与限制
 
+### 置顶登录窗口与连接提示（2026-10-15）
+
+MainWindow.GatewayConnection创建登录窗口时设置Owner为当前主窗口，使用Windows所属窗口层级保持在置顶主窗口上方；不改变用户置顶偏好，不增加全局置顶窗口或订阅。关闭仍沿原生命周期取消登录并清除凭据输入。
+
+GatewayPlanner仅在调用网关PlanAsync的边界识别异常链中的SocketError.ConnectionRefused，向Light和Pro显示用户指定的「请先登陆」；未配置连接也显示同文案。文案不代表鉴权结果，不清除旧凭据、不自动打开登录；DNS等其他错误分类保留。工具执行错误不进入这一转换。
+
+修复前真实WPF探针因Owner缺失失败，模式回归因拒绝连接文案失败；修复后开发构建零警告/零错误，23项模式检查通过。窗口探针覆盖置顶/取消置顶和主窗口激活后的原生Z序、重复打开与已置顶时新开登录。最终候选与安装证据在`artifacts/login-layer-20261015/`。
+
+解耦复查通过：限UI所属窗口关系和Planner网关错误边界，无新领域状态、反向依赖、计时器或生命周期订阅；账号保存、网络认证、工具执行和恢复内核契约保持。
+
 **通过（本次调用链）**：AccountStore与ApiKeyStore没有循环引用；Engine只接可信额度身份，无账号/key文件或网站会话依赖。Core、Aurora.Tools、恢复内核没有本次改动。key状态/账本/网页Cookie/桌面保存各有单一归属；跨边界只传明确DTO和只读结果。实际检查了Program→凭据组合→LedgerAccess→Engine/Reserve/Settle、ClientAccess→key命令以及窗口→HTTP→候选/保存/发布；锁顺序无反向调用，异常/取消/关闭路径与失败发布通过专项证据验证。必要保留依赖是AccountStore.Profile对额度有效性复验，以及key对所属账号认证版本的绑定。
 
 **待生产接入**：要在当前实际Aurora上使用，需后续更新客户端与匹配网关完整包（包含Protocol/Core/deps），保留accounts/tokens/provider数据并由服务账户创建api-keys.json。当前生产服务器仍无本次key端点，真实供应商付费key链路未验；本次HTTP使用模拟供应商。恢复功能仍要求客户端账号密码，key不能绕过封存的密码验证，恢复操作需切回账号登录。

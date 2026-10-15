@@ -145,8 +145,13 @@ public sealed class GatewayPlanner : IPlanner
                 context += "\n" + taskContext;
                 if (input.WorkToolsAvailable) context += "\n" + ((_tools as INativeLocalToolRuntime)?.WorkContext ?? "");
                 progress?.Invoke("正在规划下一步…");
-                result = await _client.PlanAsync(input with { Conversation = context, LookConfiguration = _looks?.Invoke() ?? input.LookConfiguration,
-                    DockItemIds = _dockIds?.Invoke() ?? input.DockItemIds, ToolHistory = history.Count == 0 ? null : [.. history] }, timeout.Token, progress);
+                try
+                {
+                    result = await _client.PlanAsync(input with { Conversation = context, LookConfiguration = _looks?.Invoke() ?? input.LookConfiguration,
+                        DockItemIds = _dockIds?.Invoke() ?? input.DockItemIds, ToolHistory = history.Count == 0 ? null : [.. history] }, timeout.Token, progress);
+                }
+                catch (System.Net.Http.HttpRequestException error) when (ConnectionRefused(error))
+                { throw new InvalidOperationException("请先登陆", error); }
                 if (_tools is INativeLocalToolRuntime modelRuntime) modelRuntime.ModelTurnCompleted();
                 if (result.ToolCalls is not { Length: > 0 } calls) break;
                 if (_tools is null || history.Any(turn => turn.Results.Any(value => !value.Success)))
@@ -197,6 +202,12 @@ public sealed class GatewayPlanner : IPlanner
             _conversation.RememberFailure(request, "请求已停止，进度已保留，不能假定已完成的系统操作回滚。"); throw; }
         catch (Exception)
         { if (_tasks.Current?.Status is not ("cancelled" or "paused")) _tasks.Set("interrupted", "执行中断，进度已保留；先观测实际状态再继续。"); _conversation.RememberFailure(request, "网关请求失败，剩余计划未执行；已完成的系统操作可能保留。"); throw; }
+    }
+    private static bool ConnectionRefused(Exception error)
+    {
+        for (Exception? current = error; current is not null; current = current.InnerException)
+            if (current is System.Net.Sockets.SocketException { SocketErrorCode: System.Net.Sockets.SocketError.ConnectionRefused }) return true;
+        return false;
     }
     private static string ToolActivity(string name) => name switch
     {

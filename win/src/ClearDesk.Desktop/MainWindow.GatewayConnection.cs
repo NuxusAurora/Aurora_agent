@@ -41,6 +41,7 @@ public partial class MainWindow
         try { settings = GatewaySettings.Load(_gatewayDataRoot); }
         catch (InvalidOperationException failure) { error = failure.Message; }
         var dialog = new GatewayConnectionWindow(settings, ApplyGatewayConnection, error, _loginConnection, _logoutConnection, startLogin, _inspectKey);
+        dialog.Owner = this;
         _connectionWindow = dialog;
         dialog.Closed += (_, _) => { _connectionWindow = null; if (!_messageClosed) Request.Focus(); };
         dialog.Show();
