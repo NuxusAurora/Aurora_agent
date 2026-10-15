@@ -70,6 +70,14 @@ public partial class MainWindow
         var startHeight = PresentedHeight;
         var targetVisibleHeight = pro ? target.Height : CompactHeight;
         var allocationHeight = pro ? target.Height : Math.Max(44, Math.Min(440, _screen.Height - 48));
+        // Allocate once; animation changes only retained content and its native
+        // viewport. Resizing a software-rendered HWND every frame invalidates
+        // its backing surface before WPF has produced the replacement frame.
+        SetSurfaceSize(new Size(Math.Max(startWidth, target.Width), Math.Max(Height, allocationHeight)));
+        PresentedWidth = startWidth;
+        ChatSurface.HorizontalAlignment = HorizontalAlignment.Right;
+        ChatSurface.Width = Math.Max(1, startWidth - 12);
+        _revealInput?.Invoke(startHeight);
         var started = System.Diagnostics.Stopwatch.StartNew();
         const double first = 320, lightSecondStart = 400, total = 800;
         _variantSizeTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(16), DispatcherPriority.Render, (_, _) =>
@@ -84,11 +92,14 @@ public partial class MainWindow
             VariantSizePhase = elapsed < first ? (pro ? "widening" : "flattening") :
                 !pro && elapsed < lightSecondStart ? "one-row" : (pro ? "rising" : "shortening");
             PresentedWidth = width;
-            SetSurfaceSize(new Size(width, Math.Max(Math.Ceiling(visibleHeight), CompactHeight)));
+            ChatSurface.Width = Math.Max(1, width - 12);
+            var heightChanged = PresentedHeight != visibleHeight;
             ApplyChatBounds(visibleHeight, Math.Clamp(visibleHeight - 100, 28, 56));
-            _revealInput?.Invoke(visibleHeight);
+            if (!heightChanged) _revealInput?.Invoke(visibleHeight);
             if (elapsed < total) return;
             StopVariantSizeMotion();
+            ChatSurface.Width = double.NaN;
+            ChatSurface.HorizontalAlignment = HorizontalAlignment.Stretch;
             SetSurfaceSize(new Size(target.Width, pro ? allocationHeight : CompactHeight));
             ApplyChatBounds(targetVisibleHeight, pro ? Math.Min(56, target.Height - 100) : 28);
             // Keep the whole transition in its current native host. For Light,
@@ -107,6 +118,8 @@ public partial class MainWindow
         ++_variantSizeGeneration;
         _variantSizeTimer?.Stop();
         _variantSizeTimer = null;
+        ChatSurface.Width = double.NaN;
+        ChatSurface.HorizontalAlignment = HorizontalAlignment.Stretch;
         VariantSizePhase = "idle";
     }
     private void SetSurfaceSize(Size size)

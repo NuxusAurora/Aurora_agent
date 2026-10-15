@@ -144,6 +144,7 @@ public sealed partial class DesktopLayer
         }
         else
         {
+            SetWindowRgn(handle, IntPtr.Zero, true);
             SetStyle(handle, -16, new IntPtr((host.WindowStyle & ~Popup) | Child));
             SetParent(handle, host.Handle);
             SetStyle(handle, -20, new IntPtr((host.ExtendedStyle & ~AppWindow & ~0x8L) | ToolWindow));
@@ -159,8 +160,7 @@ public sealed partial class DesktopLayer
     {
         if (!_hosts.TryGetValue(window, out var host))
             throw new InvalidOperationException("组件没有可见的桌面容器。");
-        if (host.Standalone) return;
-        if (host.ViewportHeight is null || !IsWindowVisible(host.Handle))
+        if (host.ViewportHeight is null || !IsWindowVisible(host.Standalone ? new WindowInteropHelper(window).Handle : host.Handle))
             throw new InvalidOperationException("组件没有可见的桌面容器。");
         if (!double.IsFinite(height) || height <= host.Inset * 2 || height > window.Height + 0.01)
             throw new ArgumentOutOfRangeException(nameof(height));
@@ -173,7 +173,12 @@ public sealed partial class DesktopLayer
 
     internal IconRect? VisibleBounds(Window window)
     {
-        if (_hosts.TryGetValue(window, out var attached) && attached.Standalone) return null;
+        if (IsStandalone(window)) return null;
+        return SurfaceViewportBounds(window);
+    }
+
+    internal IconRect? SurfaceViewportBounds(Window window)
+    {
         var bounds = ShellDesktopIcons.Bounds(new WindowInteropHelper(window).Handle);
         if (bounds is not { } rect || !_hosts.TryGetValue(window, out var host) || host.ViewportHeight is not { } height) return bounds;
         var visiblePixels = (int)Math.Round(height * GetDpiForWindow(host.Handle) / 96.0);
@@ -185,6 +190,7 @@ public sealed partial class DesktopLayer
     // a transient taskbar offset. Other consumers continue to see visible pixels.
     internal IconRect? LayoutBounds(Window window)
     {
+        if (IsStandalone(window)) return null;
         var bounds = VisibleBounds(window);
         return bounds is { } rect && _hosts.TryGetValue(window, out var host)
             ? rect with { Y = rect.Y + (int)Math.Round(host.Lift * GetDpiForWindow(host.Handle) / 96.0) }
@@ -204,8 +210,9 @@ public sealed partial class DesktopLayer
         var height = (int)Math.Round(window.Height * scale);
         if (host.Standalone)
         {
-            if (!SetWindowPos(handle, IntPtr.Zero, (int)Math.Round(x * scale), (int)Math.Round(y * scale), width, height, 0x10u | 0x20u | 0x40u))
+            if (!SetWindowPos(handle, IntPtr.Zero, (int)Math.Round(x * scale), (int)Math.Round(y * scale), width, height, 0x10u | 0x40u))
                 throw new Win32Exception(Marshal.GetLastPInvokeError(), "独立窗口定位失败。");
+            SetRegion(window, host, redraw);
             _hosts[window] = host;
             return;
         }
@@ -230,7 +237,8 @@ public sealed partial class DesktopLayer
         var left = host.ViewportWidth is { } visibleWidth ? width - (int)Math.Round(visibleWidth * scale) : 0;
         var region = CreateRoundRectRgn(left + inset, top + inset, width - inset + 1, height - inset + 1, diameter, diameter);
         if (region == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastPInvokeError(), "桌面组件圆角区域创建失败。");
-        if (SetWindowRgn(host.Handle, region, redraw) == 0)
+        var regionTarget = host.Standalone ? new WindowInteropHelper(window).Handle : host.Handle;
+        if (SetWindowRgn(regionTarget, region, redraw) == 0)
         { var error = Marshal.GetLastPInvokeError(); DeleteObject(region); throw new Win32Exception(error, "桌面组件圆角区域设置失败。"); }
         // Windows owns the region after success and releases it on replacement.
     }
