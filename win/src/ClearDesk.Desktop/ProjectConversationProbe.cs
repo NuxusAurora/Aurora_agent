@@ -63,6 +63,7 @@ internal static class ProjectConversationProbe
             main.SelectAgentVariant(AgentVariant.Pro, false); hub.Select(first.Definition.Id); await Render(main);
             Check(main.LegacySidebar.Visibility == Visibility.Collapsed && main.ProjectBrowser.IsVisible && !main.MoreFunctions.IsVisible && main.AttachFiles.IsVisible,
                 "production sidebar replaces legacy controls, plus is visible and duplicate settings entry is absent");
+            CheckToolbarAlignment(main, "wide");
             var attachment = Path.Combine(first.Project.Directory, "bubble_sort.py"); File.WriteAllText(attachment, "# fixture");
             first.AddAttachment(attachment); await Render(main);
             Check(main.AttachmentItems.Items.Count == 1 && main.AttachmentItems.IsVisible, "local attachment appears only in owning composer");
@@ -128,6 +129,7 @@ internal static class ProjectConversationProbe
             main.Request.Text = "Light 独立草稿"; main.SelectAgentVariant(AgentVariant.Pro, false); await Render(main);
             Check(main.Request.Text == "Pro 独立草稿" && main.ChatHistory.Any(message => message.Text.Contains("Python 源码已返回")), "Pro restores selected session across mode round trip");
             main.Width = 620; main.Height = 460; await Render(main);
+            CheckToolbarAlignment(main, "narrow");
             Check(!main.ProSidebar.IsVisible && main.MoreFunctions.IsVisible && main.AttachFiles.IsVisible, "narrow Pro keeps accessible settings fallback and attachment action");
             Check(main.MarkToggle.IsVisible && !main.MarkToggle.TransformToAncestor(main.Composer).TransformBounds(new Rect(main.MarkToggle.RenderSize))
                 .IntersectsWith(main.AttachFiles.TransformToAncestor(main.Composer).TransformBounds(new Rect(main.AttachFiles.RenderSize))),
@@ -148,6 +150,16 @@ internal static class ProjectConversationProbe
         {
             File.WriteAllText(Path.Combine(output, "project-checks.json"), JsonSerializer.Serialize(new { passed = exit == 0, checks }, new JsonSerializerOptions { WriteIndented = true }));
             await hub.StopAsync(); main.Close(); Application.Current.Shutdown(exit);
+        }
+        void CheckToolbarAlignment(MainWindow window, string size)
+        {
+            var controls = new FrameworkElement[] { window.MarkToggle, window.AttachFiles, window.OneClickApproval, window.ProSend };
+            var centers = controls.Select(control => control.TransformToAncestor(window.Composer).Transform(new Point(control.ActualWidth / 2, control.ActualHeight / 2)).Y).ToArray();
+            Check(centers.Max() - centers.Min() <= 0.5, $"{size} Pro toolbar controls share one horizontal center line ({string.Join(",", centers.Select(value => value.ToString("F2")))})");
+            var icons = new FrameworkElement[] { window.AgentMark, (FrameworkElement)window.AttachFiles.Content, (FrameworkElement)window.ProSend.Content };
+            var iconCenters = icons.Select(icon => icon.TransformToAncestor(window.Composer).Transform(new Point(icon.ActualWidth / 2, icon.ActualHeight / 2)).Y).Append(centers[2]).ToArray();
+            Check(iconCenters.Max() - iconCenters.Min() <= 0.5, $"{size} Pro toolbar vector icons and approval surface are visually centered on the same line");
+            Capture(window.Composer, Path.Combine(output, $"toolbar-aligned-{size}.png"));
         }
     }
     private static async Task Render(MainWindow main)

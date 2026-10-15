@@ -232,7 +232,9 @@
     <Grid x:Name="ComposerGrid">
       <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition x:Name="ComposerToolbar" Height="0"/></Grid.RowDefinitions>
       <Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="*"/><ColumnDefinition x:Name="SendColumn" Width="0"/></Grid.ColumnDefinitions>
-      <Button x:Name="ProSend" Grid.Row="2" Grid.Column="2" Content="↑" FontSize="24" Style="{StaticResource MoreButton}" Visibility="Collapsed" Click="ProSend_OnClick" AutomationProperties.Name="发送"/>
+      <Button x:Name="ProSend" Grid.Row="2" Grid.Column="2" Height="28" VerticalAlignment="Center" Style="{StaticResource MoreButton}" Visibility="Collapsed" Click="ProSend_OnClick" AutomationProperties.Name="发送">
+        <Path Width="12" Height="20" Data="M 6,20 L 6,0 M 1,5 L 6,0 L 11,5" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+      </Button>
       <DockPanel Grid.Row="2" Grid.Column="1" LastChildFill="True">
         <Button x:Name="OneClickApproval" Content="一键批准：关" IsEnabled="False" DockPanel.Dock="Left" Height="28" Padding="10,0" Margin="0,0,10,0" Style="{StaticResource MoreButton}" Click="OneClickApproval_OnClick" AutomationProperties.Name="一键批准">
           <Button.Template><ControlTemplate TargetType="Button">
@@ -252,7 +254,9 @@
         </Button>
         <TextBlock x:Name="ProTaskStatus" FontSize="12" Foreground="{StaticResource InputMuted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
       </DockPanel>
-      <Button x:Name="AttachFiles" Grid.Row="2" Content="+" Width="32" Height="28" FontSize="24" Padding="0" HorizontalAlignment="Left" Style="{StaticResource MoreButton}" Visibility="Collapsed" Click="AttachFiles_OnClick" AutomationProperties.Name="添加文件附件"/>
+      <Button x:Name="AttachFiles" Grid.Row="2" Width="32" Height="28" Padding="0" HorizontalAlignment="Left" VerticalAlignment="Center" Style="{StaticResource MoreButton}" Visibility="Collapsed" Click="AttachFiles_OnClick" AutomationProperties.Name="添加文件附件">
+        <Path Width="12" Height="12" Data="M 0,6 L 12,6 M 6,0 L 6,12" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5"/>
+      </Button>
       <local:AccountMenuView x:Name="LightAccountCompact" Grid.Column="2" Visibility="Collapsed" Height="28"/>
       <ItemsControl x:Name="AttachmentItems" Grid.Row="1" Grid.ColumnSpan="3" Visibility="Collapsed" Margin="0,4,0,3">
        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
