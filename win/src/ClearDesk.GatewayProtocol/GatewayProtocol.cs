@@ -19,12 +19,14 @@ public sealed record GatewayRequest(string Request, string Variant, DesktopState
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Soul = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool DesktopOrganizationAvailable = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool WorkToolsAvailable = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool LargeFileToolsAvailable = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool LargeFileToolsAvailable = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool RecoverableErrorsAvailable = false);
 public sealed record GatewayReply(ActionPlan Plan, long UsedTokens,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LocalToolCall[]? ToolCalls = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ProviderContinuation = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? TaskComplete = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] UserMemoryChange[]? MemoryChanges = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] UserMemoryChange[]? MemoryChanges = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GatewayCorrection? Correction = null);
 public sealed record GatewayError(string Code, string Message);
 public sealed record IssueTokenRequest(string Label, long TokenLimit, int ValidDays, string[] Variants);
 public sealed record TokenInfo(string Id, string Label, DateTimeOffset ExpiresAt, string[] Variants,
@@ -65,6 +67,7 @@ public static class GatewayValidation
         if (!value.LocalToolsAvailable && value.ToolHistory is { Length: > 0 }) throw new ArgumentException("没有本机工具运行时。");
         if (value.NativeToolsAvailable && !value.LocalToolsAvailable) throw new ArgumentException("原生工具缺少运行时。");
         if (value.LargeFileToolsAvailable && !value.NativeToolsAvailable) throw new ArgumentException("大文本文件能力缺少原生运行时。");
+        if (value.RecoverableErrorsAvailable && !value.NativeToolsAvailable) throw new ArgumentException("错误自纠正能力缺少原生运行时。");
         if (value.DesktopCreationAvailable && !value.NativeToolsAvailable) throw new ArgumentException("自制桌面能力缺少原生运行时。");
         if (value.DesktopOrganizationAvailable && !value.NativeToolsAvailable) throw new ArgumentException("整理桌面能力缺少原生运行时。");
         if ((value.BrowserToolsAvailable || value.VisualToolsAvailable) && !value.NativeToolsAvailable) throw new ArgumentException("交互工具缺少原生运行时。");
@@ -175,6 +178,9 @@ public sealed class GatewayClient(HttpClient http, Uri endpoint, string token)
                 ?? throw new InvalidDataException("网关返回空计划。");
         if (reply.UsedTokens < 0) throw new InvalidDataException("网关返回无效用量。");
         GatewayValidation.Plan(JsonSerializer.Serialize(reply.Plan, JsonData.Options));
+        if (reply.Correction is { } correction && (!request.RecoverableErrorsAvailable || !GatewayCorrections.Valid(correction) ||
+            reply.Plan.Actions.Length != 0 || reply.Plan.Reply.Length != 0 || reply.ToolCalls is not null || reply.MemoryChanges is not null || reply.TaskComplete is not null || reply.ProviderContinuation is not null))
+            throw new InvalidDataException("网关混合了未执行的纠正反馈与结果或未声明纠正能力。");
         if (reply.MemoryChanges is not null)
         {
             if (!request.UserMemoryAvailable || reply.ToolCalls is { Length: > 0 }) throw new InvalidDataException("未声明记忆能力或工具轮不能发布记忆。");

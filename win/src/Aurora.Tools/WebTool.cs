@@ -17,7 +17,8 @@ internal static partial class WebTool
             // Validate again at connection time and connect to that exact IP.
             // This prevents DNS rebinding between URL preflight and HTTP send.
             var addresses = await Dns.GetHostAddressesAsync(context.DnsEndPoint.Host, cancellation);
-            if (addresses.Length == 0 || addresses.Any(IsPrivate)) throw new HttpRequestException("网页连接不允许内网或本机地址。");
+            if (addresses.Length == 0) throw new HttpRequestException("网页域名没有可用地址。");
+            if (addresses.Any(IsPrivate)) throw new UnauthorizedAccessException("网页连接不允许内网或本机地址。");
             var socket = new Socket(SocketType.Stream, ProtocolType.Tcp);
             try { await socket.ConnectAsync(addresses, context.DnsEndPoint.Port, cancellation); return new NetworkStream(socket, true); }
             catch { socket.Dispose(); throw; }
@@ -25,8 +26,9 @@ internal static partial class WebTool
     };
     internal static Uri Url(string value)
     {
-        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https") || uri.UserInfo.Length > 0 || uri.IsLoopback || !uri.IsDefaultPort)
-            throw new ArgumentException("网页工具只接受无凭据、默认端口的公共HTTP/HTTPS地址。");
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri)) throw new ArgumentException("网页地址格式无效，请使用完整HTTP/HTTPS地址。");
+        if (uri.Scheme is not ("http" or "https") || uri.UserInfo.Length > 0 || uri.IsLoopback || !uri.IsDefaultPort)
+            throw new UnauthorizedAccessException("网页工具只接受无凭据、默认端口的公共HTTP/HTTPS地址。");
         return uri;
     }
     internal static async Task<string> FetchAsync(HttpClient http, string value, CancellationToken cancellation)
@@ -51,7 +53,8 @@ internal static partial class WebTool
     {
         var uri = Url(value);
         var addresses = await Dns.GetHostAddressesAsync(uri.DnsSafeHost, cancellation);
-        if (addresses.Length == 0 || addresses.Any(IsPrivate)) throw new ArgumentException("网页工具不访问内网或本机地址。");
+        if (addresses.Length == 0) throw new HttpRequestException("网页域名没有可用地址。");
+        if (addresses.Any(IsPrivate)) throw new UnauthorizedAccessException("网页工具不访问内网或本机地址。");
         return uri;
     }
     private static bool IsPrivate(IPAddress address)

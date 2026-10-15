@@ -53,20 +53,24 @@ public static class LocalTools
             if (turn is null) throw new ArgumentException("工具记录不可用。");
             ValidateCalls(turn.Calls, largeFiles);
             if (turn.Results is null || turn.Results.Length != turn.Calls.Length) throw new ArgumentException("工具结果与调用不匹配。");
-            var editConflictInBatch = false;
+            var recoverableFailureInBatch = false;
             for (var index = 0; index < turn.Calls.Length; index++)
             {
                 var result = turn.Results[index];
                 if (!ids.Add(turn.Calls[index].Id) || result is null || result.Id != turn.Calls[index].Id ||
                     result.Output is not { Length: >= 1 and <= 16384 }) throw new ArgumentException("工具结果身份或长度无效。");
-                if (result.FailureKind is not null && (result.Success || result.FailureKind is not ("denied" or "policy" or "unavailable" or "execution" or "timeout" or "edit_conflict" or "not_executed")))
+                if (result.FailureKind is not null && (result.Success || result.FailureKind is not ("denied" or "policy" or "unavailable" or "execution" or "timeout" or "edit_conflict" or "file_conflict" or "input_error" or "read_error" or "command_failed" or "not_executed")))
                     throw new ArgumentException("工具失败类型无效。");
                 if (result.FailureKind == "edit_conflict")
                 {
                     if (turn.Calls[index].Name != "edit_file") throw new ArgumentException("文件冲突类型只能来自文本替换。");
-                    editConflictInBatch = true;
+                    recoverableFailureInBatch = true;
                 }
-                if (result.FailureKind == "not_executed" && !editConflictInBatch) throw new ArgumentException("未执行标记必须跟随同批文件冲突。");
+                if (result.FailureKind == "file_conflict" && turn.Calls[index].Name is not ("write_file" or "edit_file")) throw new ArgumentException("文件冲突来源无效。");
+                if (result.FailureKind == "read_error" && !ToolFailurePolicy.IsReadOnly(turn.Calls[index].Name)) throw new ArgumentException("只读错误来源无效。");
+                if (result.FailureKind == "command_failed" && turn.Calls[index].Name != "run_shell") throw new ArgumentException("命令失败来源无效。");
+                if (ToolFailurePolicy.IsRecoverable(result.FailureKind)) recoverableFailureInBatch = true;
+                if (result.FailureKind == "not_executed" && !recoverableFailureInBatch) throw new ArgumentException("未执行标记必须跟随同批可修正错误。");
                 if (result.Image is { } image)
                 {
                     if (!result.Success || turn.Calls[index].Name != "view_image" || image.MediaType != "image/jpeg" ||

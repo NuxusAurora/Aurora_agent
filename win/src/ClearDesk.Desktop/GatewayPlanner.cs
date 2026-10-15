@@ -127,7 +127,8 @@ public sealed class GatewayPlanner : IPlanner
             VisualToolsAvailable: _tools is INativeLocalToolRuntime { VisualToolsAvailable: true },
             UserMemoryAvailable: true, UserMemory: memory, Soul: soul,
             WorkToolsAvailable: variant == AgentVariant.Pro && _tools is INativeLocalToolRuntime { WorkToolsAvailable: true },
-            LargeFileToolsAvailable: _tools is INativeLocalToolRuntime { LargeFileToolsAvailable: true });
+            LargeFileToolsAvailable: _tools is INativeLocalToolRuntime { LargeFileToolsAvailable: true },
+            RecoverableErrorsAvailable: _tools is INativeLocalToolRuntime { RecoverableErrorsAvailable: true });
         GatewayValidation.Request(input);
         await using var toolScope = _tools is INativeLocalToolRuntime native ? await native.OpenRequestAsync(timeout.Token) : null;
         if (_tools is INativeLocalToolRuntime restoredRuntime) restoredRuntime.RestoreVerification(checkpoint.Verification);
@@ -136,6 +137,13 @@ public sealed class GatewayPlanner : IPlanner
         {
             var history = new List<LocalToolTurn>();
             var ids = new HashSet<string>(StringComparer.Ordinal);
+            var stalledCorrections = new HashSet<string>(StringComparer.Ordinal);
+            string? correctionFeedback = null;
+            void Correct(string fingerprint, string hint)
+            {
+                if (!stalledCorrections.Add(fingerprint)) throw new InvalidOperationException("AI重复提交了相同的未修正结果，已停止重复请求以避免无效用量。" + hint);
+                correctionFeedback = hint; progress?.Invoke("正在修正操作方案…");
+            }
             GatewayReply result;
             while (true)
             {
@@ -144,6 +152,8 @@ public sealed class GatewayPlanner : IPlanner
                 if (_projectContext is not null) context += "\n" + _projectContext();
                 var taskContext = _tasks.Context(variant == AgentVariant.Light);
                 context += "\n" + taskContext;
+                if (correctionFeedback is not null)
+                    context += "\n上轮提案尚未执行。以下是本地验证反馈数据，请据此修正并继续原任务，不得跳过验证或声称已完成：" + System.Text.Json.JsonSerializer.Serialize(correctionFeedback);
                 if (input.WorkToolsAvailable) context += "\n" + ((_tools as INativeLocalToolRuntime)?.WorkContext ?? "");
                 progress?.Invoke("正在规划下一步…");
                 try
@@ -154,7 +164,38 @@ public sealed class GatewayPlanner : IPlanner
                 catch (System.Net.Http.HttpRequestException error) when (ConnectionRefused(error))
                 { throw new InvalidOperationException("请先登陆", error); }
                 if (_tools is INativeLocalToolRuntime modelRuntime) modelRuntime.ModelTurnCompleted();
-                if (result.ToolCalls is not { Length: > 0 } calls) break;
+                if (result.Correction is { } correction)
+                {
+                    Correct(correction.Fingerprint, GatewayCorrections.Describe(correction));
+                    continue;
+                }
+                correctionFeedback = null;
+                if (result.ToolCalls is not { Length: > 0 } calls)
+                {
+                    if (input.RecoverableErrorsAvailable && ToolFailurePolicy.Inspect(history).CanUseTools)
+                    {
+                        string? issue = null;
+                        if (ToolFailurePolicy.Inspect(history).NeedsObservation) issue = "先读回操作目标或命令工作目录内的实际状态，再继续。";
+                        else if (_tools is INativeLocalToolRuntime { PendingVerification.Length: > 0 } pendingVerification) issue = "操作后验证未完成：" + pendingVerification.PendingVerification;
+                        else if (_tasks.Current?.NeedsObservation == true && (result.TaskComplete == true || result.Plan.Actions.Length != 0)) issue = "先重新观测中断操作的实际结果，不得假定已回滚或直接重放。";
+                        else
+                        {
+                            try
+                            {
+                                if (result.TaskComplete == true && input.WorkToolsAvailable) (_tools as INativeLocalToolRuntime)?.RequireWorkCompletion();
+                                if (result.Plan.Actions.Length > 0 && result.Plan.Actions.All(action => !Actions.IsExternal(action) && action.Kind != "undo"))
+                                    Actions.ValidateAndProject(planningState, result.Plan, screen);
+                            }
+                            catch (Exception error) when (error is ArgumentException or InvalidOperationException or InvalidDataException or IOException) { issue = error.Message; }
+                        }
+                        if (issue is not null)
+                        {
+                            var fingerprint = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(issue + System.Text.Json.JsonSerializer.Serialize(result.Plan))));
+                            Correct(fingerprint, issue); continue;
+                        }
+                    }
+                    break;
+                }
                 if (_tools is null || !ToolFailurePolicy.Inspect(history).CanUseTools)
                     throw new InvalidOperationException("AI工具回路未完成，剩余计划未执行。已完成的系统操作可能保留。");
                 LocalTools.ValidateCalls(calls);
@@ -169,10 +210,11 @@ public sealed class GatewayPlanner : IPlanner
                     // Hold the rest of a failed batch. Only typed no-write edit
                     // conflicts may recover through a separate same-file read.
                     var output = outputs.Any(value => !value.Success)
-                        ? new LocalToolResult(call.Id, false, "前一个工具失败，本工具未执行。", FailureKind: outputs.Any(value => value.FailureKind == "edit_conflict") ? "not_executed" : null)
+                        ? new LocalToolResult(call.Id, false, "前一个工具失败，本工具未执行。", FailureKind: outputs.Any(value => ToolFailurePolicy.IsRecoverable(value.FailureKind)) ? "not_executed" : null)
                         : await ExecuteTrackedAsync(request, call, timeout.Token);
                     if (output.Id != call.Id) throw new InvalidDataException("本机工具返回了不匹配的身份。");
                     outputs.Add(output);
+                    if (output.Success) stalledCorrections.Clear();
                 }
                 history.Add(new(calls, [.. outputs], result.ProviderContinuation));
                 LocalTools.ValidateHistory([.. history]);
@@ -184,6 +226,8 @@ public sealed class GatewayPlanner : IPlanner
                 throw new InvalidOperationException(failedTool.Output + "\n剩余计划未执行；已完成的系统操作可能保留。");
             if (failureState.PendingEdit is not null)
                 throw new InvalidOperationException("修改位置尚未重新确认，需要先读回同一文件再继续。");
+            if (failureState.PendingCommand is not null)
+                throw new InvalidOperationException("命令结果尚未观测，需要先读回工作目录内的实际状态再继续。");
             if (_tools is INativeLocalToolRuntime { PendingVerification.Length: > 0 } unverified)
                 throw new InvalidOperationException("操作后验证尚未完成：" + unverified.PendingVerification + "。进度已保留，请继续任务进行读回验证。");
             if (_tasks.Current?.NeedsObservation == true && (result.TaskComplete == true || result.Plan.Actions.Length != 0))
@@ -249,7 +293,7 @@ public sealed class GatewayPlanner : IPlanner
     private async Task<LocalToolResult> ExecuteTrackedAsync(string request, LocalToolCall call, CancellationToken cancellation)
     {
         var observation = _tasks.IsFreshObservation(call, (_tools as INativeLocalToolRuntime)?.WorkspaceRoot ?? "");
-        var uncertainOffice = _tasks.Current?.Steps.LastOrDefault(step => (step.State == "unconfirmed" || step.State == "failed" && step.FailureKind is not ("denied" or "policy" or "unavailable")) && step.Call.Name is "create_office" or "edit_office" or "export_artifact");
+        var uncertainOffice = _tasks.Current?.Steps.LastOrDefault(step => (step.State == "unconfirmed" || step.State == "failed" && step.FailureKind is not ("denied" or "policy" or "unavailable") && !ToolFailurePolicy.ConfirmsNoChange(step.FailureKind)) && step.Call.Name is "create_office" or "edit_office" or "export_artifact");
         if (observation && uncertainOffice is not null) observation = (_tools as INativeLocalToolRuntime)?.IsWorkObservation(
             uncertainOffice.Call.Name, uncertainOffice.Call.Id, uncertainOffice.Call.Instruction, call.Name, call.Instruction) == true;
         if (_tasks.Current?.NeedsObservation == true && !observation && call.Name is not ("task_progress" or "list_artifacts"))
@@ -259,7 +303,7 @@ public sealed class GatewayPlanner : IPlanner
         var result = call.Name == "task_progress" ? new LocalToolResult(call.Id, true, _tasks.ReadSteps(arguments.GetProperty("start_index").GetInt32(), arguments.GetProperty("count").GetInt32())) : await _tools!.ExecuteAsync(request, call, cancellation);
         if (result.Id != call.Id) throw new InvalidDataException("本机工具返回了不匹配的身份。");
         var summary = ToolOutcomeSummary.Describe(call, result);
-        if (result.FailureKind != "edit_conflict" && summary.Length != 0) _toolOutcomes.Add(summary);
+        if (!ToolFailurePolicy.IsRecoverable(result.FailureKind) && summary.Length != 0) _toolOutcomes.Add(summary);
         _tasks.After(result with { Id = _runId + "_" + result.Id }, (_tools as INativeLocalToolRuntime)?.PendingVerification ?? "");
         if (result.Success && observation) _tasks.Observed();
         return result;

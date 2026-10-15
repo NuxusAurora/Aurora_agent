@@ -21,6 +21,7 @@ if (args is ["--login-retention", var retentionDirectory]) { await LoginRetentio
 if (args is ["--export-pro-code", var proCodeDirectory]) { await ProCodeChecks.Export(proCodeDirectory); return; }
 if (args is ["--large-code", var largeCodeDirectory]) { await ProCodeChecks.Run(largeCodeDirectory); return; }
 if (args is ["--edit-recovery", var editDirectory]) { await EditRecoveryChecks.Run(editDirectory); return; }
+if (args is ["--ordinary-recovery", var ordinaryDirectory]) { await OrdinaryRecoveryChecks.Run(ordinaryDirectory); return; }
 if (args is ["--large-code", var codeDirectory, var providerResponse]) { await ProCodeChecks.Run(codeDirectory, providerResponse); return; }
 if (args is ["--space", var spaceDirectory])
 {

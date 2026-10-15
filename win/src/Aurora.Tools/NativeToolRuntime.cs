@@ -7,6 +7,7 @@ namespace Aurora.Tools;
 public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
 {
     public bool LargeFileToolsAvailable => true;
+    public bool RecoverableErrorsAvailable => true;
     private readonly ToolPaths _paths;
     private readonly Func<ToolApproval, CancellationToken, Task<bool>>? _approve;
     private readonly ToolApprovalPolicy? _approvalPolicy;
@@ -89,6 +90,7 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellation, _closing.Token);
         var token = lifetime.Token;
         await _execution.WaitAsync(token);
+        var executionStarted = false;
         try
         {
             LocalTools.ValidateCalls([call]); NativeToolCatalog.ValidateMode([call], true, DesktopCreationAvailable, BrowserToolsAvailable, VisualToolsAvailable, organization: DesktopOrganizationAvailable, work: _workEnabled);
@@ -123,11 +125,13 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
             token.ThrowIfCancellationRequested();
             // Revalidate after UI approval; never retain a path decision across an await.
             if (path is not null) _paths.Resolve(path);
+            if (call.Name == "run_shell" && !Directory.Exists(path)) throw new DirectoryNotFoundException("终端工作目录不存在，请先查找实际项目目录。");
             if (call.Name == "browser_upload")
             {
                 if (!File.Exists(path) || new FileInfo(path!).Length > 20 * 1024 * 1024) throw new IOException("上传文件不存在或超过20MiB限制。");
                 arguments = JsonSerializer.SerializeToElement(new { tab = arguments.GetProperty("tab").GetString(), element = arguments.GetProperty("element").GetString(), path });
             }
+            executionStarted = true;
             if (call.Name == "view_image")
             {
                 _recovery?.RecordIrreversible("看图请求：图片可能已上传网关和模型，无法撤回远程副作用");
@@ -171,8 +175,14 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
         }
         catch (FileEditConflictException error)
         { return new(call.Id, false, error.Message, FailureKind: "edit_conflict"); }
+        catch (FileWriteConflictException error)
+        { return new(call.Id, false, error.Message, FailureKind: "file_conflict"); }
+        catch (ShellCommandException error)
+        { return new(call.Id, false, error.Output, FailureKind: "command_failed"); }
+        catch (Aurora.Work.WorkInputException error)
+        { return new(call.Id, false, error.Message, FailureKind: "input_error"); }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
-        { return new(call.Id, false, "Aurora网络工具超时，未报告成功，后续操作停止。", FailureKind: "timeout"); }
+        { return new(call.Id, false, "读取超时，未取得有效结果；请根据任务调整后继续。", FailureKind: ToolFailurePolicy.IsReadOnly(call.Name) ? "read_error" : "timeout"); }
         catch (OperationCanceledException) { throw; }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or
             JsonException or HttpRequestException or System.ComponentModel.Win32Exception or TimeoutException or KeyNotFoundException or System.Runtime.InteropServices.COMException)
@@ -180,9 +190,16 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
             // Expected errors only. File/command content is returned deliberately by tools,
             // but exception stacks, environment and arbitrary provider bodies are not.
             return new(call.Id, false, "Aurora工具未完成：" + error.Message[..Math.Min(500, error.Message.Length)], FailureKind:
-                error is UnauthorizedAccessException ? "policy" : error is FileNotFoundException or DirectoryNotFoundException ? "unavailable" : error is TimeoutException ? "timeout" : "execution");
+                PolicyError(error) ? "policy" : !executionStarted ? "input_error" : ToolFailurePolicy.IsReadOnly(call.Name) ? "read_error" :
+                error is FileNotFoundException or DirectoryNotFoundException ? "unavailable" : error is TimeoutException ? "timeout" : "execution");
         }
         finally { try { if (_disposed) { _desktop?.Reset(); _organization?.Reset(); } } finally { _execution.Release(); } }
+    }
+    private static bool PolicyError(Exception error)
+    {
+        for (Exception? current = error; current is not null; current = current.InnerException)
+            if (current is UnauthorizedAccessException || current is System.ComponentModel.Win32Exception { NativeErrorCode: 5 } || current.HResult == unchecked((int)0x80070005)) return true;
+        return false;
     }
     private static string FileDetails(string tool, JsonElement arguments) => tool == "write_file"
         ? "覆盖已有文件：" + (arguments.GetProperty("overwrite").GetBoolean() ? "允许" : "不允许") + "\n\n文件内容：\n" + arguments.GetProperty("content").GetString()

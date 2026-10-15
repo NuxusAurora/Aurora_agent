@@ -4,6 +4,9 @@ using System.Text.Json;
 
 namespace Aurora.Tools;
 
+internal sealed class ShellCommandException(string output) : IOException("命令未成功完成，请先观测实际结果再修正。")
+{ public string Output { get; } = output; }
+
 internal static class ShellTool
 {
     internal static async Task<string> RunAsync(string directory, JsonElement arguments, CancellationToken cancellation)
@@ -26,30 +29,53 @@ internal static class ShellTool
         try
         {
             job.Attach(process); process.StandardInput.Close();
-            var stdout = DrainAsync(process.StandardOutput, timeout.Token);
-            var stderr = DrainAsync(process.StandardError, timeout.Token);
-            await process.WaitForExitAsync(timeout.Token);
+            var stdout = DrainAsync(process.StandardOutput, CancellationToken.None);
+            var stderr = DrainAsync(process.StandardError, CancellationToken.None);
+            var timedOut = false;
+            try { await process.WaitForExitAsync(timeout.Token); }
+            catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
+            {
+                timedOut = true; job.Dispose();
+                if (!process.HasExited) process.Kill(true);
+                await process.WaitForExitAsync(CancellationToken.None);
+            }
+            job.Dispose(); // Close descendants' inherited pipes before draining to EOF.
             var output = await stdout; var error = await stderr;
-            timeout.Token.ThrowIfCancellationRequested();
-            if (process.ExitCode != 0) throw new IOException($"PowerShell退出码{process.ExitCode}。stdout：{output.Text}；stderr：{error.Text}");
-            return JsonSerializer.Serialize(new { exit_code = process.ExitCode, stdout = output.Text, stderr = error.Text, truncated = output.Truncated || error.Truncated });
+            cancellation.ThrowIfCancellationRequested();
+            var payload = Result(timedOut ? null : process.ExitCode, timedOut, output, error);
+            if (timedOut || process.ExitCode != 0) throw new ShellCommandException(payload);
+            return payload;
         }
-        catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
-        { throw new TimeoutException("PowerShell超时，进程树已停止；已完成的外部操作可能保留。"); }
         finally
         {
             job.Dispose();
             if (!process.HasExited) { process.Kill(true); await process.WaitForExitAsync(CancellationToken.None); }
         }
     }
+    private static string Result(int? exitCode, bool timedOut, (string Text, bool Truncated) output, (string Text, bool Truncated) error)
+    {
+        var maximum = 6000;
+        static string Clip(string value, int maximum) => value.Length <= maximum ? value :
+            value[..(maximum / 2)] + "\n…[中间输出已省略]…\n" + value[^(maximum / 2)..];
+        var options = new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+        while (true)
+        {
+            var payload = JsonSerializer.Serialize(new { exit_code = exitCode, timed_out = timedOut, stdout = Clip(output.Text, maximum), stderr = Clip(error.Text, maximum),
+                truncated = output.Truncated || error.Truncated || output.Text.Length > maximum || error.Text.Length > maximum,
+                effects_may_remain = timedOut || exitCode != 0 }, options);
+            if (payload.Length <= 16000) return payload;
+            maximum = Math.Max(64, maximum * 3 / 4);
+        }
+    }
     private static async Task<(string Text, bool Truncated)> DrainAsync(StreamReader reader, CancellationToken cancellation)
     {
-        var builder = new StringBuilder(); var buffer = new char[1024]; var truncated = false; int count;
+        var head = new StringBuilder(); var tail = new StringBuilder(); var buffer = new char[1024]; var truncated = false; int count;
         while ((count = await reader.ReadAsync(buffer.AsMemory(), cancellation)) > 0)
         {
-            var available = Math.Max(0, 2000 - builder.Length);
-            builder.Append(buffer, 0, Math.Min(available, count)); truncated |= count > available;
+            var first = Math.Min(Math.Max(0, 3000 - head.Length), count);
+            head.Append(buffer, 0, first); tail.Append(buffer, first, count - first);
+            if (tail.Length > 3000) { tail.Remove(0, tail.Length - 3000); truncated = true; }
         }
-        return (builder.ToString(), truncated);
+        return (head + (truncated ? "\n…[中间输出已省略]…\n" : "") + tail, truncated);
     }
 }

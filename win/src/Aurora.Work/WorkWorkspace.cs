@@ -2,6 +2,8 @@ using System.Text.Json;
 
 namespace Aurora.Work;
 
+public sealed class WorkInputException(string message, Exception? inner = null) : IOException(message, inner);
+
 public sealed record WorkRequirement(string Name, string Format, string[] RequiredText);
 public sealed record WorkDefinition(string Summary, string[] Stages, WorkRequirement[] Deliverables);
 public sealed record WorkStage(string Name, string Status = "pending", string Note = "");
@@ -72,16 +74,21 @@ public sealed class WorkWorkspace
     {
         lock (_gate)
         {
-            var state = Current(); var plan = OfficeJson.Parse<WorkDefinition>(json);
-            if (OfficeJson.Write(plan).Length > 9000) throw new InvalidDataException("阶段和验收词过长，请精简任务定义。");
-            OfficeJson.Text(plan.Summary, 500);
-            if (plan.Stages is not { Length: > 0 and <= 12 } || plan.Stages.Any(s => string.IsNullOrWhiteSpace(s) || s.Length > 120) ||
-                plan.Deliverables is not { Length: > 0 and <= 12 })
-                throw new InvalidDataException("工作任务需要1–12个阶段和交付要求。");
-            foreach (var requirement in plan.Deliverables) ValidateRequirement(requirement);
-            if (plan.Deliverables.Select(d => d.Name).Distinct(StringComparer.Ordinal).Count() != plan.Deliverables.Length)
-                throw new InvalidDataException("交付名称不能重复。");
-            if (state.Stages.Length != 0 && state.DefinitionGoal == state.Goal) throw new InvalidOperationException("目标已经定义，请保留原要求继续执行。");
+            var state = Current();
+            var plan = Input(() =>
+            {
+                var plan = OfficeJson.Parse<WorkDefinition>(json);
+                if (OfficeJson.Write(plan).Length > 9000) throw new InvalidDataException("阶段和验收词过长，请精简任务定义。");
+                OfficeJson.Text(plan.Summary, 500);
+                if (plan.Stages is not { Length: > 0 and <= 12 } || plan.Stages.Any(s => string.IsNullOrWhiteSpace(s) || s.Length > 120) ||
+                    plan.Deliverables is not { Length: > 0 and <= 12 })
+                    throw new InvalidDataException("工作任务需要1–12个阶段和交付要求。");
+                foreach (var requirement in plan.Deliverables) ValidateRequirement(requirement);
+                if (plan.Deliverables.Select(d => d.Name).Distinct(StringComparer.Ordinal).Count() != plan.Deliverables.Length)
+                    throw new InvalidDataException("交付名称不能重复。");
+                if (state.Stages.Length != 0 && state.DefinitionGoal == state.Goal) throw new InvalidOperationException("目标已经定义，请保留原要求继续执行。");
+                return plan;
+                });
             Commit(state with { Summary = plan.Summary, Status = "running", Stages = plan.Stages.Select(s => new WorkStage(s)).ToArray(), Deliverables = plan.Deliverables,
                 DefinitionGoal = state.Goal, Artifacts = state.Artifacts.Select(a => a with { Reviewed = false }).ToArray() });
             return Context();
@@ -92,8 +99,11 @@ public sealed class WorkWorkspace
         lock (_gate)
         {
             var state = Current();
-            if (index < 0 || index >= state.Stages.Length || status is not ("running" or "done" or "waiting")) throw new InvalidDataException("阶段或状态无效。");
-            OfficeJson.Text(note, 500);
+            Input(() =>
+            {
+                if (index < 0 || index >= state.Stages.Length || status is not ("running" or "done" or "waiting")) throw new InvalidDataException("阶段或状态无效。");
+                OfficeJson.Text(note, 500); return true;
+            });
             var stages = state.Stages.ToArray(); stages[index] = stages[index] with { Status = status, Note = note };
             Commit(state with { Stages = stages, Status = status == "waiting" ? "waiting" : "running" });
             return Context();
@@ -105,9 +115,13 @@ public sealed class WorkWorkspace
         lock (_gate)
         {
             state = Current();
-            var requirement = state.Deliverables.SingleOrDefault(d => d.Name == name) ?? throw new InvalidDataException("先定义与本次目标一致的交付要求。");
-            SafeName(fileName);
-            if (OfficeEngine.Format(fileName) != requirement.Format) throw new InvalidDataException("文件格式与交付要求不一致。");
+            Input(() =>
+            {
+                var requirement = state.Deliverables.SingleOrDefault(d => d.Name == name) ?? throw new InvalidDataException("先定义与本次目标一致的交付要求。");
+                SafeName(fileName);
+                if (OfficeEngine.Format(fileName) != requirement.Format) throw new InvalidDataException("文件格式与交付要求不一致。");
+                return true;
+                });
             folder = Folder(state.Id); CheckLinks(folder); Directory.CreateDirectory(folder);
             version = state.Artifacts.Where(a => a.Name == name).Select(a => a.Version).DefaultIfEmpty(0).Max() + 1;
         }
@@ -131,6 +145,8 @@ public sealed class WorkWorkspace
                     return OfficeJson.Write(artifact);
                 }
             }
+            catch (Exception error) when (!moved && error is JsonException or InvalidDataException or ArgumentException)
+            { throw new WorkInputException(error.Message, error); }
             catch { if (moved) File.Delete(destination); throw; }
             finally { if (File.Exists(temp)) File.Delete(temp); }
     }
@@ -140,9 +156,9 @@ public sealed class WorkWorkspace
         {
             var state = Current(); var artifact = Find(state, id);
             var requirement = state.Deliverables.Single(d => d.Name == artifact.Name);
-            if (artifact.Format != requirement.Format) throw new InvalidDataException("旧成果格式与当前交付要求不同，请生成新成果。");
+            if (artifact.Format != requirement.Format) throw new WorkInputException("旧成果格式与当前交付要求不同，请生成新成果。");
             cancellation.ThrowIfCancellationRequested();
-            var path = CheckedPath(state, artifact); var check = _office.Verify(path, requirement.RequiredText);
+            var path = CheckedPath(state, artifact); var check = Input(() => _office.Verify(path, requirement.RequiredText));
             cancellation.ThrowIfCancellationRequested();
             var reviewed = artifact with { Evidence = check.Evidence, Reviewed = true };
             Commit(state with { Artifacts = state.Artifacts.Select(a => a.Id == id ? reviewed : a).ToArray() });
@@ -223,11 +239,11 @@ public sealed class WorkWorkspace
         lock (_gate)
         {
             var source = ArtifactPath(id);
-            if (OfficeEngine.Format(source) != OfficeEngine.Format(destination)) throw new InvalidDataException("另存必须保留文件格式。");
-            if (File.Exists(destination)) throw new IOException("目标已存在，请选择新的文件名。");
+            Input(() => { if (OfficeEngine.Format(source) != OfficeEngine.Format(destination)) throw new InvalidDataException("另存必须保留文件格式。"); return true; });
+            if (File.Exists(destination)) throw new WorkInputException("目标已存在且未修改，请选择新的文件名。");
             CheckLinks(destination);
             var folder = Path.GetDirectoryName(destination)!;
-            if (!Directory.Exists(folder)) throw new DirectoryNotFoundException("目标目录不存在。");
+            if (!Directory.Exists(folder)) throw new WorkInputException("目标目录不存在，尚未另存文件。");
             var temp = Path.Combine(folder, ".aurora-" + Guid.NewGuid().ToString("N") + Path.GetExtension(destination));
             try
             {
@@ -237,6 +253,12 @@ public sealed class WorkWorkspace
             }
             finally { if (File.Exists(temp)) File.Delete(temp); }
         }
+    }
+    private static T Input<T>(Func<T> validate)
+    {
+        try { return validate(); }
+        catch (Exception error) when (error is JsonException or InvalidDataException or ArgumentException or InvalidOperationException)
+        { throw new WorkInputException(error.Message, error); }
     }
     private WorkSnapshot Current() => _current ?? throw new InvalidOperationException("没有绑定活动工作任务。");
     private string Folder(string id) => Path.Combine(WorkspaceRoot, "tasks", id);

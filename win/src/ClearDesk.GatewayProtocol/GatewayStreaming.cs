@@ -45,6 +45,7 @@ public static class GatewayStreaming
                         "space_unavailable" => "空间账号服务暂不可用，请稍后重试。",
                         "invalid_tool_arguments" => "AI返回的工具参数不符合当前客户端能力，未执行操作。",
                         "edit_recheck_required" => "修改位置需要重新确认，请先读回同一文件再继续。",
+                        "tool_recheck_required" => "需要先读回操作目标或工作目录内的实际状态，再继续。",
                         "quota" => "Aurora令牌额度不足，请在服务端调整或重新签发。",
                         "variant_forbidden" => "当前Aurora令牌没有使用这个档位的权限。",
                         "busy" or "rate_limit" => "请求过于频繁或已有请求在执行，请稍后重试。",

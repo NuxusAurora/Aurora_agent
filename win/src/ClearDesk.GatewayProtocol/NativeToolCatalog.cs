@@ -6,6 +6,7 @@ namespace ClearDesk.GatewayProtocol;
 public interface INativeLocalToolRuntime : ILocalToolRuntime
 {
     bool LargeFileToolsAvailable => false;
+    bool RecoverableErrorsAvailable => false;
     Task<IAsyncDisposable> OpenRequestAsync(CancellationToken cancellation);
     bool DesktopCreationAvailable => false;
     bool DesktopOrganizationAvailable => false;

@@ -54,18 +54,11 @@ internal static class EditRecoveryChecks
                 using var runtime = new NativeToolRuntime(Path.Combine(directory, "runtime"));
                 File.WriteAllText(Path.Combine(runtime.Workspace, "target.txt"), "same same");
                 var planner = new GatewayPlanner(new(http, new(app.Urls.Single()), token.Token), Path.Combine(directory, "planner"), () => AgentVariant.Pro, tools: runtime);
-                if (mode is "skip-read" or "wrong-file" or "premature-finish")
-                {
-                    try { await planner.PlanAsync("修改target.txt", DesktopState.Initial, new(0, 0, 1600, 1000), default, _ => { }); throw new Exception("Expected recovery gate"); }
-                    catch (InvalidOperationException error) { Check(error.Message.Contains("读回"), "HTTP blocks bypass of conflict recheck: " + mode); }
-                    Check(File.ReadAllText(Path.Combine(runtime.Workspace, "target.txt")) == "same same" && !File.Exists(Path.Combine(runtime.Workspace, "must-not-run.txt")), "blocked recovery leaves files unchanged: " + mode);
-                    continue;
-                }
                 var plan = await planner.PlanAsync("将target.txt内容改为fixed并读回验证", DesktopState.Initial, new(0, 0, 1600, 1000), default, _ => { });
                 Check(plan.Reply == "verified" && File.ReadAllText(Path.Combine(runtime.Workspace, "target.txt")) == "fixed", "edit conflict rereads and corrects without ending task: " + mode);
                 Check(!File.Exists(Path.Combine(runtime.Workspace, "must-not-run.txt")), "rest of failed batch remains unexecuted: " + mode);
                 Check(provider.SawReadOnly && provider.SawRestoredTools, "gateway restricts read then restores tools after observation: " + mode);
-                Check(provider.Turns == 5, "failed edit is not silently replayed: " + mode);
+                Check(provider.Turns == (mode is "missing" or "ambiguous" ? 5 : 6), "failed edit is not silently replayed: " + mode);
                 Check(!planner.ToolExecutionSummary.Contains("未完成（edit_file）"), "recovered conflict does not leave a false final failure summary: " + mode);
             }
             finally { await app.StopAsync(); }
@@ -87,13 +80,16 @@ internal static class EditRecoveryChecks
                 SawReadOnly = names.SequenceEqual(["read_file"]);
                 if (!SawReadOnly) throw new Exception("Conflict should allow same-file read instead of disabling all tools");
             }
-            if (turn == 2) SawRestoredTools = names.Contains("edit_file");
-            object[] calls = turn switch
+            var needsCorrection = mode is "skip-read" or "wrong-file" or "premature-finish";
+            if (turn == (needsCorrection ? 3 : 2)) SawRestoredTools = names.Contains("edit_file");
+            if (turn == 2 && needsCorrection && !names.SequenceEqual(["read_file"])) throw new Exception("Unexecuted invalid proposal must retain read gate");
+            var step = needsCorrection && turn >= 2 ? turn - 1 : turn;
+            object[] calls = step switch
             {
                 0 => [Wire("wrong_edit", "edit_file", new { path = "target.txt", old_text = mode == "missing" ? "absent" : "same", new_text = "fixed" }), Wire("skipped_write", "write_file", new { path = "must-not-run.txt", content = "bad", overwrite = false })],
-                1 when mode == "skip-read" => [Wire("bypass_edit", "edit_file", new { path = "target.txt", old_text = "same same", new_text = "bad" })],
-                1 when mode == "wrong-file" => [Wire("wrong_read", "read_file", new { path = "other.txt" })],
-                1 when mode == "premature-finish" => [],
+                1 when turn == 1 && mode == "skip-read" => [Wire("bypass_edit", "edit_file", new { path = "target.txt", old_text = "same same", new_text = "bad" })],
+                1 when turn == 1 && mode == "wrong-file" => [Wire("wrong_read", "read_file", new { path = "other.txt" })],
+                1 when turn == 1 && mode == "premature-finish" => [],
                 1 => [Wire("fresh_read", "read_file", new { path = "target.txt" })],
                 2 => [Wire("corrected_edit", "edit_file", new { path = "target.txt", old_text = "same same", new_text = "fixed" })],
                 3 => [Wire("verify_read", "read_file", new { path = "target.txt" })],

@@ -5,6 +5,7 @@ using Aurora.Recovery;
 namespace Aurora.Tools;
 
 internal sealed class FileEditConflictException(string message) : IOException(message);
+internal sealed class FileWriteConflictException(string message) : IOException(message);
 
 internal static class FileTools
 {
@@ -17,7 +18,7 @@ internal static class FileTools
         {
             var overwrite = arguments.GetProperty("overwrite").GetBoolean();
             var existed = File.Exists(path);
-            if (existed && !overwrite) throw new IOException("文件已存在；未明确允许覆盖，原文件保留。");
+            if (existed && !overwrite) throw new FileWriteConflictException("目标文件已存在且未修改；先读回内容，再决定编辑现有文件或使用新文件名。");
             var before = existed ? await ReadAsync(path, cancellation) : null;
             await CommitTrackedAsync(path, arguments.GetProperty("content").GetString()!, before, cancellation, recovery);
             return JsonSerializer.Serialize(new { path, written = true, characters = arguments.GetProperty("content").GetString()!.Length });

@@ -33,6 +33,7 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
         long? usage = 0;
         long? inputUsage = null, outputUsage = null;
         var outcome = "failed";
+        GatewayCorrection? correction = null;
         try
         {
             var (system, user, toolsEnabled) = GatewayPrompt.Build(request);
@@ -58,8 +59,8 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
             }
             var recovery = ToolFailurePolicy.Inspect(request.ToolHistory);
             var definitions = (request.NativeToolsAvailable ? NativeToolCatalog.DefinitionsFor(request.DesktopCreationAvailable, request.BrowserToolsAvailable, request.VisualToolsAvailable, request.TaskExecutionAvailable, request.DesktopOrganizationAvailable, request.WorkToolsAvailable, request.Variant, request.LargeFileToolsAvailable,
-                recovery.PendingEdit is null ? null : ["read_file"]) : new[] { LocalTools.Definition }).Cast<object>().ToList();
-            if (request.NativeToolsAvailable && request.Variant == "light" && recovery.PendingEdit is null) definitions.Add(GatewayPrompt.SubmissionTool(request));
+                recovery.AllowedNames) : new[] { LocalTools.Definition }).Cast<object>().ToList();
+            if (request.NativeToolsAvailable && request.Variant == "light" && !recovery.NeedsObservation) definitions.Add(GatewayPrompt.SubmissionTool(request));
             // Byte count is a conservative input bound, including JSON/schema/context;
             // leave extra headroom for provider message framing. No client-supplied usage.
             // Base64 transport bytes are not text tokens. DeepSeek documents <=1024 tokens/image.
@@ -127,15 +128,24 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
             if (!root.TryGetProperty("choices", out var choices) || choices.ValueKind != JsonValueKind.Array || choices.GetArrayLength() != 1 ||
                 !choices[0].TryGetProperty("finish_reason", out var finish) ||
                 !choices[0].TryGetProperty("message", out var answer))
+            {
+                if (request.RecoverableErrorsAvailable)
+                { outcome = "invalid_plan"; return new(new("", []), totalTokens, Correction: GatewayCorrections.Create("invalid_plan", default)); }
                 throw new GatewayFailure(502, "incomplete_plan", "AI回复不完整，未返回可执行计划。");
+            }
             string? submittedPlan = null;
+            correction = GatewayCorrections.Create("invalid_plan", answer);
             if (finish.GetString() == "tool_calls" && toolsEnabled && answer.TryGetProperty("tool_calls", out var calls))
             {
                 var submissions = calls.EnumerateArray().Where(call => call.TryGetProperty("function", out var function) &&
                     function.TryGetProperty("name", out var name) && name.GetString() == "submit_plan").ToArray();
                 if (submissions.Length > 0)
                 {
-                    if (recovery.PendingEdit is not null) throw new GatewayFailure(409, "edit_recheck_required", "修改位置需要重新确认，请先读回同一文件。");
+                    if (recovery.NeedsObservation)
+                    {
+                        if (request.RecoverableErrorsAvailable) { outcome = "observation_required"; return new(new("", []), totalTokens, Correction: correction with { Code = outcome }); }
+                        throw new GatewayFailure(409, "tool_recheck_required", "操作结果需要先观测，再继续。");
+                    }
                     if (!request.NativeToolsAvailable || request.Variant != "light" || calls.GetArrayLength() != 1)
                         throw new InvalidDataException("最终计划不能与工具调用混用。");
                     var submission = submissions[0];
@@ -148,16 +158,25 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
                 }
                 else
                 {
+                    correction = correction with { Code = "invalid_tool_arguments" };
                     LocalToolCall[] parsed;
                     try { parsed = LocalTools.Parse(calls, request.LargeFileToolsAvailable); }
                     catch (Exception error) when (error is InvalidDataException or JsonException)
-                    { throw new GatewayFailure(502, "invalid_tool_arguments", "AI返回的工具参数不符合当前客户端能力，未执行操作。"); }
+                    {
+                        if (request.RecoverableErrorsAvailable) { outcome = correction.Code; return new(new("", []), totalTokens, Correction: correction); }
+                        throw new GatewayFailure(502, "invalid_tool_arguments", "AI返回的工具参数不符合当前客户端能力，未执行操作。");
+                    }
+                    correction = correction with { Code = "wrong_mode" };
                     if (request.NativeToolsAvailable) AgentRolePolicy.ValidateTools(request.Variant, parsed);
                     try { ToolFailurePolicy.ValidateNext(request.ToolHistory, parsed); }
-                    catch (InvalidDataException) when (recovery.PendingEdit is not null)
-                    { throw new GatewayFailure(409, "edit_recheck_required", "修改位置需要重新确认，请先读回同一文件。"); }
+                    catch (InvalidDataException) when (recovery.NeedsObservation)
+                    {
+                        if (request.RecoverableErrorsAvailable) { outcome = "observation_required"; return new(new("", []), totalTokens, Correction: correction with { Code = outcome }); }
+                        throw new GatewayFailure(409, "tool_recheck_required", "操作结果需要先观测，再继续。");
+                    }
                     NativeToolCatalog.ValidateMode(parsed, request.NativeToolsAvailable, request.DesktopCreationAvailable, request.BrowserToolsAvailable, request.VisualToolsAvailable, request.TaskExecutionAvailable, request.DesktopOrganizationAvailable, request.WorkToolsAvailable);
                     var previousIds = request.ToolHistory?.SelectMany(turn => turn.Calls).Select(call => call.Id).ToHashSet(StringComparer.Ordinal);
+                    correction = correction with { Code = "duplicate_tool_id" };
                     if (parsed.Any(call => previousIds?.Contains(call.Id) == true)) throw new InvalidDataException("AI重复请求已经执行的工具。");
                     timeout.Token.ThrowIfCancellationRequested();
                     var sealedReasoning = request.DesktopCreationAvailable ? _continuation.Seal(
@@ -165,16 +184,24 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
                     outcome = "success"; return new(new("", []), totalTokens, parsed, sealedReasoning);
                 }
             }
-            if (recovery.PendingEdit is not null) throw new GatewayFailure(409, "edit_recheck_required", "修改位置需要重新确认，请先读回同一文件。");
+            if (recovery.NeedsObservation)
+            {
+                if (request.RecoverableErrorsAvailable) { outcome = "observation_required"; return new(new("", []), totalTokens, Correction: correction with { Code = outcome }); }
+                throw new GatewayFailure(409, "tool_recheck_required", "操作结果需要先观测，再继续。");
+            }
             if (finish.GetString() == "length") throw new GatewayFailure(413, "model_context_exceeded", "模型已达到上下文或可用输出上限；本地记录与记忆已保留，未执行不完整计划。");
             if (submittedPlan is null && (finish.GetString() != "stop" || answer.TryGetProperty("tool_calls", out var unexpected) && unexpected.ValueKind == JsonValueKind.Array && unexpected.GetArrayLength() > 0 ||
                 !answer.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.String))
+            {
+                if (request.RecoverableErrorsAvailable) { outcome = correction.Code; return new(new("", []), totalTokens, Correction: correction); }
                 throw new GatewayFailure(502, "incomplete_plan", "AI回复不完整，未返回可执行计划。");
+            }
             var planJson = submittedPlan ?? answer.GetProperty("content").GetString()!;
             var parsedMemory = request.UserMemoryAvailable ? UserMemory.Parse(planJson, request) : default;
             var parsedPlan = request.UserMemoryAvailable ? (parsedMemory.Plan, parsedMemory.Complete) :
                 request.TaskExecutionAvailable ? GatewayValidation.TaskPlan(planJson) : (GatewayValidation.Plan(planJson), true);
             var plan = parsedPlan.Item1;
+            correction = correction with { Code = "wrong_mode" };
             if (request.NativeToolsAvailable) AgentRolePolicy.ValidatePlan(request.Variant, plan);
             if (!request.DesktopCreationAvailable && plan.Actions.Any(action => ClearDesk.Core.Actions.CreationKinds.Contains(action.Kind)))
                 throw new InvalidDataException("客户端没有声明自制桌面能力。");
@@ -187,7 +214,11 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
         catch (OperationCanceledException) { outcome = "cancelled"; throw; }
         catch (GatewayFailure failure) { outcome = failure.Code; throw; }
         catch (Exception error) when (error is HttpRequestException or JsonException or InvalidDataException or InvalidOperationException or OverflowException or KeyNotFoundException)
-        { throw new GatewayFailure(502, "invalid_response", "AI服务未返回有效计划，请稍后重试。"); }
+        {
+            if (request.RecoverableErrorsAvailable && correction is not null && usage is { } actual && error is JsonException or InvalidDataException or InvalidOperationException or KeyNotFoundException)
+            { outcome = correction.Code; return new(new("", []), actual, Correction: correction); }
+            throw new GatewayFailure(502, "invalid_response", "AI服务未返回有效计划，请稍后重试。");
+        }
         finally
         {
             try { if (reservation is not null) ledger.Settle(reservation, usage, new(request.Variant, model, outcome, inputUsage, outputUsage)); }

@@ -15,7 +15,7 @@ rtk proxy dotnet run --project win/tests/ClearDesk.GatewayChecks --artifacts-pat
 rtk proxy dotnet <ClearDesk.GatewayChecks.dll> <全新完整回归目录>
 ```
 
-专项31项：HTTP→GatewayEngine→GatewayPlanner→真实隔离文件，覆盖0/多匹配自动恢复、跳过同批后续调用、不盲重放、读回门禁、读错目标/直接改/提前宣告完成均拒绝、各终止类型不被读取解除、伪造类别和孤立跳过标记拒绝、重启保留门禁及最终摘要。模拟供应商，不执行或修改用户SVG。
+专项40项：HTTP→GatewayEngine→GatewayPlanner→真实隔离文件，覆盖0/多匹配自动恢复、跳过同批后续调用、不盲重放、读回门禁、各终止类型不被读取解除、伪造类别和孤立跳过标记拒绝、重启保留门禁及最终摘要。声明普通错误恢复能力的新客户端收到读错目标/直接改/提前宣告完成反馈后继续补读，未执行错误提案；旧客户端保留拒绝。扩展机制见[普通错误自动修正](ordinary-error-recovery.md)。模拟供应商，不执行或修改用户SVG。
 
 ## 解耦与交付
 
