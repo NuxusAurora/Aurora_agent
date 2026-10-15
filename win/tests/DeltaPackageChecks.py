@@ -40,7 +40,7 @@ def save(root, manifest):
     (root / 'package.sha256').write_text('\n'.join(lines) + '\n')
 
 
-for mode in ('legacy-full', 'valid-delta', 'traversal', 'cross-origin', 'header-mismatch', 'size-mismatch', 'unknown-format', 'duplicate', 'many', 'corrupt', 'missing', 'extra', 'checksum-traversal'):
+for mode in ('legacy-full', 'valid-delta', 'advance-version', 'same-version', 'older-version', 'traversal', 'cross-origin', 'header-mismatch', 'size-mismatch', 'unknown-format', 'duplicate', 'many', 'corrupt', 'missing', 'extra', 'checksum-traversal'):
     with tempfile.TemporaryDirectory(dir=output) as folder:
         root = Path(folder)
         manifest = fixture(root, mode != 'legacy-full')
@@ -60,12 +60,13 @@ for mode in ('legacy-full', 'valid-delta', 'traversal', 'cross-origin', 'header-
         if mode == 'checksum-traversal':
             with (root / 'package.sha256').open('a') as stream: stream.write('0' * 64 + '  ../outside\n')
         try:
-            result = validator.validate(root)
-            if mode not in ('legacy-full', 'valid-delta'):
+            current = {'advance-version': '2.0.0', 'same-version': '2.0.1', 'older-version': '2.0.2'}.get(mode)
+            result = validator.validate(root, current)
+            if mode not in ('legacy-full', 'valid-delta', 'advance-version'):
                 raise AssertionError('Invalid package accepted: ' + mode)
             assert len(result) == (1 if mode == 'legacy-full' else 2)
         except (ValueError, FileNotFoundError):
-            if mode in ('legacy-full', 'valid-delta'):
+            if mode in ('legacy-full', 'valid-delta', 'advance-version'):
                 raise
         passed += 1
         print('PASS', mode)

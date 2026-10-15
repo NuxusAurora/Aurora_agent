@@ -12,7 +12,7 @@ FIXED = {'Aurora-win-x64.exe', 'latest.json', 'deploy-client-updates.sh',
          'aurora-updates.conf', 'aurora-public-updates.conf', 'prune-releases.py', 'validate-client-package.py'}
 
 
-def validate(root):
+def validate(root, current_version=None):
     root = Path(root)
     def file(name):
         path = root / name
@@ -31,6 +31,9 @@ def validate(root):
     version = manifest['tag_name'].removeprefix('v')
     if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', version) or manifest['draft'] is not False or manifest['prerelease'] is not False:
         raise ValueError('Invalid version')
+    if current_version:
+        if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', current_version) or tuple(map(int, version.split('.'))) <= tuple(map(int, current_version.split('.'))):
+            raise ValueError('Publication must advance the current version')
     if len(manifest['assets']) != 1:
         raise ValueError('Exactly one full package required')
     asset = manifest['assets'][0]
@@ -85,4 +88,4 @@ def validate(root):
 
 
 if __name__ == '__main__':
-    print('\n'.join(validate(sys.argv[1])))
+    print('\n'.join(validate(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else None)))

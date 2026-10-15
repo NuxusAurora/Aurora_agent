@@ -9,12 +9,6 @@ test -f "$upload/prune-releases.py"
 validator="$(dirname "$(readlink -f "$0")")/validate-client-package.py"
 test -f "$validator"
 cmp "$validator" "$upload/validate-client-package.py"
-payload_text="$(python3 "$validator" "$upload")"
-mapfile -t payloads <<< "$payload_text"
-version="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tag_name"].removeprefix("v"))' "$upload/latest.json")"
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-grep -Eq '^[a-fA-F0-9]{64}  prune-releases\.py$' "$upload/package.sha256"
-(cd "$upload" && sha256sum --check --quiet package.sha256)
 root=/opt/aurora-updates/windows
 previous_version=''
 if test -f "$root/latest.json"; then
@@ -22,6 +16,10 @@ if test -f "$root/latest.json"; then
   [[ "$previous_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
   test -f "$root/$previous_version/Aurora-win-x64.exe"
 fi
+payload_text="$(python3 "$validator" "$upload" "$previous_version")"
+mapfile -t payloads <<< "$payload_text"
+version="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tag_name"].removeprefix("v"))' "$upload/latest.json")"
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 conf=/etc/nginx/conf.d/aurora-updates.conf
 public_conf=/etc/nginx/snippets/aurora-public-updates.conf
 dropin=/etc/systemd/system/aurora-gateway.service.d/aurora-update-host.conf
@@ -94,12 +92,12 @@ done
 test "$ready" = true
 curl --fail --silent http://127.0.0.1:5284/updates/windows/latest.json > "$backup/published.json"
 cmp "$upload/latest.json" "$backup/published.json"
-curl --max-time 20 --fail --silent https://nuxusaurora.cn/updates/windows/latest.json > "$backup/public-published.json"
+curl --retry 3 --retry-all-errors --retry-delay 1 --max-time 20 --fail --silent --output "$backup/public-published.json" https://nuxusaurora.cn/updates/windows/latest.json
 cmp "$upload/latest.json" "$backup/public-published.json"
-curl --max-time 20 --fail --silent --head "https://nuxusaurora.cn/updates/windows/$version/Aurora-win-x64.exe" > "$backup/full-http-headers.txt"
+curl --retry 3 --retry-all-errors --retry-delay 1 --max-time 20 --fail --silent --head --output "$backup/full-http-headers.txt" "https://nuxusaurora.cn/updates/windows/$version/Aurora-win-x64.exe"
 for name in "${payloads[@]}"; do
   if [[ "$name" == delta-* ]]; then
-    curl --max-time 20 --max-filesize 1048576 --fail --silent --range 0-87 "https://nuxusaurora.cn/updates/windows/$version/$name" > "$backup/header-$name.bin"
+    curl --retry 3 --retry-all-errors --retry-delay 1 --max-time 20 --max-filesize 1048576 --fail --silent --range 0-87 --output "$backup/header-$name.bin" "https://nuxusaurora.cn/updates/windows/$version/$name"
     test "$(wc -c < "$backup/header-$name.bin")" = 88
     cmp -n 88 "$root/$version/$name" "$backup/header-$name.bin"
   fi
