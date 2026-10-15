@@ -46,6 +46,30 @@ await lp.PlanAsync("记住Light这轮", DesktopState.Initial, new(0, 0, 1200, 80
 lp.ReportExecution("记住Light这轮", true, "Light实际结果");
 await pp.PlanAsync("实现排序算法", DesktopState.Initial, new(0, 0, 1200, 800), default);
 Check(handler.Last!.Variant == "pro" && !handler.Last.Conversation.Contains("Light实际结果") && !handler.Last.DesktopCreationAvailable, "Pro planning has independent context and no desktop creation capability");
+pp.ReportExecution("实现排序算法", true, "Pro独有排序结果");
+await lp.PlanAsync("Light继续聊", DesktopState.Initial, new(0, 0, 1200, 800), default);
+Check(handler.Last!.Conversation.Contains("Light实际结果") && !handler.Last.Conversation.Contains("Pro独有排序结果") &&
+    !handler.Last.Conversation.Contains("实现排序算法"), "Pro conversation never enters Light planning context");
+await Planner(AgentVariant.Pro).PlanAsync("Pro重开后继续聊", DesktopState.Initial, new(0, 0, 1200, 800), default);
+Check(handler.Last!.Conversation.Contains("Pro独有排序结果") && !handler.Last.Conversation.Contains("Light继续聊") &&
+    !handler.Last.Conversation.Contains("Light实际结果"), "reopened Pro preserves only its own planning context");
+var desktop = new DesktopState(1, 7, [new("custom-1", "custom", 20, 20,
+    Document: new("桌面动画", "<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>", 300, 200))]);
+foreach (var request in new[] { "帮我用svg画一个鹈鹕骑自行车的动画", "什么意思", "你好" })
+{
+    await pp.PlanAsync(request, desktop, new(0, 0, 1200, 800), default);
+    Check(handler.Last!.Request == request && handler.Last.State.Widgets.Length == 0 &&
+        !handler.Last.DesktopCreationAvailable, "Pro reaches gateway with existing custom widget: " + request);
+    pp.ReportExecution(request, true, "已回复");
+}
+Check(desktop.Revision == 7 && desktop.Widgets.Single().Document!.Title == "桌面动画", "Pro projection preserves actual desktop state");
+using (var lightTools = new NativeToolRuntime(Path.Combine(root, "light-capability"), wallpaper: new Wallpaper()))
+{
+    var lightPlanner = new GatewayPlanner(new(http, new("https://fixture.invalid/"), "fixture"),
+        Path.Combine(root, "light-planner"), () => AgentVariant.Light, tools: lightTools);
+    await lightPlanner.PlanAsync("你好", desktop, new(0, 0, 1200, 800), default);
+    Check(handler.Last!.DesktopCreationAvailable && handler.Last.State.Widgets.Single() == desktop.Widgets.Single(), "Light retains custom widget snapshot and creation capability");
+}
 handler.Reply = new(new("", []), 1, [new("bad", "set_wallpaper", "{\"path\":\"sample.png\",\"position\":\"fill\"}")]);
 try { await pp.PlanAsync("编码", DesktopState.Initial, new(0, 0, 1200, 800), default); throw new Exception("Expected role rejection"); }
 catch (InvalidDataException) { Check(rt.Calls == 0, "Pro rejects wrong-role tool before runtime invocation"); }
@@ -71,4 +95,11 @@ sealed class Runtime : INativeLocalToolRuntime
     { Calls++; return Task.FromResult(new LocalToolResult(call.Id, true, "fixture")); }
     public Task<IAsyncDisposable> OpenRequestAsync(CancellationToken cancellation) => Task.FromResult<IAsyncDisposable>(new Scope());
     private sealed class Scope : IAsyncDisposable { public ValueTask DisposeAsync() => ValueTask.CompletedTask; }
+}
+sealed class Wallpaper : IWallpaperAdapter
+{
+    public ImageInformation Inspect(string path) => throw new NotSupportedException();
+    public ToolImage Preview(string path) => throw new NotSupportedException();
+    public string Analyze(string path, string position) => throw new NotSupportedException();
+    public Task<string> SetAsync(string path, string position, CancellationToken cancellation) => throw new NotSupportedException();
 }

@@ -113,7 +113,10 @@ public sealed class GatewayPlanner : IPlanner
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         timeout.CancelAfter(_timeout);
         // Capture the persisted product choice at request start, never consult WPF controls.
-        var input = new GatewayRequest(request, variant == AgentVariant.Pro ? "pro" : "light", state.Copy(), screen,
+        // Pro owns project work, not the shared desktop. Existing Light widgets must not
+        // imply creation capability or prevent ordinary Pro requests from reaching the gateway.
+        var planningState = variant == AgentVariant.Pro ? state with { Widgets = [] } : state.Copy();
+        var input = new GatewayRequest(request, variant == AgentVariant.Pro ? "pro" : "light", planningState, screen,
             _conversation.Describe(), _icons?.Invoke() ?? "没有活动设置；默认right/normal。",
             _looks?.Invoke() ?? "底栏和模板未接入。", _dockIds?.Invoke() ?? DockSettings.AllowedItems, _tools is not null,
             NativeToolsAvailable: _tools is INativeLocalToolRuntime,
