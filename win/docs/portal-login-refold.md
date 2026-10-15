@@ -1,5 +1,7 @@
 # 网站登录面板收合
 
+2026-10-15 欢迎区高度：`compact-welcome-height.py` 将 `.gate .gate-heading` 上下内边距统一为14px（原桌面27/23px、窄屏23px），收近上下横线；保留两行字号、行间距、自然字距和账号行为。样式缓存版本 `20261015-welcome-height1`；备份 `/var/backups/nuxus-homepage/welcome-height-20261015`。公网回读验证，实际视觉待确认。
+
 2026-10-15 欢迎语字距：`tighten-welcome-spacing.py` 将 `#gate-title` 和 `#gate-welcome-en` 的 letter-spacing 设为 normal，并清除标题原有字距补偿 padding-left；字号、布局及登录行为保持。已部署并从公网回读核对，样式版本为 `20261015-welcome-spacing1`，备份 `/var/backups/nuxus-homepage/welcome-spacing-20261015`。浏览器预览超时，改后视觉待确认。
 
 2026-10-15：主站登录成功后先收合旧面板，到零高度后同步中英文欢迎语及账号内容，再复用原展开动画。初次检查会话和其他页面入口沿用原行为。登录成功即清空旧密码表单。
