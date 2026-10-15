@@ -154,7 +154,7 @@ internal static class MoreFunctionsProbe
             var login = Application.Current.Windows.OfType<GatewayConnectionWindow>().Single(); Check(login.IsVisible, "menu login opens existing account/key dialog"); login.Close(); main.MoreFunctionsMenu.IsOpen = false;
 
             using var handler = new Handler(); using var http = new HttpClient(handler); var updates = new ClientUpdates(http);
-            Check(updates.LatestRelease == new Uri("https://111.229.103.70/updates/windows/latest.json"), "default update source is public HTTPS without a local SSH listener");
+            Check(updates.LatestRelease == new Uri("https://nuxusaurora.cn/updates/windows/latest.json"), "default update source is domain HTTPS without a local SSH listener");
             string Metadata(string version, string? digest = null, string? url = null) => JsonSerializer.Serialize(new
             {
                 tag_name = "v" + version, draft = false, prerelease = false,
