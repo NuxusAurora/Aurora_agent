@@ -20,6 +20,7 @@ public sealed class GatewayPlanner : IPlanner
     private readonly TimeSpan _timeout;
     private readonly ILocalToolRuntime? _tools;
     private readonly Func<string>? _displayName;
+    private readonly Func<bool>? _approvalEnabled;
     private readonly TaskJournal _tasks;
     private string? _activeRequest;
     private string? _stopReason;
@@ -32,7 +33,7 @@ public sealed class GatewayPlanner : IPlanner
     private readonly List<string> _toolOutcomes = [];
     public string ToolExecutionSummary => string.Join("\n", _toolOutcomes);
     public GatewayPlanner(GatewayClient client, string dataRoot, Func<AgentVariant> variant,
-        Func<string>? icons = null, Func<string>? looks = null, Func<string[]>? dockIds = null, TimeSpan? timeout = null, ILocalToolRuntime? tools = null, Func<string>? displayName = null)
+        Func<string>? icons = null, Func<string>? looks = null, Func<string[]>? dockIds = null, TimeSpan? timeout = null, ILocalToolRuntime? tools = null, Func<string>? displayName = null, Func<bool>? approvalEnabled = null)
     {
         _client = client; _variant = variant; _icons = icons; _looks = looks; _dockIds = dockIds;
         _conversation = new(Path.Combine(dataRoot, "gateway-context"));
@@ -40,6 +41,7 @@ public sealed class GatewayPlanner : IPlanner
         _soul = new(dataRoot);
         _tools = tools;
         _displayName = displayName;
+        _approvalEnabled = approvalEnabled;
         _tasks = new(dataRoot);
         _timeout = timeout ?? (tools is null ? TimeSpan.FromSeconds(105) : TimeSpan.FromMinutes(45));
     }
@@ -149,6 +151,11 @@ public sealed class GatewayPlanner : IPlanner
             {
                 timeout.Token.ThrowIfCancellationRequested();
                 var context = _conversation.Describe() + "\n" + ReplyPresentationPreference;
+                // Read the client-owned switch each round; never persist it in chat/memory
+                // or treat model output as authorization. The executor checks it again.
+                context += "\n" + (_approvalEnabled?.Invoke() == true
+                    ? "客户端当前一键批准已开启：在用户已授权的任务范围内，普通操作直接调用工具执行并验证，不要在聊天中反复询问是否继续、是否允许执行或要求用户回复确认。真正高风险及本地无法排除重大风险的操作交由客户端独立审批窗口单次确认，不用聊天确认替代工具审批，不预先声称获批。只有缺少完成任务必需的信息、目标不明确或涉及新增授权范围时才提问；可自行决定的常规步骤直接完成。开关不能扩大任务范围或绕过拒绝、路径和参数验证。"
+                    : "客户端当前一键批准已关闭：需要批准的操作通过工具交由客户端审批窗口确认，不在聊天中重复索取同一操作的权限；不声称已获批准。缺少必要信息或需要新增授权时仍须询问。");
                 if (_projectContext is not null) context += "\n" + _projectContext();
                 var taskContext = _tasks.Context(variant == AgentVariant.Light);
                 context += "\n" + taskContext;

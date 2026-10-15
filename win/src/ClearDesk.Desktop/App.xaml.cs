@@ -169,7 +169,7 @@ public partial class App : Application
                 }
                 return new GatewayPlanner(new(_gatewayHttp, gateway.Endpoint, gateway.Token), modeRoot,
                     () => mode, icons.DescribeConfiguration, _looks.DescribeConfiguration, entries.Ids, tools: tools,
-                    displayName: () => personalization.NameFor(gateway.Username));
+                    displayName: () => personalization.NameFor(gateway.Username), approvalEnabled: () => _toolApprovalPolicy?.Enabled == true);
             }
             IPlanner CreatePlanner(GatewaySettings? gateway) => CreateModePlanner(gateway, variants.Current);
             IPlanner planner;
@@ -246,7 +246,8 @@ public partial class App : Application
                     try
                     {
                         var conversationPlanner = new GatewayPlanner(new(_gatewayHttp, connection.Endpoint, connection.Token), session.DataRoot,
-                            () => AgentVariant.Pro, tools: tools, displayName: () => personalization.NameFor(connection.Username));
+                            () => AgentVariant.Pro, tools: tools, displayName: () => personalization.NameFor(connection.Username),
+                            approvalEnabled: () => _toolApprovalPolicy?.Enabled == true);
                         conversationPlanner.BindProjectContext(session.DescribeContext, memory, soul);
                         return new(conversationPlanner, files, tools.ExportFromWindowAsync, tools.Dispose);
                     }
