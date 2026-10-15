@@ -12,6 +12,8 @@
 
 ## 当前完成与验证（2026-10-15）
 
+后续更新：本节记录的两项邮箱验证失败已在[邮件确认后完成注册](../portal-registration-verification.md)中修复并通过。注册改为邮件确认后首次设置密码，未完成账号不能登录或建立SSO会话；原SSO角色和绑定契约保持。
+
 - 实现入口：`PortalSso.cs`、AccountStore密码验证适配、AdminAccess角色保留入口；门户与导航集成位于`win/server/portal-sso/`。
 - 网关27项专项检查通过，包含真实HTTP内部桥接和SSO后原桌面PKCE确认/兑换；既有网关462项回归通过（模拟模型服务）。
 - 门户临时SQLite+模拟私有网关7项检查通过：网站会话/邮箱/CSRF、绑定身份不可注入、实际角色、错误Cookie身份、退出即拒绝、代理Origin及CSP保留。候选与原门户旧测试各有同样两项失败：`test_email_owner_reclaims_squatted_signup_and_revokes_attacker`和`test_inflight_old_password_login_cannot_survive_verification`仍假设验证邮箱会修改密码，与此前简化验证实现不一致；不宣称门户全套测试通过。邮箱抢注验证流程需单独复核，当前任务不更改注册密码语义。
@@ -34,5 +36,5 @@
 - 门户与网站：Nginx语法及门户ready通过，原门户会话/数据库未覆盖；备份和receipt.json/verification.json位于`/var/backups/nuxus-homepage/portal-sso-20261015`。root0600 `/etc/aurora-portal-sso.env`由两个systemd的`90-portal-sso.conf`引用，两个服务已重启加载。回退只恢复网站/门户/Nginx源码及Gateway previous链接，绝不使用旧账本覆盖上线后的用量。
 - 线上16项检查通过：未登录status/admin/client/downloads拒绝，内部接口公网404，旧浏览器登录转入网站，更新清单及1.0.9原生安装包HEAD仍200，静态资源/受保护下载链接/私有桥接正常。没有生产账号绑定或额度消耗。
 - Edge再使用线上实际静态资源完成桌面/手机导航检查（账号API仍为模拟）。截图和27项检查回执持久保存：`D:/Code/codex/codex-work/服务器/aurora-space-sso-20261015`。网站原登录/退出收合及双语欢迎保持。
-- 后续：账号所有者首次点击“管理你的Aurora”，输入原Aurora账号验证绑定；管理员绑定后自动出现“Aurora后台”。真实生产账号端到端绑定由账号所有者操作，未代输密码。上面的两项既有邮箱验证回归问题仍需单独复核。
+- 后续：账号所有者首次点击“管理你的Aurora”，输入原Aurora账号验证绑定；管理员绑定后自动出现“Aurora后台”。真实生产账号端到端绑定由账号所有者操作，未代输密码。两项邮箱验证回归已由后续注册流程修复，见上方最新状态。
 - 任务源码已保存，临时发布目录、失败包和本机缓存在成功后按范围清理，受保护备份及当前/上一版Gateway保留。任务worktree在最终记录并入main后归档。
