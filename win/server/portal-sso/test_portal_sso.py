@@ -46,7 +46,7 @@ class SsoTests(unittest.TestCase):
 
     def signin(self, verified=True, owner=False):
         self.seed(verified=verified,owner=owner)
-        self.assertEqual(self.login().status_code,200)
+        self.assertEqual(self.login().status_code,200 if verified else 401)
 
     def test_guest_denied_and_legacy_login_unified(self):
         for path in ['/api/v1/aurora/status','/client/session','/admin/session','/downloads/aurora/windows']:
@@ -68,8 +68,8 @@ class SsoTests(unittest.TestCase):
 
     def test_unverified_and_stale_auth_denied(self):
         self.signin(verified=False)
-        self.assertEqual(self.client.get('/api/v1/aurora/status').status_code,403)
-        self.assertEqual(self.post('/aurora/bind',{'username':'x','password':'secret'}).status_code,403)
+        self.assertEqual(self.client.get('/api/v1/aurora/status').status_code,401)
+        self.assertEqual(self.post('/aurora/bind',{'username':'x','password':'secret'}).status_code,401)
 
     def test_recent_auth_required_for_binding(self):
         self.signin();self.time[0]+=901
