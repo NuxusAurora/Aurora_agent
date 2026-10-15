@@ -14,7 +14,8 @@ internal sealed class ProjectConversationHub : IDisposable
     private GatewaySettings? _settings;
     private bool _disposed;
     internal ProjectConversationStore Store { get; }
-    internal ConversationSession Active => Get(Store.SelectedChat ?? throw new InvalidOperationException("没有选中的对话。"));
+    // The editable placeholder is created on demand, never kept after explicit exit.
+    internal ConversationSession Active => Get(Store.SelectedChat ?? Store.AddChat(Store.Projects[0].Id).Id);
     internal bool AnyBusy => _sessions.Values.Any(session => session.IsBusy);
     internal bool IsRunning(string id) => _sessions.TryGetValue(id, out var session) && session.IsBusy;
     internal event Action<ConversationSession?, SessionChange>? Changed;
@@ -26,7 +27,7 @@ internal sealed class ProjectConversationHub : IDisposable
         if (Store.Projects.Count == 0)
         {
             if (Store.Warning.Length != 0) throw new IOException(Store.Warning + "未自动创建或覆盖项目。");
-            Store.AddProject("Aurora", defaultDirectory);
+            Store.AddProject(defaultDirectory);
         }
         if (Store.Chats.Count == 0)
         {
@@ -65,18 +66,38 @@ internal sealed class ProjectConversationHub : IDisposable
     }
     internal void Select(string id)
     {
-        var candidate = Get(id); Active.SaveDraft(); Store.Select(id);
+        var candidate = Get(id); var previous = Active; previous.SaveDraft();
+        var discard = previous.Definition.Id != id && previous.CanDiscard ? previous.Definition.Id : null;
+        Store.Select(id, discard); ReleaseDiscarded(discard);
         Changed?.Invoke(candidate, SessionChange.History | SessionChange.Status | SessionChange.Draft);
     }
     internal ConversationSession NewChat(string projectId)
     {
-        Active.SaveDraft();
-        var definition = Store.AddChat(projectId); var session = Get(definition.Id);
+        var previous = Store.SelectedChat is null ? null : Active; previous?.SaveDraft();
+        var discard = previous?.CanDiscard == true ? previous.Definition.Id : null;
+        var definition = Store.AddChat(projectId, discard); ReleaseDiscarded(discard); var session = Get(definition.Id);
         Changed?.Invoke(session, SessionChange.History | SessionChange.Status | SessionChange.Draft); return session;
     }
-    internal void AddProject(string name, string directory)
+    internal void AddProject(string directory)
     {
-        var project = Store.AddProject(name, directory); NewChat(project.Id);
+        var project = Store.AddProject(directory); NewChat(project.Id);
+    }
+    internal void RenameChat(string id, string title)
+    {
+        Store.RenameChat(id, title);
+        if (_sessions.TryGetValue(id, out var session)) session.Rename(Store.Chats.Single(chat => chat.Id == id));
+        Changed?.Invoke(session, SessionChange.Status);
+    }
+    internal void DiscardEmpty()
+    {
+        var ids = _sessions.Values.Where(session => session.CanDiscard).Select(session => session.Definition.Id).ToHashSet();
+        Store.DiscardEmpty(ids);
+        foreach (var id in ids) ReleaseDiscarded(id);
+    }
+    private void ReleaseDiscarded(string? id)
+    {
+        if (id is not null && _sessions.Remove(id, out var session)) { session.Changed -= OnChanged; session.Dispose(); }
+        // Only unregister the empty draft. Never delete project files or original metadata.
     }
     internal Task<(ActionPlan? Plan, ExecutionReport? Report)> RunActiveAsync(string text, string userName)
     {

@@ -22,6 +22,7 @@ internal sealed class ConversationSession : IDisposable
     private readonly ConversationFile<ConversationDraft> _draftStore;
     private readonly List<ChatMessage> _history;
     private readonly List<ConversationAttachment> _attachments;
+    private readonly bool _preserveLoadedRecords;
     private ConversationAttachment[]? _submittedAttachments;
     private readonly Func<ActionPlan, int, CancellationToken, string, Action<string>, Task<ExecutionReport>> _execute;
     private readonly Func<DesktopState> _snapshot;
@@ -41,6 +42,8 @@ internal sealed class ConversationSession : IDisposable
     public IReadOnlyList<ConversationAttachment> Attachments => _attachments.ToArray();
     public IPlanner Planner => _services?.Planner ?? throw new InvalidOperationException("对话尚未连接。");
     public string StorageWarning => string.Join("\n", new[] { _historyStore.Warning, _draftStore.Warning }.Where(value => value.Length > 0));
+    internal bool CanDiscard => !IsBusy && _history.Count == 0 && string.IsNullOrWhiteSpace(Draft) && _attachments.Count == 0 &&
+        Work?.Snapshot is null && !_preserveLoadedRecords && StorageWarning.Length == 0;
     public WorkWorkspace? Work => _services?.Work;
     public Func<string, string, CancellationToken, Task>? Export => _services?.Export;
     public event Action<ConversationSession, SessionChange>? Changed;
@@ -55,6 +58,7 @@ internal sealed class ConversationSession : IDisposable
             draft => draft.Text is not null && draft.Attachments is not null && draft.Attachments.All(file => file is not null &&
                 Guid.TryParseExact(file.Id, "N", out _) && Path.IsPathFullyQualified(file.Path) && !string.IsNullOrWhiteSpace(file.Name)));
         var saved = _draftStore.Load(new("", [])); Draft = saved.Text; _attachments = [.. saved.Attachments];
+        _preserveLoadedRecords = _historyStore.Warning.Length > 0 || _draftStore.Warning.Length > 0;
     }
     internal void Bind(ConversationServices services)
     {

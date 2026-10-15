@@ -2,6 +2,7 @@ using System.IO;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -33,14 +34,33 @@ internal static class ProjectConversationProbe
             main.Show(); layer.AttachStandalone(main, main.Left, main.Top, main.PresentedHeight);
             main.BindSurfaceResize((width, height, x, y) => layer.ResizeSurface(main, width, height, x, y));
             main.BindVariantHost(standalone => layer.SetStandalone(main, standalone));
+            await Render(main);
+            Check(main.LightAccountCompact.IsVisible, "compact Light exposes its account avatar at the right edge");
             main.SelectAgentVariant(AgentVariant.Pro, false); await Render(main);
+            if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) && !SystemParameters.HighContrast)
+            {
+                // Caption color is documented as set-only; inspect rendered native pixels, not an unsupported DWM getter.
+                var framePath = Path.Combine(output, "dark-native-frame.png"); WorkWindowProbe.Capture(main, framePath, true);
+                using var frameFile = File.OpenRead(framePath);
+                var frame = BitmapFrame.Create(frameFile, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+                var bgra = new FormatConvertedBitmap(frame, PixelFormats.Bgra32, null, 0); var pixel = new byte[4];
+                bgra.CopyPixels(new Int32Rect(bgra.PixelWidth / 2, 30, 1, 1), pixel, 4, 0);
+                Check(pixel.Take(3).All(channel => channel < 80) && main.WindowStyle == WindowStyle.SingleBorderWindow, $"native Windows caption is visibly dark and retains the system frame (BGR={string.Join(',', pixel.Take(3))})");
+            }
             var first = hub.Active;
             main.Request.Text = "Alpha 草稿";
-            hub.NewChat(first.Project.Id); var sibling = hub.Active;
-            hub.AddProject("Beta", Path.Combine(output, "Beta")); var second = hub.Active;
-            hub.NewChat(second.Project.Id); hub.Select(first.Definition.Id); await Render(main);
+            hub.NewChat(first.Project.Id); var sibling = hub.Active; sibling.Draft = "Alpha pending";
+            hub.AddProject(Path.Combine(output, "Beta")); var second = hub.Active; second.Draft = "Beta pending";
+            hub.NewChat(second.Project.Id).Draft = "Beta spare"; hub.Select(first.Definition.Id); await Render(main);
             Check(main.Request.Text == "Alpha 草稿" && hub.Store.Projects.Count == 2 && hub.Store.Chats.Count == 4,
                 "two real projects and four conversations render with selected draft restored");
+            Check(hub.Store.Projects.Select(project => project.Name).SequenceEqual(new[] { "Alpha", "Beta" }), "project rows take their names directly from selected folders");
+            var blank = hub.NewChat(first.Project.Id); hub.Select(first.Definition.Id); await Render(main);
+            Check(hub.Store.Chats.Count == 4 && !hub.Store.Chats.Any(chat => chat.Id == blank.Definition.Id) && Directory.Exists(first.Project.Directory), "leaving a truly empty new chat removes only its registration and leaves the project directory intact");
+            var modeBlank = hub.NewChat(first.Project.Id); await Render(main);
+            main.SelectAgentVariant(AgentVariant.Light, false); await Render(main);
+            Check(!hub.Store.Chats.Any(chat => chat.Id == modeBlank.Definition.Id), "leaving Pro for Light also cleans an untouched empty conversation");
+            main.SelectAgentVariant(AgentVariant.Pro, false); hub.Select(first.Definition.Id); await Render(main);
             Check(main.LegacySidebar.Visibility == Visibility.Collapsed && main.ProjectBrowser.IsVisible && !main.MoreFunctions.IsVisible && main.AttachFiles.IsVisible,
                 "production sidebar replaces legacy controls, plus is visible and duplicate settings entry is absent");
             var attachment = Path.Combine(first.Project.Directory, "bubble_sort.py"); File.WriteAllText(attachment, "# fixture");
@@ -48,7 +68,8 @@ internal static class ProjectConversationProbe
             Check(main.AttachmentItems.Items.Count == 1 && main.AttachmentItems.IsVisible, "local attachment appears only in owning composer");
             main.Request.Text = "用 Python 写冒泡排序"; var run1 = main.RunRequestAsync(main.Request.Text);
             await planners[first.Definition.Id].Started.Task;
-            hub.Select(second.Definition.Id); await Render(main);
+            Check(first.Definition.Title == "用 Python 写冒泡排序", "new conversation title defaults to its first user submission");
+            second.Draft = ""; hub.Select(second.Definition.Id); await Render(main);
             Check(main.Request.Text.Length == 0 && main.AttachmentItems.Items.Count == 0, "switching does not copy draft or attachments");
             main.Request.Text = "检查项目文件"; var run2 = main.RunRequestAsync(main.Request.Text);
             await planners[second.Definition.Id].Started.Task; await Render(main);
@@ -56,6 +77,13 @@ internal static class ProjectConversationProbe
             Check(Descendants(main.ProjectBrowser).OfType<Button>().Count(button => System.Windows.Automation.AutomationProperties.GetHelpText(button) == "正在运行") == 2,
                 "exactly the two live conversation rows show running indicators");
             Capture(main.WindowClientArea, Path.Combine(output, "projects-running.png"));
+            WorkWindowProbe.Capture(main, Path.Combine(output, "dark-native-frame.png"), true);
+            var titleRow = Descendants(main.ProjectBrowser).OfType<Button>().Single(button => button.Tag as string == second.Definition.Id);
+            ((MenuItem)titleRow.ContextMenu.Items[0]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); await Render(main);
+            var titleEditor = Descendants(main.ProjectBrowser).OfType<TextBox>().Single(editor => System.Windows.Automation.AutomationProperties.GetName(editor) == "对话标题");
+            titleEditor.Text = "手动标题"; Capture(main.ProjectBrowser, Path.Combine(output, "rename-conversation.png"));
+            titleEditor.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(main), 0, Key.Enter) { RoutedEvent = Keyboard.KeyDownEvent }); await Render(main);
+            Check(second.Definition.Title == "手动标题" && main.ProConversationTitle.Text == "手动标题" && second.IsBusy, "row rename updates active title without interrupting the running conversation");
             main.ProjectBrowser.AvatarButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Render(main);
             Check(main.ProjectBrowser.AccountPopup.IsOpen && main.ProjectBrowser.AccountName.Text == "jacky", "avatar opens real configured nickname and account menu");
             Capture((FrameworkElement)main.ProjectBrowser.AccountPopup.Child, Path.Combine(output, "avatar-menu.png"));
@@ -71,6 +99,16 @@ internal static class ProjectConversationProbe
             main.Request.Text = "Pro 独立草稿"; main.SelectAgentVariant(AgentVariant.Light, false); await Render(main);
             Check(main.Request.Text.Length == 0 && !main.ChatHistory.Any(message => message.Text.Contains("Python 源码已返回")) && !main.AttachFiles.IsVisible,
                 "Light retains independent input and transcript with no Pro attachment control");
+            Check(main.LightAccountCompact.IsVisible && main.LightAccountCompact.AccountName.Text == "jacky", "Light uses the same real account identity as Pro");
+            main.LightAccountCompact.AvatarButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Render(main);
+            Check(main.LightAccountCompact.AccountPopup.IsOpen, "compact Light avatar opens its account menu");
+            Capture(main.ChatSurface, Path.Combine(output, "light-compact-avatar.png")); main.LightAccountCompact.CloseMenu();
+            main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(400); await Render(main);
+            Check(main.LightAccountTop.IsVisible && !main.LightAccountCompact.IsVisible && !main.MoreFunctions.IsVisible, "expanded Light places one avatar at top right without a duplicate settings button");
+            main.LightAccountTop.AvatarButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Render(main);
+            Capture(main.ChatSurface, Path.Combine(output, "light-top-avatar.png"));
+            main.LightAccountTop.SettingsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Render(main);
+            Check(main.MoreFunctionsMenu.IsOpen && main.MoreFunctionsMenu.PlacementTarget == main.LightAccountTop.AvatarButton, "Light avatar opens the existing settings actions"); main.MoreFunctionsMenu.IsOpen = false;
             main.Request.Text = "Light 独立草稿"; main.SelectAgentVariant(AgentVariant.Pro, false); await Render(main);
             Check(main.Request.Text == "Pro 独立草稿" && main.ChatHistory.Any(message => message.Text.Contains("Python 源码已返回")), "Pro restores selected session across mode round trip");
             main.Width = 620; main.Height = 460; await Render(main);
@@ -80,9 +118,11 @@ internal static class ProjectConversationProbe
             Capture(main.WindowClientArea, Path.Combine(output, "projects-narrow.png"));
             hub.Select(sibling.Definition.Id); await Render(main);
             var pending = main.RunRequestAsync("退出时停止当前会话"); await planners[sibling.Definition.Id].Started.Task;
+            var exitBlank = hub.NewChat(first.Project.Id); await Render(main);
             var closed = new TaskCompletionSource(); main.Closed += (_, _) => closed.TrySetResult(); main.Close();
             await closed.Task.WaitAsync(TimeSpan.FromSeconds(5)); await pending;
             Check(!sibling.IsBusy, "explicit application close waits for all session cancellation before disposing services");
+            Check(!new ProjectConversationStore(AgentModePaths.DataRoot(data, AgentVariant.Pro)).Chats.Any(chat => chat.Id == exitBlank.Definition.Id), "application exit unregisters its empty placeholder without deleting real conversation history");
         }
         catch (Exception error) { exit = 1; checks.Add(error.ToString()); }
         finally

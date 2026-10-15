@@ -1,5 +1,5 @@
 <UserControl x:Class="ClearDesk.Desktop.ProjectSidebarView"
- xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:ClearDesk.Desktop"
  Background="#151515" Foreground="#ECECEC" FontFamily="Segoe UI, Microsoft YaHei UI">
  <UserControl.Resources>
   <Style x:Key="SidebarRow" TargetType="Button">
@@ -38,9 +38,7 @@
   <Border Background="#101010" BorderBrush="#262626" BorderThickness="0,0,1,0">
    <DockPanel LastChildFill="False">
     <TextBlock DockPanel.Dock="Top" Text="A" FontSize="17" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,16,0,0"/>
-    <Button x:Name="AvatarButton" DockPanel.Dock="Bottom" Style="{StaticResource SidebarRow}" Padding="0" Width="34" Height="34" Margin="5,0,5,12" Click="Avatar_OnClick" AutomationProperties.Name="账号菜单">
-     <Border Background="#168F7F" CornerRadius="16" Width="28" Height="28"><TextBlock x:Name="AvatarLetters" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="10" Text="A"/></Border>
-    </Button>
+    <local:AccountMenuView x:Name="Account" DockPanel.Dock="Bottom" Margin="5,0,5,12"/>
    </DockPanel>
   </Border>
   <DockPanel Grid.Column="1" Margin="8,12,8,8" LastChildFill="True">
@@ -55,20 +53,5 @@
     <StackPanel x:Name="FolderItems"/>
    </ScrollViewer>
   </DockPanel>
-  <Popup x:Name="AccountPopup" PlacementTarget="{Binding ElementName=AvatarButton}" Placement="Right" HorizontalOffset="8" VerticalOffset="-240" StaysOpen="False" AllowsTransparency="True">
-   <Border Background="#292929" BorderBrush="#454545" BorderThickness="1" CornerRadius="14" Padding="12" Width="280">
-    <StackPanel>
-     <TextBlock x:Name="AccountName" Text="用户" FontSize="16" FontWeight="SemiBold" Margin="10,4,0,4"/>
-     <TextBlock x:Name="AccountIdentity" Text="未登录" Foreground="#AAAAAA" FontSize="12" Margin="10,0,0,12" TextTrimming="CharacterEllipsis"/>
-     <Border Height="1" Background="#414141" Margin="2,0,2,6"/>
-     <Button x:Name="QuotaButton" Style="{StaticResource SidebarRow}" Click="Quota_OnClick" Height="38">
-      <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="剩余额度"/><TextBlock x:Name="QuotaText" Grid.Column="1" Text="尚未读取" Foreground="#B5B5B5"/></Grid>
-     </Button>
-     <Button x:Name="SettingsButton" Content="设置" Style="{StaticResource SidebarRow}" Height="38" Click="Settings_OnClick"/>
-     <Border Height="1" Background="#414141" Margin="2,6,2,6"/>
-     <Button x:Name="AccountAction" Content="登录" Style="{StaticResource SidebarRow}" Height="38" Click="Account_OnClick"/>
-    </StackPanel>
-   </Border>
-  </Popup>
  </Grid>
 </UserControl>

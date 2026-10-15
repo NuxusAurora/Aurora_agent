@@ -28,6 +28,7 @@ public partial class MainWindow : Window
     public MainWindow(DesktopController controller, WidgetHost host, IPlanner planner, ScreenArea screen, string warning, AgentVariantPreferences? variants = null, ChatHistoryStore? history = null)
     {
         InitializeComponent(); _controller = controller; _host = host; _planner = planner; _screen = screen;
+        SourceInitialized += (_, _) => NativeWindowTheme.Apply(this);
         // Allocate the native surface once. The visible panel grows inside it.
         Height = Math.Max(44, Math.Min(440, screen.Height - 48));
         Left = screen.X + Math.Max(0, screen.Width - Width - 24);
@@ -47,7 +48,7 @@ public partial class MainWindow : Window
             if (_projectHub is not null)
             {
                 if (_projectHub.AnyBusy && !_closingProjectSessions) { args.Cancel = true; _ = CloseProjectSessionsAsync(); return; }
-                try { _projectHub.Active.Draft = Request.Text; _projectHub.Active.SaveDraft(); }
+                try { _projectHub.Active.Draft = Request.Text; _projectHub.Active.SaveDraft(); _projectHub.DiscardEmpty(); }
                 catch (Exception error) { args.Cancel = true; ShowExternalError(error.Message); return; }
             }
             if (_recoveryWindow is not null) { args.Cancel = true; _closeAfterRecovery = true; _recoveryWindow.Close(); return; }

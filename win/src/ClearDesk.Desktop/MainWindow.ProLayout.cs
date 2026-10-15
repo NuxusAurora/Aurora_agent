@@ -75,11 +75,9 @@ public partial class MainWindow
     { if (sender is MenuItem { Tag: string command }) await RunRequestAsync(command); }
     private void CreateProject_OnClick(object sender, RoutedEventArgs e)
     {
-        NewProjectName.Text = ProjectNameText.Text;
         NewProjectFolder.Text = DefaultProjectFolder;
         CreateProjectOverlay.Visibility = Visibility.Visible;
-        NewProjectName.SelectAll();
-        NewProjectName.Focus();
+        NewProjectFolder.Focus();
     }
     private void CancelCreateProject_OnClick(object sender, RoutedEventArgs e)
     {
@@ -88,20 +86,18 @@ public partial class MainWindow
     }
     private void ConfirmCreateProject_OnClick(object sender, RoutedEventArgs e)
     {
-        var name = NewProjectName.Text.Trim();
-        if (name.Length == 0) { NewProjectName.Focus(); return; }
         try
         {
             var folder = Path.GetFullPath(NewProjectFolder.Text.Trim());
             if (_projectHub is not null)
             {
                 Aurora.Tools.NativeToolRuntime.ValidateProjectWorkspace(folder, App.ToolProtectedRoots().Concat(new[] { _gatewayDataRoot ?? "" }));
-                _projectHub.AddProject(name, folder);
+                _projectHub.AddProject(folder);
                 CreateProjectOverlay.Visibility = Visibility.Collapsed; Request.Focus(); return;
             }
             Directory.CreateDirectory(folder);
             NewProjectFolder.Text = folder;
-            ProjectNameText.Text = name;
+            ProjectNameText.Text = ProjectConversationStore.FolderName(folder);
             CreateProjectOverlay.Visibility = Visibility.Collapsed;
             Request.Focus();
         }
@@ -116,6 +112,10 @@ public partial class MainWindow
         var picker = new OpenFolderDialog { Title = "选择项目文件夹", Multiselect = false };
         if (Directory.Exists(NewProjectFolder.Text)) picker.InitialDirectory = NewProjectFolder.Text;
         if (picker.ShowDialog(this) == true) NewProjectFolder.Text = picker.FolderName;
+    }
+    private void NewProjectFolder_OnTextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (NewProjectName is not null) NewProjectName.Text = ProjectConversationStore.FolderName(NewProjectFolder.Text);
     }
     private void CreateProjectOverlay_OnPreviewKeyDown(object sender, KeyEventArgs e)
     {

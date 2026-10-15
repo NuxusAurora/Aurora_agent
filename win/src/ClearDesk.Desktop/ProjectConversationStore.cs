@@ -3,7 +3,7 @@ using System.IO;
 namespace ClearDesk.Desktop;
 
 public sealed record ProjectFolder(string Id, string Name, string Directory);
-public sealed record ProjectChat(string Id, string ProjectId, string Title);
+public sealed record ProjectChat(string Id, string ProjectId, string Title, bool TitleAssigned = false);
 internal sealed record ProjectCatalog(ProjectFolder[] Projects, ProjectChat[] Chats, string? SelectedChat);
 
 // Identity and selection only. Execution, credentials and UI do not live here.
@@ -22,38 +22,53 @@ public sealed class ProjectConversationStore
         _root = Path.GetFullPath(Path.Combine(dataRoot, "conversations"));
         _file = new(Path.Combine(dataRoot, "projects.json"), "项目与对话", long.MaxValue, Valid);
         _catalog = _file.Load(new([], [], null));
+        // Existing IDs and paths stay intact; legacy aliases no longer label projects.
+        _catalog = _catalog with { Projects = _catalog.Projects.Select(project => project with { Name = FolderName(project.Directory) }).ToArray() };
     }
-    public ProjectFolder AddProject(string name, string directory)
+    public static string FolderName(string directory) => Path.GetFileName(Path.TrimEndingDirectorySeparator(directory));
+    public ProjectFolder AddProject(string directory)
     {
-        name = name.Trim();
-        if (name.Length is 0 or > 120) throw new ArgumentException("文件夹名称需要1–120个字符。");
         var path = ValidateDirectory(directory);
         var existing = _catalog.Projects.FirstOrDefault(project => project.Directory.Equals(path, StringComparison.OrdinalIgnoreCase));
         if (existing is not null) return existing;
         System.IO.Directory.CreateDirectory(path);
-        var project = new ProjectFolder(Guid.NewGuid().ToString("N"), name, path);
+        var project = new ProjectFolder(Guid.NewGuid().ToString("N"), FolderName(path), path);
         Commit(_catalog with { Projects = [.. _catalog.Projects, project] });
         return project;
     }
-    public ProjectChat AddChat(string projectId)
+    public ProjectChat AddChat(string projectId, string? discardId = null)
     {
         if (!_catalog.Projects.Any(project => project.Id == projectId)) throw new ArgumentException("项目不存在。");
         var chat = new ProjectChat(Guid.NewGuid().ToString("N"), projectId, "新对话");
-        Commit(_catalog with { Chats = [.. _catalog.Chats, chat], SelectedChat = chat.Id });
+        Commit(_catalog with { Chats = [.. _catalog.Chats.Where(chat => chat.Id != discardId), chat], SelectedChat = chat.Id });
         return chat;
     }
-    public void Select(string id)
+    public void Select(string id, string? discardId = null)
     {
         if (!_catalog.Chats.Any(chat => chat.Id == id)) throw new ArgumentException("对话不存在。");
-        if (_catalog.SelectedChat != id) Commit(_catalog with { SelectedChat = id });
+        if (discardId == id) throw new ArgumentException("不能清理目标对话。");
+        if (_catalog.SelectedChat != id || discardId is not null) Commit(_catalog with { Chats = _catalog.Chats.Where(chat => chat.Id != discardId).ToArray(), SelectedChat = id });
+    }
+    internal void DiscardEmpty(IReadOnlySet<string> ids)
+    {
+        if (ids.Count == 0) return;
+        var remaining = _catalog.Chats.Where(chat => !ids.Contains(chat.Id)).ToArray();
+        Commit(_catalog with { Chats = remaining, SelectedChat = remaining.Any(chat => chat.Id == _catalog.SelectedChat) ? _catalog.SelectedChat : remaining.LastOrDefault()?.Id });
+    }
+    public void RenameChat(string id, string title)
+    {
+        title = title.Trim();
+        if (title.Length is 0 or > 120 || title.Any(char.IsControl)) throw new ArgumentException("标题需要1–120个字符，不能换行。");
+        if (!_catalog.Chats.Any(chat => chat.Id == id)) throw new ArgumentException("对话不存在。");
+        Commit(_catalog with { Chats = _catalog.Chats.Select(chat => chat.Id == id ? chat with { Title = title, TitleAssigned = true } : chat).ToArray() });
     }
     public void RenameFromRequest(string id, string request)
     {
         var chat = _catalog.Chats.Single(value => value.Id == id);
-        if (chat.Title != "新对话") return;
-        var title = request.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim() ?? "新对话";
-        if (title.Length > 60) title = title[..60];
-        Commit(_catalog with { Chats = _catalog.Chats.Select(value => value.Id == id ? value with { Title = title } : value).ToArray() });
+        if (chat.TitleAssigned || chat.Title != "新对话" || string.IsNullOrWhiteSpace(request)) return;
+        var title = request.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Select(line => line.Trim()).FirstOrDefault(line => line.Length > 0) ?? "新对话";
+        title = string.Concat(title.EnumerateRunes().Take(60).Select(rune => rune.ToString()));
+        Commit(_catalog with { Chats = _catalog.Chats.Select(value => value.Id == id ? value with { Title = title, TitleAssigned = true } : value).ToArray() });
     }
     public string SessionDirectory(string id)
     {

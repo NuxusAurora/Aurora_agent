@@ -33,6 +33,8 @@ public partial class MainWindow
         AgentModeChanged += mode =>
         {
             _renderedProjectSession = null;
+            ProjectBrowser.CloseMenu(); LightAccountTop.CloseMenu(); LightAccountCompact.CloseMenu();
+            if (mode == AgentVariant.Light) ProjectUi(hub.DiscardEmpty);
             if (mode == AgentVariant.Pro) { _chatStore = null; RenderProjectSession(); }
         };
         LegacySidebar.Visibility = Visibility.Collapsed; ProjectBrowser.Visibility = Visibility.Visible;
@@ -40,19 +42,21 @@ public partial class MainWindow
         ProjectBrowser.AddProjectRequested += () => CreateProject_OnClick(ProjectBrowser, new());
         ProjectBrowser.NewChatRequested += project => ProjectUi(() => hub.NewChat(project ?? hub.Active.Project.Id));
         ProjectBrowser.ChatSelected += id => ProjectUi(() => hub.Select(id));
-        ProjectBrowser.SettingsRequested += OpenProjectSettings;
-        ProjectBrowser.AccountOpened += RefreshProjectAccount;
-        ProjectBrowser.QuotaRequested += async () => { await RefreshTokenReminderAsync(); RefreshProjectAccount(); };
-        ProjectBrowser.AccountActionRequested += ProjectAccountAction;
+        ProjectBrowser.RenameRequested += (id, title) => ProjectUi(() => hub.RenameChat(id, title));
+        BindAccountMenu(ProjectBrowser.Account); BindAccountMenu(LightAccountTop); BindAccountMenu(LightAccountCompact);
+        LightAccountTop.AccountPopup.Placement = LightAccountCompact.AccountPopup.Placement = System.Windows.Controls.Primitives.PlacementMode.Top;
+        LightAccountTop.AccountPopup.VerticalOffset = LightAccountCompact.AccountPopup.VerticalOffset = -8;
+        LightAccountTop.AccountPopup.HorizontalOffset = LightAccountCompact.AccountPopup.HorizontalOffset = -246;
         Request.TextChanged += ProjectDraft_OnTextChanged;
-        IsVisibleChanged += (_, _) => { if (!IsVisible) { ProjectBrowser.CloseMenu(); if (_projectHub is not null) ProjectUi(hub.Active.SaveDraft); } };
+        IsVisibleChanged += (_, _) => { if (!IsVisible) { ProjectBrowser.CloseMenu(); LightAccountTop.CloseMenu(); LightAccountCompact.CloseMenu(); if (_projectHub is not null) ProjectUi(hub.Active.SaveDraft); } };
         Closed += (_, _) =>
         {
             Request.TextChanged -= ProjectDraft_OnTextChanged;
             hub.Changed -= ProjectSession_OnChanged;
-            ProjectBrowser.StopMotion(); hub.Dispose(); _projectHub = null;
+            ProjectBrowser.StopMotion(); LightAccountTop.CloseMenu(); LightAccountCompact.CloseMenu(); hub.Dispose(); _projectHub = null;
         };
         RenderProjectSession();
+        RefreshProLayout(); RefreshProjectAccount();
     }
     private void ProjectUi(Action action)
     {
@@ -109,13 +113,18 @@ public partial class MainWindow
     }
     private void RefreshProjectLayout(bool pro)
     {
+        LightAccountTop.Visibility = SelectedVariant == AgentVariant.Light ? Visibility.Visible : Visibility.Collapsed;
+        LightAccountCompact.Visibility = SelectedVariant == AgentVariant.Light && !_historyExpanded ? Visibility.Visible : Visibility.Collapsed;
         if (_projectHub is null)
         {
             if (_proProjectHub is not null)
             {
                 AttachFiles.Visibility = AttachmentItems.Visibility = Visibility.Collapsed;
-                MarkToggle.Visibility = Visibility.Visible; MoreFunctions.Visibility = Visibility.Visible;
+                MarkToggle.Visibility = Visibility.Visible; MoreFunctions.Visibility = Visibility.Collapsed;
+                VariantPicker.ColumnDefinitions[2].Width = new(0); VariantPicker.ColumnDefinitions[3].Width = new(36);
+                SendColumn.Width = new(_historyExpanded ? 130 : 36);
                 MoreFunctions.Content = "设置";
+                RefreshProjectAccount();
             }
             return;
         }
@@ -168,14 +177,20 @@ public partial class MainWindow
     {
         if (_projectHub is not null && sender is Button { Tag: string id }) ProjectUi(() => _projectHub.Active.RemoveAttachment(id));
     }
-    private void OpenProjectSettings()
+    private void BindAccountMenu(AccountMenuView view)
     {
-        MoreFunctionsMenu.PlacementTarget = ProjectBrowser.AvatarButton;
-        MoreFunctionsMenu.HorizontalOffset = 8; MoreFunctionsMenu.IsOpen = true;
+        view.Opened += RefreshProjectAccount;
+        view.SettingsRequested += () =>
+        {
+            MoreFunctionsMenu.PlacementTarget = view.AvatarButton;
+            MoreFunctionsMenu.HorizontalOffset = 0; MoreFunctionsMenu.IsOpen = true;
+        };
+        view.QuotaRequested += async () => { await RefreshTokenReminderAsync(); RefreshProjectAccount(); };
+        view.AccountActionRequested += ProjectAccountAction;
     }
     private void RefreshProjectAccount()
     {
-        if (_projectHub is null) return;
+        if (_proProjectHub is null) return;
         if (!_profileConnectionLoaded)
         {
             try { _profileConnection = _gatewayDataRoot is null ? null : GatewaySettings.Load(_gatewayDataRoot); }
@@ -184,8 +199,9 @@ public partial class MainWindow
         }
         var quota = _tokenReminderQuota;
         var remaining = quota is null ? "尚未读取" : Math.Max(0, quota.TokenLimit - quota.UsedTokens - quota.ReservedTokens).ToString("N0") + " Token";
-        ProjectBrowser.UpdateAccount(UserDisplayName, _loginName ?? (_profileConnection is not null ? "API key" : "未登录"),
-            remaining, _profileConnection is not null, !AnyRequestRunning && !_recoveryOpen);
+        foreach (var view in new[] { ProjectBrowser.Account, LightAccountTop, LightAccountCompact })
+            view.Update(UserDisplayName, _loginName ?? (_profileConnection is not null ? "API key" : "未登录"),
+                remaining, _profileConnection is not null, !AnyRequestRunning && !_recoveryOpen);
     }
     private async void ProjectAccountAction()
     {

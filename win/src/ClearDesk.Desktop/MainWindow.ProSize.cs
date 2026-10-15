@@ -40,6 +40,7 @@ public partial class MainWindow
     private IntPtr VariantWindowHook(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         const int exitSizeMove = 0x0232;
+        if (message is 0x031A or 0x001A) NativeWindowTheme.Apply(this);
         if (message == exitSizeMove && HasProSizing && WindowState == WindowState.Normal)
         {
             try
@@ -74,6 +75,7 @@ public partial class MainWindow
             WindowStyle = pro ? WindowStyle.SingleBorderWindow : WindowStyle.None;
             ResizeMode = pro ? ResizeMode.CanResize : ResizeMode.NoResize;
             Title = pro ? "Aurora-pro" : "Aurora-light";
+            NativeWindowTheme.Apply(this);
             ChatSurface.Margin = new Thickness(pro ? 0 : 6);
             ChatSurface.CornerRadius = new CornerRadius(pro ? 0 : 16);
             ProResizeGrip.Visibility = Visibility.Collapsed;

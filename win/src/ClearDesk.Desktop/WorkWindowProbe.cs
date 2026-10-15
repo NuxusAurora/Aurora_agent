@@ -213,17 +213,16 @@ internal static class WorkWindowProbe
             check(main.ProjectMore.Opacity == 1 && main.ProjectAdd.IsHitTestVisible, "project row keyboard focus reveals accessible actions");
             Capture(main, Path.Combine(output, "pro-project-actions.png"));
             main.ProjectAdd.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(100);
-            check(main.CreateProjectOverlay.IsVisible && main.NewProjectName.IsKeyboardFocused,
+            check(main.CreateProjectOverlay.IsVisible && main.NewProjectFolder.IsKeyboardFocused && main.NewProjectName.IsReadOnly,
                 "project add opens the focused create-project dialog");
             check(main.NewProjectFolder.Text == MainWindow.DefaultProjectFolder,
                 "create-project dialog defaults to Documents/Aurora/workspace1");
             Capture(main, Path.Combine(output, "pro-create-project.png"));
             var createdProject = Path.Combine(output, "created-project");
             main.NewProjectFolder.Text = createdProject;
-            main.NewProjectName.Text = "Aurora Test";
             Descendants(main.CreateProjectOverlay).OfType<Button>().Single(button => button.Content?.ToString() == "创建项目")
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            check(Directory.Exists(createdProject) && main.ProjectNameText.Text == "Aurora Test" && !main.CreateProjectOverlay.IsVisible,
+            check(Directory.Exists(createdProject) && main.ProjectNameText.Text == "created-project" && !main.CreateProjectOverlay.IsVisible,
                 "confirming create-project creates the selected directory before updating the project UI");
             main.ProjectMore.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(100);
             check(main.ProjectActionsMenu.IsOpen && main.ProjectActionsMenu.Items.OfType<MenuItem>().Count() == 5, "project more action opens real current-task commands");
@@ -398,7 +397,7 @@ internal static class WorkWindowProbe
         { Requests.Add(text); return Task.FromResult(new ClearDesk.Core.ActionPlan("报告、数据表和演示稿已生成，内容已核对。", [])); }
         public void BeginTask() => BeginTaskCount++;
     }
-    private static void Capture(Window window, string path, bool nativeFrame = false)
+    internal static void Capture(Window window, string path, bool nativeFrame = false)
     {
         if (window is MainWindow main && !nativeFrame)
         {

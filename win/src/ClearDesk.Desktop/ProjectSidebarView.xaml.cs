@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Input;
 using ShapePath = System.Windows.Shapes.Path;
 
 namespace ClearDesk.Desktop;
@@ -14,10 +15,11 @@ public partial class ProjectSidebarView : UserControl
     internal event Action? AddProjectRequested;
     internal event Action<string?>? NewChatRequested;
     internal event Action<string>? ChatSelected;
-    internal event Action? AccountOpened;
-    internal event Action? SettingsRequested;
-    internal event Action? QuotaRequested;
-    internal event Action? AccountActionRequested;
+    internal event Action<string, string>? RenameRequested;
+    internal Button AvatarButton => Account.AvatarButton;
+    internal System.Windows.Controls.Primitives.Popup AccountPopup => Account.AccountPopup;
+    internal TextBlock AccountName => Account.AccountName;
+    internal Button SettingsButton => Account.SettingsButton;
     public ProjectSidebarView() => InitializeComponent();
     internal void Update(ProjectConversationHub hub)
     {
@@ -46,6 +48,26 @@ public partial class ProjectSidebarView : UserControl
                     var spinner = new ShapePath { Data = Geometry.Parse("M 8,1 A 7,7 0 1 1 1,8"), Stroke = Brushes.LightGray, StrokeThickness = 1.5,
                         Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center, RenderTransformOrigin = new(.5, .5), RenderTransform = rotation, Visibility = Visibility.Collapsed };
                     Grid.SetColumn(spinner, 1); layout.Children.Add(title); layout.Children.Add(spinner); row.Content = layout;
+                    row.Tag = chat.Id;
+                    void EditTitle()
+                    {
+                        var editor = new TextBox { Text = title.Text, MaxLength = 120, Background = new SolidColorBrush(Color.FromRgb(36, 36, 36)), Foreground = Foreground,
+                            BorderBrush = Brushes.Gray, Padding = new(2), FontSize = 12 };
+                        System.Windows.Automation.AutomationProperties.SetName(editor, "对话标题");
+                        var finished = false;
+                        void Finish(bool save, bool restoreFocus = true)
+                        {
+                            if (finished) return; finished = true; layout.Children.Remove(editor); title.Visibility = Visibility.Visible;
+                            if (save && !string.IsNullOrWhiteSpace(editor.Text)) RenameRequested?.Invoke(chat.Id, editor.Text);
+                            if (restoreFocus) row.Focus();
+                        }
+                        editor.KeyDown += (_, e) => { if (e.Key is Key.Enter or Key.Escape) { e.Handled = true; Finish(e.Key == Key.Enter); } };
+                        editor.LostKeyboardFocus += (_, _) => Finish(true, false);
+                        title.Visibility = Visibility.Collapsed; layout.Children.Add(editor); editor.Focus(); editor.SelectAll();
+                    }
+                    var menu = new ContextMenu { Background = new SolidColorBrush(Color.FromRgb(41, 41, 41)), Foreground = Foreground }; var rename = new MenuItem { Header = "重命名", InputGestureText = "F2" };
+                    rename.Click += (_, _) => Dispatcher.BeginInvoke(EditTitle); menu.Items.Add(rename); row.ContextMenu = menu;
+                    row.KeyDown += (_, e) => { if (e.Key == Key.F2) { e.Handled = true; EditTitle(); } };
                     row.Click += (_, _) => ChatSelected?.Invoke(chat.Id); contents.Children.Add(row);
                     _rows.Add(chat.Id, (row, title, spinner, rotation));
                 }
@@ -74,21 +96,11 @@ public partial class ProjectSidebarView : UserControl
         var button = new Button { Content = content, Style = (Style)FindResource("SidebarRow") };
         System.Windows.Automation.AutomationProperties.SetName(button, label); return button;
     }
-    internal void UpdateAccount(string name, string identity, string quota, bool loggedIn, bool canChange)
-    {
-        AccountName.Text = name; AccountIdentity.Text = identity; QuotaText.Text = quota;
-        AvatarLetters.Text = string.Concat(name.EnumerateRunes().Take(2).Select(rune => rune.ToString())).ToUpperInvariant();
-        AccountAction.Content = loggedIn ? "退出登录" : "登录"; AccountAction.IsEnabled = canChange;
-    }
-    internal void CloseMenu() => AccountPopup.IsOpen = false;
+    internal void CloseMenu() => Account.CloseMenu();
     internal void StopMotion()
     {
         CloseMenu(); foreach (var row in _rows.Values) row.Rotation.BeginAnimation(RotateTransform.AngleProperty, null);
     }
-    private void Avatar_OnClick(object sender, RoutedEventArgs e) { AccountOpened?.Invoke(); AccountPopup.IsOpen = !AccountPopup.IsOpen; }
     private void NewChat_OnClick(object sender, RoutedEventArgs e) => NewChatRequested?.Invoke(null);
     private void AddProject_OnClick(object sender, RoutedEventArgs e) => AddProjectRequested?.Invoke();
-    private void Settings_OnClick(object sender, RoutedEventArgs e) { CloseMenu(); SettingsRequested?.Invoke(); }
-    private void Quota_OnClick(object sender, RoutedEventArgs e) => QuotaRequested?.Invoke();
-    private void Account_OnClick(object sender, RoutedEventArgs e) { CloseMenu(); AccountActionRequested?.Invoke(); }
 }
