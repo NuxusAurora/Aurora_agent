@@ -28,7 +28,7 @@ public partial class MainWindow
         _variants = variants ?? new();
         _variantInitialized = true;
         RefreshAgentVariant();
-        Closed += (_, _) => { StopVariantMotion(); StopVariantSizeMotion(); };
+        Closed += (_, _) => StopVariantMotion();
     }
 
     private void Variant_OnChecked(object sender, RoutedEventArgs e)
@@ -82,7 +82,7 @@ public partial class MainWindow
         RefreshGatewayConnection();
         RefreshMoreFunctions();
         // The request clock takes priority; no delayed switch callback may restore it.
-        if (IsBusy && IsVariantTransitioning) { StopVariantMotion(); StopVariantSizeMotion(); }
+        if (IsBusy && IsVariantTransitioning) StopVariantMotion();
         if (!IsVariantTransitioning) SetVariantShape();
         AutomationProperties.SetName(AgentMark, SelectedVariant == AgentVariant.Pro ? "Aurora-pro" : "Aurora-light");
     }

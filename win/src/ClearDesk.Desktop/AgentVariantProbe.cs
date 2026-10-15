@@ -103,10 +103,10 @@ internal static class AgentVariantProbe
             Require(new AgentVariantPreferences(data).Current == AgentVariant.Pro && File.ReadAllText(Path.Combine(data, "agent-variant.txt")) == "pro", "选择没有持久化或保存了供应商信息。");
             var native = new { pro_standalone = DesktopLayer.VerifyStandalone(main) };
             Require(native.pro_standalone, "Pro 没有切换为独立原生窗口。");
-            Toggle(); await Task.Delay(400); await Render("pro-compact");
+            Toggle(); await Task.Delay(100);
+            Require(main.WindowState == WindowState.Minimized && main.SelectedVariant == AgentVariant.Pro && Rays() == 6 && Clean(), "Pro 标志没有按普通窗口最小化。");
+            main.WindowState = WindowState.Normal; await Task.Delay(100); await Render("pro-restored");
             UnclippedMark();
-            Require(main.PresentedHeight == 44 && main.SelectedVariant == AgentVariant.Pro && Rays() == 6 && Clean(), "收起聊天没有保留图标或过渡未清理。");
-            Toggle(); await Task.Delay(400); await Render();
             main.Request.Clear();
             main.ShowExternalError("保留这条历史。"); await Render();
             main.LightVariant.IsChecked = true; await CaptureTransition("pro-to-light", false);
@@ -127,10 +127,10 @@ internal static class AgentVariantProbe
             main.Request.Text = string.Concat(Enumerable.Repeat("很长的草稿。", 14));
             main.ProVariant.IsChecked = true; await Task.Delay(250);
             Toggle(); await Task.Delay(100); await Render();
-            Require(!main.HistoryExpanded && main.PresentedHeight >= 44 && !main.MessageRotation.HasAnimatedProperties, "收起时中心提示抢占了模式切换。");
+            Require(main.WindowState == WindowState.Minimized && main.HistoryExpanded && !main.MessageRotation.HasAnimatedProperties, "最小化时中心提示抢占了模式切换。");
             if (SystemParameters.ClientAreaAnimation) Require(main.IsVariantTransitioning, "开合聊天提前中断了模式切换。");
             UnclippedMark();
-            Toggle(); await SettleVariant(); main.Request.Clear();
+            main.WindowState = WindowState.Normal; await SettleVariant(); main.Request.Clear();
             main.SelectAgentVariant(AgentVariant.Light, false);
             main.ProVariant.IsChecked = true; await Task.Delay(250); await Render();
             if (SystemParameters.ClientAreaAnimation) Require(main.IsVariantTransitioning, "请求中断测试没有活动切换动画。");
@@ -153,19 +153,16 @@ internal static class AgentVariantProbe
             await main.RunRequestAsync("取消"); await pending; await Render("pro-cancelled");
             Require(!main.IsBusy && main.LightVariant.IsEnabled && main.ProVariant.IsEnabled && Clean(), "取消后切换未恢复或遗留新角块动画。");
             var exitPending = main.RunRequestAsync("等待"); await Task.Delay(250);
-            main.ProExit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            SystemCommands.CloseWindow(main);
             await exitPending; await SettleVariant();
             Require(main.SelectedVariant == AgentVariant.Light && !main.IsBusy && main.VariantMotionClean, "Pro 忙碌时点击关闭没有取消请求并回到 Light。");
             main.ProVariant.IsChecked = true; await SettleVariant();
-            // Reverse specifically during the asynchronous native handoff,
-            // rather than only during the earlier size animation.
             main.LightVariant.IsChecked = true;
-            for (var attempt = 0; !main.HasVariantHandoffFrame && main.IsVariantTransitioning && attempt < 150; attempt++) await Task.Delay(10);
-            Require(main.HasVariantHandoffFrame, "结束交接没有呈现覆盖帧。");
+            Require(main.WindowStyle == WindowStyle.None && !main.IsVariantSizeTransitioning, "返回 Light 仍有窗口变形动画。");
             main.ProVariant.IsChecked = true;
             await SettleVariant();
-            Require(!main.HasVariantHandoffFrame && DesktopLayer.VerifyStandalone(main) &&
-                !Application.Current.Windows.OfType<VariantHandoffWindow>().Any(), "交接中反向后没有恢复真实 Pro 或清理覆盖窗口。");
+            Require(main.WindowStyle == WindowStyle.SingleBorderWindow && DesktopLayer.VerifyStandalone(main) && !main.IsVariantSizeTransitioning,
+                "快速反向后没有恢复标准 Windows Pro 窗口。");
             // Corrupt/missing preferences and an unwritable destination preserve a safe choice.
             var storage = Path.Combine(output, "storage"); Directory.CreateDirectory(storage);
             File.WriteAllText(Path.Combine(storage, "agent-variant.txt"), "unrecognized");
@@ -191,14 +188,11 @@ internal static class AgentVariantProbe
                 bottom_mark_unclipped_in_compact_and_chat = true,
                 backend = "synthetic planner; production uses configured Aurora gateway"
             }, JsonData.Options));
-            main.LightVariant.IsChecked = true;
-            for (var attempt = 0; !main.HasVariantHandoffFrame && main.IsVariantTransitioning && attempt < 150; attempt++) await Task.Delay(10);
-            Require(main.HasVariantHandoffFrame, "关闭测试没有活动覆盖帧。");
+            main.LightVariant.IsChecked = true; await Task.Delay(100);
             switchActiveBeforeClose = main.IsVariantTransitioning;
             if (SystemParameters.ClientAreaAnimation) Require(main.IsVariantTransitioning, "关闭测试没有活动切换时钟。");
             main.Close();
-            Require(!main.IsVisible && Clean() && !main.HasVariantHandoffFrame &&
-                !Application.Current.Windows.OfType<VariantHandoffWindow>().Any(), "切换途中关闭没有清理动画和覆盖窗口。");
+            Require(!main.IsVisible && Clean(), "切换途中关闭没有清理图标动画。");
         }
         catch (Exception error) { File.WriteAllText(Path.Combine(output, "error.txt"), error.ToString()); Application.Current.Shutdown(1); }
     }

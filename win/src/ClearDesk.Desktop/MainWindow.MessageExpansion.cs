@@ -114,18 +114,19 @@ public partial class MainWindow
             // Give the transcript space while keeping the editable input at the bottom.
             height = Math.Min(maximum, height + 260);
             inputHeight = Math.Min(inputHeight, Math.Max(28, height - 140));
-            if (HasProSizing) { height = Height; inputHeight = Math.Min(150, Math.Max(100, Height - 130)); }
+            if (HasProSizing) { height = ProClientHeight; inputHeight = ProInputHeight(height); }
         }
         RefreshProLayout();
         RefreshChatHistory();
         UpdateChatBounds(height, inputHeight);
         RefreshMessageHint();
         RefreshStartupWelcome();
-        ProResizeGrip.Visibility = HasProSizing && _historyExpanded ? Visibility.Visible : Visibility.Collapsed;
+        ProResizeGrip.Visibility = Visibility.Collapsed;
     }
 
     private void MarkToggle_OnClick(object sender, RoutedEventArgs e)
     {
+        if (HasProSizing) { WindowState = WindowState.Minimized; return; }
         CompleteStartupMotion(false);
         DismissStartupWelcome();
         StopTypingMotion();

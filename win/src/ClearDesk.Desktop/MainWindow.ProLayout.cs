@@ -16,13 +16,14 @@ public partial class MainWindow
     private void RefreshProLayout()
     {
         var pro = HasProSizing && _historyExpanded;
-        var sidebar = pro && Width >= 720;
+        var width = WindowClientArea.ActualWidth > 0 ? WindowClientArea.ActualWidth : Width;
+        var sidebar = pro && width >= 720;
         SidebarColumn.Width = new(sidebar ? 284 : 0);
         ProSidebar.Visibility = sidebar ? Visibility.Visible : Visibility.Collapsed;
         VariantPicker.Width = pro ? 380 : double.NaN;
         VariantPicker.HorizontalAlignment = pro ? HorizontalAlignment.Right : HorizontalAlignment.Stretch;
-        ProExit.Visibility = pro ? Visibility.Visible : Visibility.Collapsed;
-        ProConversationTitle.Visibility = pro && Width >= 1000 ? Visibility.Visible : Visibility.Collapsed;
+        ProExit.Visibility = Visibility.Collapsed;
+        ProConversationTitle.Visibility = pro && width >= 1000 ? Visibility.Visible : Visibility.Collapsed;
         ChatSurface.Padding = pro ? new Thickness(12, 8, 18, 16) : new Thickness(12, 1, 12, 1);
         HistoryPane.BorderThickness = pro ? new Thickness(0) : new Thickness(0, 0, 0, 1);
         HistoryPane.Padding = pro ? new Thickness(34, 4, 34, 8) : new Thickness(0, 9, 0, 10);
@@ -37,7 +38,7 @@ public partial class MainWindow
         ProSend.Visibility = ProTaskStatus.Visibility = pro ? Visibility.Visible : Visibility.Collapsed;
         Grid.SetRow(MarkToggle, pro ? 1 : 0);
         Grid.SetColumn(Request, pro ? 0 : 1); Grid.SetColumnSpan(Request, pro ? 3 : 1);
-        MarkToggle.ToolTip = pro ? "收起窗口" : null;
+        MarkToggle.ToolTip = pro ? "最小化" : null;
         Request.AcceptsReturn = pro;
         ProTaskStatus.Text = string.IsNullOrWhiteSpace(Status.Text) ? "Aurora-pro" : Status.Text;
         var work = _newWorkTask ? null : _workFiles?.Snapshot;

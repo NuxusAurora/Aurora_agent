@@ -16,7 +16,6 @@ public partial class MainWindow
     {
         PinWindow.IsChecked = Topmost;
         PinWindow.Header = Topmost ? "✓ 窗口置顶" : "窗口置顶";
-        if (_variantHandoff is not null) _variantHandoff.Topmost = Topmost;
     }
     private void PinWindow_OnClick(object sender, RoutedEventArgs e)
     {

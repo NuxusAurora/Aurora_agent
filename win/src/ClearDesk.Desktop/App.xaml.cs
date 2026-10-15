@@ -101,9 +101,9 @@ public partial class App : Application
             var entries = new DockEntries(dataRoot, interactionTest ? [Path.Combine(Path.GetFullPath(e.Args[1]), "fixtures")] : null, _recovery, settingsRecovery);
             IDockLauncher launcher = interactionTest ? new DockInteractionProbe.Launcher() : new DockLauncher(entries);
             if (!interactionTest) launcher = new RecoveryDockLauncher(launcher, _recovery);
-            var icons = new DesktopIconService(dataRoot, () => Current.Windows.Cast<Window>().Where(window => window is not VariantHandoffWindow).Select(desktop.VisibleBounds).OfType<IconRect>().ToArray());
+            var icons = new DesktopIconService(dataRoot, () => Current.Windows.Cast<Window>().Select(desktop.VisibleBounds).OfType<IconRect>().ToArray());
             var dockScreen = dockHitTest ? screen with { Height = Math.Max(240, screen.Height / 2) } : screen;
-            var dock = new DockHost(desktop, dockScreen, ownDock => Current.Windows.Cast<Window>().Where(window => window is not VariantHandoffWindow && window != ownDock && window != ownDock?.InputWindow).Select(window =>
+            var dock = new DockHost(desktop, dockScreen, ownDock => Current.Windows.Cast<Window>().Where(window => window != ownDock && window != ownDock?.InputWindow).Select(window =>
             {
                 var bounds = desktop.LayoutBounds(window);
                 var scale = System.Windows.Media.VisualTreeHelper.GetDpi(window).DpiScaleX;
@@ -111,7 +111,7 @@ public partial class App : Application
             }).OfType<ScreenArea>().ToArray(), new DockIcons(entries));
             _looks = new DesktopLookService(new RecoveryLookStore(new LookStore(dataRoot), dataRoot, settingsRecovery), dock, icons, entries.Contains, entries.Describe);
             var external = new RecoveryExternalActions(new WindowsActions(_music, icons, _looks, launcher), dataRoot, _recovery);
-            ScreenArea[] Reserved() => Current.Windows.Cast<Window>().Where(window => window is not WidgetWindow and not VariantHandoffWindow).Select(window =>
+            ScreenArea[] Reserved() => Current.Windows.Cast<Window>().Where(window => window is not WidgetWindow).Select(window =>
             {
                 var bounds = desktop.VisibleBounds(window); var scale = System.Windows.Media.VisualTreeHelper.GetDpi(window).DpiScaleX;
                 return bounds is { } rect ? new ScreenArea(rect.X / scale, rect.Y / scale, rect.Width / scale, rect.Height / scale) : null;
@@ -187,15 +187,14 @@ public partial class App : Application
                     { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
                 return await new ClearDesk.GatewayProtocol.GatewayClient(_gatewayHttp, connection.Endpoint, connection.Token).InspectTokenReminderAsync(cancellation);
             });
-            if (e.Args.Length == 0 || e.Args[0] is "--recovery-restart" or "--app-restart")
+            if (window.SelectedVariant == AgentVariant.Light && (e.Args.Length == 0 || e.Args[0] is "--recovery-restart" or "--app-restart"))
                 window.PrepareStartup(new StartupGreetingPreferences(dataRoot), personalization.NameFor(startupSettings?.Username));
             window.Show();
             if (e.Args.Length == 0 || e.Args[0] is "--recovery-restart" or "--app-restart")
                 _tray = new TrayIconHost(window, Shutdown);
             desktop.Attach(window, window.Left, window.Top, 6, 16, viewportHeight: window.PresentedHeight, avoidTaskbar: true);
             window.BindSurfaceResize((width, height, x, y) => desktop.ResizeSurface(window, width, height, x, y));
-            window.BindVariantHost(standalone => desktop.SetStandalone(window, standalone),
-                visible => desktop.SetPresentationVisible(window, visible));
+            window.BindVariantHost(standalone => desktop.SetStandalone(window, standalone));
             desktop.BindPopup(window, window.TokenReminderPopup);
             window.BindInputReveal(height => desktop.Reveal(window, height, window.PresentedWidth));
             window.StartStartup(width => desktop.Reveal(window, window.PresentedHeight, width));

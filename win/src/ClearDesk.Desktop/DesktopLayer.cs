@@ -19,7 +19,7 @@ public sealed partial class DesktopLayer
     private readonly IntPtr _parent = FindDesktopContainer();
     private readonly Dictionary<Window, Host> _hosts = [];
     private sealed record Host(IntPtr Handle, double Inset, double Radius, double? ViewportHeight, double X, double Y, bool AvoidTaskbar,
-        long WindowStyle, long ExtendedStyle, IntPtr PreviousParent, double Lift = 0, double? ViewportWidth = null, bool Standalone = false, bool PresentationSuspended = false, int PreviousTransitionsDisabled = 0);
+        long WindowStyle, long ExtendedStyle, IntPtr PreviousParent, double Lift = 0, double? ViewportWidth = null, bool Standalone = false);
     private delegate bool EnumProc(IntPtr handle, IntPtr parameter);
     private delegate IntPtr WindowProc(IntPtr handle, uint message, IntPtr wparam, IntPtr lparam);
     private static readonly WindowProc Procedure = DefWindowProc;
@@ -46,14 +46,13 @@ public sealed partial class DesktopLayer
     [DllImport("user32.dll")] internal static extern IntPtr GetParent(IntPtr handle);
     [DllImport("user32.dll")] internal static extern bool IsWindowVisible(IntPtr handle);
     [DllImport("user32.dll")] internal static extern bool IsIconic(IntPtr handle);
+    [DllImport("user32.dll")] internal static extern bool IsZoomed(IntPtr handle);
     [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr handle);
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] internal static extern IntPtr GetStyle(IntPtr handle, int index);
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)] private static extern IntPtr SetStyle(IntPtr handle, int index, IntPtr value);
     [DllImport("user32.dll", SetLastError = true)] private static extern IntPtr SetParent(IntPtr child, IntPtr parent);
     [DllImport("user32.dll", SetLastError = true)] private static extern bool SetWindowPos(IntPtr handle, IntPtr after, int x, int y, int width, int height, uint flags);
     [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr handle, int command);
-    [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr handle, int attribute, ref int value, int size);
-    [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr handle, int attribute, out int value, int size);
     [DllImport("user32.dll")] private static extern bool ScreenToClient(IntPtr handle, ref Point point);
     [DllImport("user32.dll")] private static extern uint GetDpiForWindow(IntPtr handle);
     [DllImport("user32.dll", SetLastError = true)] private static extern bool SetLayeredWindowAttributes(IntPtr handle, uint color, byte alpha, uint flags);
@@ -132,61 +131,23 @@ public sealed partial class DesktopLayer
 
     internal bool IsStandalone(Window window) => _hosts.TryGetValue(window, out var host) && host.Standalone;
 
-    internal static bool IsPresentationVisible(Window window)
-    {
-        var handle = new WindowInteropHelper(window).Handle;
-        return IsWindowVisible(handle) && (DwmGetWindowAttribute(handle, 14, out var cloaked, sizeof(int)) < 0 || cloaked == 0);
-    }
-
-    internal void SetPresentationVisible(Window window, bool visible)
-    {
-        if (!_hosts.TryGetValue(window, out var host)) return;
-        var handle = new WindowInteropHelper(window).Handle;
-        if (host.Standalone)
-        {
-            // Cloaking keeps the ordinary window's WS_VISIBLE/taskbar identity
-            // and composition alive while the snapshot covers its resize.
-            var cloaked = visible ? 0 : 1;
-            Marshal.ThrowExceptionForHR(DwmSetWindowAttribute(handle, 13, ref cloaked, sizeof(int)));
-            _hosts[window] = host with { PresentationSuspended = !visible };
-            return;
-        }
-        if (!visible)
-        {
-            DwmGetWindowAttribute(handle, 3, out var previous, sizeof(int));
-            var disabled = 1;
-            DwmSetWindowAttribute(handle, 3, ref disabled, sizeof(int));
-            _hosts[window] = host with { PresentationSuspended = true, PreviousTransitionsDisabled = previous };
-            ShowWindow(handle, 0);
-            ShowWindow(host.Handle, 0);
-        }
-        else
-        {
-            _hosts[window] = host with { PresentationSuspended = false };
-            ShowWindow(handle, 4);
-            if (!host.Standalone) ShowWindow(host.Handle, 4);
-            var previous = host.PreviousTransitionsDisabled;
-            DwmSetWindowAttribute(handle, 3, ref previous, sizeof(int));
-        }
-    }
-
     internal void SetStandalone(Window window, bool standalone)
     {
         var handle = new WindowInteropHelper(window).Handle;
         if (!_hosts.TryGetValue(window, out var host) || host.Standalone == standalone) return;
         if (standalone)
         {
+            if (HwndSource.FromHwnd(handle)?.CompositionTarget is { } target) target.RenderMode = RenderMode.Default;
             SetParent(handle, host.PreviousParent);
-            var style = (host.WindowStyle & ~Child) | Popup;
-            SetStyle(handle, -16, new IntPtr(host.PresentationSuspended ? style & ~0x10000000L : style));
+            SetStyle(handle, -16, new IntPtr((host.WindowStyle & ~Child) | Popup));
             SetStyle(handle, -20, new IntPtr((host.ExtendedStyle & ~ToolWindow) | AppWindow));
             ShowWindow(host.Handle, 0);
             _hosts[window] = host with { Standalone = true, Lift = 0 };
         }
         else
         {
-            var style = (host.WindowStyle & ~Popup) | Child;
-            SetStyle(handle, -16, new IntPtr(host.PresentationSuspended ? style & ~0x10000000L : style));
+            if (HwndSource.FromHwnd(handle)?.CompositionTarget is { } target) target.RenderMode = RenderMode.SoftwareOnly;
+            SetStyle(handle, -16, new IntPtr((host.WindowStyle & ~Popup) | Child));
             SetParent(handle, host.Handle);
             SetStyle(handle, -20, new IntPtr((host.ExtendedStyle & ~AppWindow & ~0x8L) | ToolWindow));
             _hosts[window] = host with { Standalone = false };
@@ -200,7 +161,7 @@ public sealed partial class DesktopLayer
             // viewport. Clearing it while still top-level exposes the backing
             // allocation for a frame during the ownership handoff.
             SetWindowRgn(handle, IntPtr.Zero, true);
-            if (!host.PresentationSuspended) ShowWindow(host.Handle, 4);
+            ShowWindow(host.Handle, 4);
         }
     }
 
@@ -208,7 +169,15 @@ public sealed partial class DesktopLayer
     {
         if (!_hosts.TryGetValue(window, out var host))
             throw new InvalidOperationException("组件没有可见的桌面容器。");
-        if (host.ViewportHeight is null || (!host.PresentationSuspended && !IsWindowVisible(host.Standalone ? new WindowInteropHelper(window).Handle : host.Handle)))
+        if (host.Standalone && window.WindowStyle != WindowStyle.None)
+        {
+            if (!double.IsFinite(height) || height <= 0 || width is { } w && (!double.IsFinite(w) || w <= 0))
+                throw new ArgumentOutOfRangeException(nameof(height));
+            _hosts[window] = host with { ViewportHeight = height, ViewportWidth = width };
+            SetRegion(window, host, true);
+            return;
+        }
+        if (host.ViewportHeight is null || !IsWindowVisible(host.Standalone ? new WindowInteropHelper(window).Handle : host.Handle))
             throw new InvalidOperationException("组件没有可见的桌面容器。");
         if (!double.IsFinite(height) || height <= host.Inset * 2 || height > window.Height + 0.01)
             throw new ArgumentOutOfRangeException(nameof(height));
@@ -229,6 +198,7 @@ public sealed partial class DesktopLayer
     {
         var bounds = ShellDesktopIcons.Bounds(new WindowInteropHelper(window).Handle);
         if (bounds is not { } rect || !_hosts.TryGetValue(window, out var host) || host.ViewportHeight is not { } height) return bounds;
+        if (host.Standalone && window.WindowStyle != WindowStyle.None) return rect;
         var visiblePixels = (int)Math.Round(height * GetDpiForWindow(host.Handle) / 96.0);
         var visibleWidth = host.ViewportWidth is { } width ? (int)Math.Round(width * GetDpiForWindow(host.Handle) / 96.0) : rect.Width;
         return new(rect.X + rect.Width - visibleWidth, rect.Y + rect.Height - visiblePixels, visibleWidth, visiblePixels);
@@ -258,7 +228,7 @@ public sealed partial class DesktopLayer
         var height = (int)Math.Round(window.Height * scale);
         if (host.Standalone)
         {
-            if (!SetWindowPos(handle, IntPtr.Zero, (int)Math.Round(x * scale), (int)Math.Round(y * scale), width, height, 0x10u | (host.PresentationSuspended ? 0u : 0x40u)))
+            if (!SetWindowPos(handle, IntPtr.Zero, (int)Math.Round(x * scale), (int)Math.Round(y * scale), width, height, 0x10u | 0x40u))
                 throw new Win32Exception(Marshal.GetLastPInvokeError(), "独立窗口定位失败。");
             SetRegion(window, host, redraw);
             _hosts[window] = host;
@@ -266,7 +236,7 @@ public sealed partial class DesktopLayer
         }
         // The WPF child stays at its container's origin. Only our container is
         // positioned in Explorer; HWND_TOP never raises it above ordinary apps.
-        var flags = 0x10u | (redraw ? 0x20u | (host.PresentationSuspended ? 0u : 0x40u) : 0x08u);
+        var flags = 0x10u | (redraw ? 0x20u | 0x40u : 0x08u);
         if (!SetWindowPos(handle, IntPtr.Zero, 0, 0, width, height, flags) ||
             !SetWindowPos(host.Handle, IntPtr.Zero, point.X, point.Y, width, height, flags))
             throw new Win32Exception(Marshal.GetLastPInvokeError(), "桌面组件定位失败。");
@@ -276,6 +246,16 @@ public sealed partial class DesktopLayer
 
     private static void SetRegion(Window window, Host host, bool redraw)
     {
+        if (host.Standalone && window.WindowStyle != WindowStyle.None)
+        {
+            // Windows owns the caption and resize border. A Light viewport must
+            // never clip them, including when the native window is maximized.
+            var handle = new WindowInteropHelper(window).Handle;
+            var existing = CreateRectRgn(0, 0, 0, 0);
+            try { if (GetWindowRgn(handle, existing) != 0) SetWindowRgn(handle, IntPtr.Zero, redraw); }
+            finally { if (existing != IntPtr.Zero) DeleteObject(existing); }
+            return;
+        }
         var scale = GetDpiForWindow(host.Handle) / 96.0;
         var width = (int)Math.Round(window.Width * scale);
         var height = (int)Math.Round(window.Height * scale);
@@ -327,7 +307,7 @@ public sealed partial class DesktopLayer
         var style = GetStyle(handle, -16).ToInt64();
         var parent = GetParent(handle);
         var extended = GetStyle(handle, -20).ToInt64();
-        return ClassName(parent) != HostClass && (style & Popup) != 0 && (style & Child) == 0 &&
+        return ClassName(parent) != HostClass && ((style & Popup) != 0 || (style & 0xC00000L) == 0xC00000L) && (style & Child) == 0 &&
             (extended & AppWindow) != 0 && (extended & ToolWindow) == 0 && IsWindowVisible(handle);
     }
     internal static string StandaloneDiagnostic(Window window)

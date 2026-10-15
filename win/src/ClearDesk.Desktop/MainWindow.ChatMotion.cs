@@ -42,9 +42,10 @@ public partial class MainWindow
 
     private void UpdateChatBounds(double height, double inputHeight)
     {
-        if (IsVariantSizeTransitioning)
+        if (HasProSizing)
         {
             StopChatBoundsMotion();
+            ApplyChatBounds(ProClientHeight, ProInputHeight(ProClientHeight));
             RefreshChatPresentation();
             return;
         }
@@ -99,9 +100,9 @@ public partial class MainWindow
     private void ApplyChatBounds(double height, double inputHeight)
     {
         InputRow.Height = new GridLength(inputHeight);
+        ChatSurface.Height = WindowStyle == WindowStyle.None ? height - 12 : height;
         if (PresentedHeight == height) return;
         PresentedHeight = height;
-        ChatSurface.Height = height - 12;
         UpdateLayout();
         _revealInput?.Invoke(height);
     }

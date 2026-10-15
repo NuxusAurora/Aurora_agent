@@ -78,7 +78,7 @@
       </ControlTemplate></Setter.Value></Setter>
     </Style>
   </Window.Resources>
-  <Grid>
+  <Grid x:Name="WindowClientArea">
   <Popup x:Name="TokenReminderPopup" PlacementTarget="{Binding ElementName=ChatSurface}" Placement="Top" AllowsTransparency="True" StaysOpen="True" VerticalOffset="-8" HorizontalOffset="8" PopupAnimation="None">
     <Grid x:Name="TokenReminderBubble" Width="280" Background="Transparent">
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="8"/></Grid.RowDefinitions>
