@@ -15,6 +15,8 @@ public sealed partial class DesktopLayer
     private string? _taskbarWatchError;
     private bool _refreshingTaskbar;
     private double _taskbarLift;
+    private static bool AvoidsTaskbar(Window window, Host host) => host.AvoidTaskbar &&
+        (!host.Standalone || window.WindowStyle == WindowStyle.None);
     internal bool TaskbarWatchClean => _taskbarTimer is null && _taskbarWatch is null;
     internal string? TaskbarWarning { get; private set; }
 
@@ -58,7 +60,7 @@ public sealed partial class DesktopLayer
         {
             var bars = _readTaskbars();
             var lift = 0.0;
-            foreach (var (window, host) in _hosts.Where(pair => pair.Value.AvoidTaskbar))
+            foreach (var (window, host) in _hosts.Where(pair => AvoidsTaskbar(pair.Key, pair.Value)))
             {
                 var scale = GetDpiForWindow(host.Handle) / 96.0;
                 var left = host.X * scale;
@@ -84,29 +86,31 @@ public sealed partial class DesktopLayer
 
     private void ApplyTaskbarLift(double lift)
     {
-        var moves = _hosts.Where(pair => pair.Value.AvoidTaskbar && Math.Abs(pair.Value.Lift - lift) >= 0.01)
+        var moves = _hosts.Where(pair => pair.Value.AvoidTaskbar &&
+                Math.Abs(pair.Value.Lift - (AvoidsTaskbar(pair.Key, pair.Value) ? lift : 0)) >= 0.01)
             .Select(pair =>
             {
                 var host = pair.Value;
+                var targetLift = AvoidsTaskbar(pair.Key, host) ? lift : 0;
                 var scale = GetDpiForWindow(host.Handle) / 96.0;
-                var point = new Point { X = (int)Math.Round(host.X * scale), Y = (int)Math.Round((host.Y - lift) * scale) };
-                if (!ScreenToClient(_parent, ref point)) throw new Win32Exception(Marshal.GetLastPInvokeError());
-                return (Window: pair.Key, Host: host, Position: point);
+                var point = new Point { X = (int)Math.Round(host.X * scale), Y = (int)Math.Round((host.Y - targetLift) * scale) };
+                if (!host.Standalone && !ScreenToClient(_parent, ref point)) throw new Win32Exception(Marshal.GetLastPInvokeError());
+                return (Window: pair.Key, Host: host, Position: point, Lift: targetLift);
             }).ToArray();
-        if (moves.Length > 0)
+        foreach (var group in moves.GroupBy(move => GetParent(move.Host.Handle)))
         {
-            // All native containers share the Explorer parent. Commit this
-            // frame together, including the dock's visual and hit-test layers.
-            var batch = BeginDeferWindowPos(moves.Length);
+            // DeferWindowPos requires one parent per batch. Top-level Light
+            // and Explorer's dock containers must use separate batches.
+            var batch = BeginDeferWindowPos(group.Count());
             if (batch == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastPInvokeError());
-            foreach (var move in moves)
+            foreach (var move in group)
             {
                 batch = DeferWindowPos(batch, move.Host.Handle, IntPtr.Zero, move.Position.X, move.Position.Y, 0, 0, 0x01 | 0x04 | 0x10);
                 // A failed DeferWindowPos frees the batch; never end it again.
                 if (batch == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastPInvokeError(), "任务栏避让定位失败。");
             }
             if (!EndDeferWindowPos(batch)) throw new Win32Exception(Marshal.GetLastPInvokeError(), "任务栏避让定位失败。");
-            foreach (var move in moves) _hosts[move.Window] = move.Host with { Lift = lift };
+            foreach (var move in group) _hosts[move.Window] = move.Host with { Lift = move.Lift };
         }
         _taskbarLift = lift;
     }

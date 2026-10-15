@@ -117,6 +117,7 @@ internal static class WorkWindowProbe
                 layer.Reveal(main, height, main.PresentedWidth);
             });
             var originalLightBounds = layer.SurfaceViewportBounds(main) ?? throw new InvalidOperationException("Light 初始窗口位置不可见");
+            var originalLightHeight = main.PresentedHeight;
             check(main.ShowInTaskbar && DesktopLayer.VerifyStandalone(main), "Light starts as an ordinary taskbar window");
             main.WindowState = WindowState.Minimized; await Task.Delay(100);
             check(DesktopLayer.IsIconic(new System.Windows.Interop.WindowInteropHelper(main).Handle), "ordinary Light can minimize");
@@ -256,7 +257,7 @@ internal static class WorkWindowProbe
                 main.WindowStyle == WindowStyle.None && main.Width == 360 && switchToLight.ElapsedMilliseconds < 500,
                 "Light opens immediately without window morphing, handoff or custom resize");
             await WaitForVariantSizeAsync(main);
-            check(main.Width == 360 && main.PresentedHeight == 44 && main.ProResizeGrip.Visibility == Visibility.Collapsed && main.Request.Text == "保留这份草稿", "Light restores compact window and keeps draft");
+            check(main.Width == 360 && main.PresentedHeight == originalLightHeight && main.ProResizeGrip.Visibility == Visibility.Collapsed && main.Request.Text == "保留这份草稿", "Light restores compact window and keeps draft");
             check(layer.IsStandalone(main) && DesktopLayer.VerifyStandalone(main), "Light remains an ordinary native window after flattening and shortening");
             check(main.Topmost && main.PinWindow.IsChecked, "pinning remains active when returning to Light");
             check(DesktopLayer.GetParent(new System.Windows.Interop.WindowInteropHelper(main).Handle) == ordinaryParent,
@@ -299,7 +300,7 @@ internal static class WorkWindowProbe
             main.ProExit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             check(main.SelectedVariant == AgentVariant.Light && !main.IsVariantSizeTransitioning, "legacy close action also returns immediately to Light");
             await WaitForVariantSizeAsync(main);
-            check(main.Width == 360 && main.PresentedHeight == 44 && layer.IsStandalone(main) && layer.SurfaceViewportBounds(main) == originalLightBounds,
+            check(main.Width == 360 && main.PresentedHeight == originalLightHeight && layer.IsStandalone(main) && layer.SurfaceViewportBounds(main) == originalLightBounds,
                 "exiting Pro returns to the correctly anchored Light window instead of closing Aurora");
             main.ProVariant.IsChecked = true;
             main.WindowState = WindowState.Maximized; await Task.Delay(100);

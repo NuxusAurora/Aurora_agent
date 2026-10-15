@@ -126,7 +126,7 @@ public sealed partial class DesktopLayer
         window.Closed += (_, _) => { _hosts.Remove(window); if (IsWindow(host)) DestroyWindow(host); UpdateTaskbarWatch(window.Dispatcher); };
         UpdateTaskbarWatch(window.Dispatcher);
     }
-    internal void AttachStandalone(Window window, double x, double y, double viewportHeight)
+    internal void AttachStandalone(Window window, double x, double y, double viewportHeight, bool avoidTaskbar = false)
     {
         if (_hosts.ContainsKey(window)) throw new InvalidOperationException("窗口已经注册。");
         var handle = new WindowInteropHelper(window).Handle;
@@ -135,9 +135,10 @@ public sealed partial class DesktopLayer
         var style = GetStyle(handle, -16).ToInt64();
         var extended = GetStyle(handle, -20).ToInt64();
         SetStyle(handle, -20, new IntPtr((extended & ~ToolWindow) | AppWindow));
-        _hosts.Add(window, new(handle, 6, 16, viewportHeight, x, y, false, style, extended, GetParent(handle), Standalone: true));
-        window.Closed += (_, _) => _hosts.Remove(window);
+        _hosts.Add(window, new(handle, 6, 16, viewportHeight, x, y, avoidTaskbar, style, extended, GetParent(handle), Standalone: true));
+        window.Closed += (_, _) => { _hosts.Remove(window); UpdateTaskbarWatch(window.Dispatcher); };
         Place(window, x, y);
+        UpdateTaskbarWatch(window.Dispatcher);
     }
 
     public void Place(Window window, double x, double y)
@@ -237,14 +238,14 @@ public sealed partial class DesktopLayer
         var handle = new WindowInteropHelper(window).Handle;
         if (!_hosts.TryGetValue(window, out var host) || (!host.Standalone && (GetParent(handle) != host.Handle || GetParent(host.Handle) != _parent)))
             throw new InvalidOperationException("组件没有嵌入桌面。");
-        host = host with { X = x, Y = y, Lift = host.AvoidTaskbar ? _taskbarLift : 0 };
+        host = host with { X = x, Y = y, Lift = AvoidsTaskbar(window, host) ? _taskbarLift : 0 };
         var scale = GetDpiForWindow(host.Handle) / 96.0;
         var point = new Point { X = (int)Math.Round(x * scale), Y = (int)Math.Round((y - host.Lift) * scale) };
         var width = (int)Math.Round(window.Width * scale);
         var height = (int)Math.Round(window.Height * scale);
         if (host.Standalone)
         {
-            if (!SetWindowPos(handle, IntPtr.Zero, (int)Math.Round(x * scale), (int)Math.Round(y * scale), width, height, 0x10u | 0x40u))
+            if (!SetWindowPos(handle, IntPtr.Zero, point.X, point.Y, width, height, 0x04u | 0x10u | 0x40u))
                 throw new Win32Exception(Marshal.GetLastPInvokeError(), "独立窗口定位失败。");
             SetRegion(window, host, redraw);
             _hosts[window] = host;

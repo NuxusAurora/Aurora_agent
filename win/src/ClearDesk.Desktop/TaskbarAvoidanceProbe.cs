@@ -55,7 +55,10 @@ internal static class TaskbarAvoidanceProbe
             var controller = new DesktopController(new(1, 0, []), screen, new StateStore(output, screen), widgets, new External());
             main = new MainWindow(controller, widgets, new InputProbe.Planner(), screen, "");
             main.Show();
-            desktop.Attach(main, main.Left, main.Top, 6, 16, viewportHeight: main.PresentedHeight, avoidTaskbar: true);
+            desktop.AttachStandalone(main, main.Left, main.Top, main.PresentedHeight, avoidTaskbar: true);
+            main.BindSurfaceResize((width, height, x, y) => desktop.ResizeSurface(main, width, height, x, y));
+            main.BindVariantHost(standalone => desktop.SetStandalone(main, standalone));
+            main.BindProWindowSize(new WindowSizePreferences(Path.Combine(output, "data"), "pro-window"));
             main.BindInputReveal(height => desktop.Reveal(main, height));
             var input = main;
             dock = new DockHost(desktop, screen, _ => desktop.LayoutBounds(input) is { } r
@@ -65,12 +68,13 @@ internal static class TaskbarAvoidanceProbe
             stationary = new Window { Title = "Aurora · 不参与避让的验收组件", Width = 100, Height = 60, Background = Brushes.White, ShowInTaskbar = false, ShowActivated = false };
             stationary.Show(); desktop.Attach(stationary, screen.X + 20, screen.Y + 20, 2, 8);
             await Task.Delay(160);
-            IconRect Bounds(Window w) => desktop.VisibleBounds(w) ?? throw new InvalidOperationException("窗口不可见。");
+            IconRect Bounds(Window w) => desktop.SurfaceViewportBounds(w) ?? throw new InvalidOperationException("窗口不可见。");
             IconRect Native(Window w) => ShellDesktopIcons.Bounds(new WindowInteropHelper(w).Handle) ?? throw new InvalidOperationException("没有原生窗口。");
             var originalMain = Bounds(main); var originalDock = Bounds(dock.Window!);
             var originalNative = Native(main); var stationaryBounds = Bounds(stationary);
             var mainHandle = new WindowInteropHelper(main).Handle;
             var mainStyle = DesktopLayer.GetStyle(mainHandle, -16);
+            Check(DesktopLayer.VerifyStandalone(main), "Light保留原生顶层任务栏窗口");
             var hostStyle = DesktopLayer.GetStyle(DesktopLayer.GetParent(mainHandle), -16);
             var originalFrame = dock.Window!.Frame;
             var scale = VisualTreeHelper.GetDpi(main).DpiScaleX;
@@ -118,7 +122,7 @@ internal static class TaskbarAvoidanceProbe
                     synchronized &= Math.Abs((originalMain.Y - m.Y) - (originalDock.Y - d.Y)) <= 1 && Bounds(dock.Window!.InputWindow) == d;
                     retained &= n.Width == originalNative.Width && n.Height == originalNative.Height && m.Height == originalMain.Height &&
                         DesktopLayer.GetStyle(mainHandle, -16) == mainStyle && DesktopLayer.GetStyle(DesktopLayer.GetParent(mainHandle), -16) == hostStyle &&
-                        DesktopLayer.IsWindowVisible(mainHandle) && DesktopLayer.IsWindowVisible(DesktopLayer.GetParent(mainHandle));
+                        DesktopLayer.IsWindowVisible(mainHandle) && DesktopLayer.VerifyStandalone(main);
                     frames.Add(new { phase, sample = i, input = m, dock = d, dock_input = Bounds(dock.Window.InputWindow), native = n, taskbars = bars, expected_lift_pixels = expected });
                     if (i is 8 or 16 or 24) Frame(phase + "-" + i.ToString("D2"));
                     await Task.Delay(16);
@@ -132,7 +136,7 @@ internal static class TaskbarAvoidanceProbe
             }
             Frame("baseline-overlap");
             readEnabled = true; desktop.RefreshTaskbarAvoidance();
-            Check(!Bounds(main).Intersects(bar) && !Bounds(dock.Window).Intersects(bar), "边界突变也立即避让而非播放滞后动画");
+            Check(!Bounds(main).Intersects(bar) && !Bounds(dock.Window).Intersects(bar), $"边界突变也立即避让而非播放滞后动画 main={Bounds(main)} dock={Bounds(dock.Window)} bar={bar} warning={desktop.TaskbarWarning}");
             bars = []; desktop.RefreshTaskbarAvoidance();
             var up = await Motion("moving-up", 0, 1);
             Check(up.Zip(up.Skip(1)).All(pair => pair.First >= pair.Second), "上移平滑单向到达目标");
@@ -140,9 +144,12 @@ internal static class TaskbarAvoidanceProbe
             var lift = originalMain.Y - Bounds(main).Y;
             Check(lift > 0 && originalDock.Y - Bounds(dock.Window).Y == lift, "输入条与底栏按同一距离移动");
             Check(Bounds(dock.Window.InputWindow) == Bounds(dock.Window), "底栏命中层和图标层位置一致");
+            var raisedNative = Native(main);
+            desktop.ResizeSurface(main, main.Width, main.Height, originalNative.X / scale, originalNative.Y / scale);
+            Check(Native(main) == raisedNative, "原生尺寸更新沿用避让偏移且不累计到锚点");
             Check(Bounds(stationary) == stationaryBounds, "其他组件位置保持");
             Check(Native(main).Width == originalNative.Width && Native(main).Height == originalNative.Height, "避让不缩放聊天原生窗口");
-            Check(desktop.LayoutBounds(main) == originalMain, "底栏布局读原始锚点而非临时偏移");
+            Check(desktop.LayoutBounds(main) is null, "原生Light仍不参与桌面底栏占位");
             Check(subscriptions == 1, "三个容器共享一份位置事件订阅");
             Frame("raised-compact");
             var raisedBottom = Bounds(main).Bottom;
@@ -150,7 +157,7 @@ internal static class TaskbarAvoidanceProbe
             await Task.Delay(500);
             Check(main.HistoryExpanded && Bounds(main).Bottom == raisedBottom && Bounds(main).Height > originalMain.Height, "上移后聊天向上展开且下沿固定");
             Check(Native(main).Width == originalNative.Width && Native(main).Height == originalNative.Height, "聊天展开保留原生尺寸");
-            Check(DesktopLayer.IsWindowVisible(DesktopLayer.GetParent(new WindowInteropHelper(main).Handle)), "聊天容器始终可见");
+            Check(DesktopLayer.VerifyStandalone(main), "聊天展开始终保留原生窗口");
             Frame("raised-expanded");
             main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, main.MarkToggle)); await Task.Delay(500);
             dock.Apply(settings); await dock.Ready; await Task.Delay(100);
@@ -220,6 +227,18 @@ internal static class TaskbarAvoidanceProbe
             Check(shellEdges.All(edge => !Bounds(main).Intersects(edge) && !Bounds(dock.Window).Intersects(edge)), "真实系统任务栏读取和原生避让通过");
             frames.Add(new { phase = "real-shell", input = Bounds(main), dock = Bounds(dock.Window), taskbars = shellEdges });
             readReal = false; bars = []; desktop.RefreshTaskbarAvoidance();
+            main.SelectAgentVariant(AgentVariant.Pro, false);
+            var proBounds = Native(main);
+            bars = [bar]; locationChanged?.Invoke();
+            Check(Native(main) == proBounds && DesktopLayer.VerifyStandalone(main), "Pro不随任务栏移动且保留原生窗口");
+            main.SelectAgentVariant(AgentVariant.Light, false);
+            await Task.Delay(100);
+            Check(!Bounds(main).Intersects(bar) && DesktopLayer.VerifyStandalone(main), "返回Light立即恢复原生避让");
+            bars = []; locationChanged?.Invoke();
+            Check(Bounds(main) == originalMain, "模式切换后Light仍恢复原锚点");
+            main.Hide(); bars = [bar]; locationChanged?.Invoke();
+            Check(!DesktopLayer.IsWindowVisible(mainHandle), "任务栏移动不唤醒托盘隐藏窗口");
+            bars = []; locationChanged?.Invoke(); main.Show();
             dock.Apply(settings with { Enabled = false });
             Check(!desktop.TaskbarWatchClean, "底栏关闭后输入条继续监听");
             dock.Apply(settings); await dock.Ready; bars = [bar]; desktop.RefreshTaskbarAvoidance(); await Task.Delay(400);

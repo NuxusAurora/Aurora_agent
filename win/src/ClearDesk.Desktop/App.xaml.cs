@@ -220,7 +220,7 @@ public partial class App : Application
             window.Show();
             if (e.Args.Length == 0 || e.Args[0] is "--recovery-restart" or "--app-restart")
                 _tray = new TrayIconHost(window, Shutdown);
-            desktop.AttachStandalone(window, window.Left, window.Top, window.PresentedHeight);
+            desktop.AttachStandalone(window, window.Left, window.Top, window.PresentedHeight, avoidTaskbar: true);
             window.BindSurfaceResize((width, height, x, y) => desktop.ResizeSurface(window, width, height, x, y));
             window.BindVariantHost(standalone => desktop.SetStandalone(window, standalone));
             desktop.BindPopup(window, window.TokenReminderPopup);
