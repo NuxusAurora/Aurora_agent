@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Aurora.Work;
+using ClearDesk.Core;
 
 namespace ClearDesk.Desktop;
 
@@ -138,8 +139,14 @@ internal static class WorkWindowProbe
             check(main.Topmost && main.PinWindow.IsChecked, "pinning remains active when switching to Pro");
             await Task.Delay(100);
             Capture(main, Path.Combine(output, "pro-windows-frame.png"), true);
-            main.WindowState = WindowState.Minimized; await Task.Delay(100);
+            var beforeMinimize = ShellDesktopIcons.Bounds(new System.Windows.Interop.WindowInteropHelper(main).Handle);
+            using var minimizeTrace = new NativeBoundsTrace(main);
+            SendMessage(new System.Windows.Interop.WindowInteropHelper(main).Handle, 0x0112, new IntPtr(0xF020), IntPtr.Zero);
+            await Task.Delay(100);
             check(DesktopLayer.IsIconic(new System.Windows.Interop.WindowInteropHelper(main).Handle), "native Pro minimizes normally");
+            minimizeTrace.Save(Path.Combine(output, "pro-minimize-bounds.json"));
+            check(minimizeTrace.Bounds.All(bounds => bounds == beforeMinimize), "native minimize never resizes visible Pro into a narrow strip");
+            minimizeTrace.Dispose();
             main.WindowState = WindowState.Normal; await Task.Delay(100);
             main.WindowState = WindowState.Maximized; await Task.Delay(100);
             check(DesktopLayer.IsZoomed(new System.Windows.Interop.WindowInteropHelper(main).Handle) &&
@@ -218,6 +225,12 @@ internal static class WorkWindowProbe
             main.ProjectActionsMenu.IsOpen = false;
             main.Request.Focus();
             check(main.Request.AcceptsReturn && main.ProSend.Visibility == Visibility.Visible && main.ComposerToolbar.Height.Value == 36, "Pro uses multiline composer with send action");
+            using (var wideLightTrace = new NativeBoundsTrace(main))
+            {
+                main.LightVariant.IsChecked = true;
+                wideLightTrace.CheckLight(main, output, "wide-pro-light", check);
+            }
+            main.ProVariant.IsChecked = true; await Task.Delay(100);
             main.ProjectEntries.Visibility = Visibility.Collapsed;
             main.ProjectEntries.Visibility = Visibility.Visible;
             var width = Math.Min(screen.Width, 680); var height = Math.Min(screen.Height, 560);
@@ -231,7 +244,10 @@ internal static class WorkWindowProbe
                 ?? throw new InvalidOperationException("Pro 原生窗口位置不可读");
             check(main.ProSidebar.Visibility == Visibility.Collapsed, "narrow Pro hides sidebar and retains composer space");
             var switchToLight = System.Diagnostics.Stopwatch.StartNew();
+            using var lightTrace = new NativeBoundsTrace(main);
             main.LightVariant.IsChecked = true;
+            lightTrace.CheckLight(main, output, "pro-light", check);
+            lightTrace.Dispose();
             check(main.SelectedVariant == AgentVariant.Light && !main.IsVariantSizeTransitioning &&
                 main.WindowStyle == WindowStyle.None && main.Width == 360 && switchToLight.ElapsedMilliseconds < 500,
                 "Light opens immediately without window morphing, handoff or custom resize");
@@ -257,7 +273,11 @@ internal static class WorkWindowProbe
             check(Math.Abs(main.Width - width) < 1 && Math.Abs(main.PresentedHeight - main.WindowClientArea.ActualHeight) < 1 && layer.IsStandalone(main) &&
                 restoredProBounds == resizedProBounds,
                 $"returning to Pro animates to its saved independent size and screen anchor: original={resizedProBounds}, restored={restoredProBounds}, logical=({main.Left},{main.Top})");
-            SendMessage(new System.Windows.Interop.WindowInteropHelper(main).Handle, 0x0112, new IntPtr(0xF060), IntPtr.Zero);
+            using (var closeTrace = new NativeBoundsTrace(main))
+            {
+                SendMessage(new System.Windows.Interop.WindowInteropHelper(main).Handle, 0x0112, new IntPtr(0xF060), IntPtr.Zero);
+                closeTrace.CheckLight(main, output, "close-pro-light", check);
+            }
             check(main.SelectedVariant == AgentVariant.Light && !main.IsVariantSizeTransitioning, "native system close returns immediately to Light");
             await WaitForVariantSizeAsync(main);
             check(main.Width == 360 && main.PresentedHeight == 44 && layer.IsStandalone(main) && layer.SurfaceViewportBounds(main) == originalLightBounds,
@@ -270,7 +290,11 @@ internal static class WorkWindowProbe
                 "exiting Pro returns to the correctly anchored Light window instead of closing Aurora");
             main.ProVariant.IsChecked = true;
             main.WindowState = WindowState.Maximized; await Task.Delay(100);
-            main.LightVariant.IsChecked = true;
+            using (var maximizedTrace = new NativeBoundsTrace(main))
+            {
+                main.LightVariant.IsChecked = true;
+                maximizedTrace.CheckLight(main, output, "maximized-pro-light", check);
+            }
             check(main.WindowState == WindowState.Normal && main.Width == 360 && main.WindowStyle == WindowStyle.None,
                 "closing maximized Pro restores a normal compact Light window");
             main.ProVariant.IsChecked = true; await Task.Delay(100);
@@ -292,6 +316,43 @@ internal static class WorkWindowProbe
     {
         var timeout = System.Diagnostics.Stopwatch.StartNew();
         while (main.IsVariantSizeTransitioning && timeout.Elapsed < TimeSpan.FromSeconds(3)) await Task.Delay(25);
+    }
+    private sealed class NativeBoundsTrace : IDisposable
+    {
+        private readonly System.Windows.Interop.HwndSource _source;
+        private readonly List<object> _events = [];
+        private bool _disposed;
+        internal List<IconRect> Bounds { get; } = [];
+        internal NativeBoundsTrace(MainWindow main)
+        {
+            _source = System.Windows.Interop.HwndSource.FromHwnd(new System.Windows.Interop.WindowInteropHelper(main).Handle)!;
+            _source.AddHook(Observe);
+        }
+        private IntPtr Observe(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if (message == 0x0047 && ShellDesktopIcons.Bounds(hwnd) is { } bounds)
+            {
+                var minimized = DesktopLayer.IsIconic(hwnd);
+                _events.Add(new { bounds, minimized, visible = DesktopLayer.IsWindowVisible(hwnd) });
+                if (!minimized && DesktopLayer.IsWindowVisible(hwnd)) Bounds.Add(bounds);
+            }
+            return IntPtr.Zero;
+        }
+        internal void Save(string path) => File.WriteAllText(path, JsonSerializer.Serialize(_events));
+        internal void CheckLight(MainWindow main, string output, string label, Action<bool, string> check)
+        {
+            Save(Path.Combine(output, label + "-bounds.json"));
+            var final = ShellDesktopIcons.Bounds(new System.Windows.Interop.WindowInteropHelper(main).Handle)
+                ?? throw new InvalidOperationException("Light 原生窗口位置不可读");
+            check(Bounds.Count > 0 && Bounds.All(bounds => bounds.Width > final.Width || bounds == final),
+                label + ": no narrow allocation at the old Pro height or left anchor");
+        }
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            _source.RemoveHook(Observe);
+        }
     }
     private sealed class NoExternal : ClearDesk.Core.IExternalActions
     {

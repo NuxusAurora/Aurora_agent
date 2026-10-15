@@ -80,6 +80,10 @@ public partial class MainWindow
             ChatSurface.Margin = new Thickness(pro ? 0 : 6);
             ChatSurface.CornerRadius = new CornerRadius(pro ? 0 : 16);
             ProResizeGrip.Visibility = Visibility.Collapsed;
+            // Prepare mode-specific content before committing the smaller native
+            // allocation. Otherwise the old Pro sidebar can occupy its first frame.
+            RefreshProLayout();
+            RefreshChatPresentation();
             var size = pro ? _proWindowSize.For(new(_screen.X, _screen.Y, _screen.Width, _screen.Height)) :
                 new Size(360, Math.Max(44, Math.Min(440, _screen.Height - 48)));
             SetSurfaceSize(size, pro && _proNormalBounds is { } bounds ? bounds.Location : null);
@@ -108,9 +112,18 @@ public partial class MainWindow
     {
         var left = position?.X ?? _screen.X + Math.Max(0, _screen.Width - size.Width - (size.Width >= _screen.Width - 24 ? 0 : 24));
         var top = position?.Y ?? _screen.Y + Math.Max(0, _screen.Height - size.Height - (size.Height >= _screen.Height - 24 ? 0 : 24));
-        Width = size.Width; Height = size.Height; PresentedWidth = Width;
-        Left = left; Top = top;
-        if (IsLoaded) _resizeInputSurface?.Invoke(Width, Height, left, top);
+        if (IsLoaded && _resizeInputSurface is { } resize)
+        {
+            // One native rectangle update; separate WPF property assignments each
+            // produce a visible HWND resize/move before the next assignment.
+            resize(size.Width, size.Height, left, top);
+        }
+        else
+        {
+            Width = size.Width; Height = size.Height;
+            Left = left; Top = top;
+        }
+        PresentedWidth = size.Width;
     }
     private void ProResize_OnDragDelta(object sender, DragDeltaEventArgs e)
     {
