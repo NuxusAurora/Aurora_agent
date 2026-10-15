@@ -37,6 +37,7 @@ public static class WidgetLayout
         if (side is not (null or "left" or "right" or "grid" or "wallpaper")) throw new ArgumentException("组件排列支持left、right、grid或wallpaper。");
         map?.Validate();
         var useWallpaper = map is not null && side is (null or "wallpaper");
+        var preferCorners = side is null or "wallpaper";
         const double margin = 20, gap = 16, step = 16;
         var occupied = (reserved ?? []).ToList();
         if (occupied.Any(rect => !double.IsFinite(rect.X) || !double.IsFinite(rect.Y) || !double.IsFinite(rect.Width) || !double.IsFinite(rect.Height) || rect.Width < 0 || rect.Height < 0))
@@ -53,13 +54,19 @@ public static class WidgetLayout
             IEnumerable<double> order = side is null or "right" ? xs.OrderDescending() : side == "grid" ? xs.OrderBy(x => Math.Abs(x - (first + last) / 2)) : xs;
             Widget? placed = null;
             var bestScore = double.MaxValue;
-            for (var y = screen.Y + margin; y + height <= screen.Y + screen.Height - margin && (placed is null || useWallpaper); y += step)
+            for (var y = screen.Y + margin; y + height <= screen.Y + screen.Height - margin && (placed is null || preferCorners); y += step)
                 foreach (var x in order)
                     if (occupied.All(rect => x + width + gap <= rect.X || x >= rect.X + rect.Width + gap || y + height + gap <= rect.Y || y >= rect.Y + rect.Height + gap))
                     {
-                        var score = useWallpaper ? map!.Score(new(x, y, width, height)) + (y - screen.Y) * 0.000001 : 0;
+                        // Prefer the upper corners, then extend down the edges. Wallpaper
+                        // complexity can select a quieter corner without pulling cards to the center.
+                        var wallpaperCost = useWallpaper ? map!.Score(new(x, y, width, height)) : 0;
+                        var score = preferCorners
+                            ? (y - screen.Y - margin) / screen.Height + 4 * Math.Min(x - first, last - x) / screen.Width
+                                + 0.15 * (wallpaperCost / (1 + wallpaperCost))
+                            : 0;
                         if (score < bestScore) { placed = widget with { X = x, Y = y }; bestScore = score; }
-                        if (!useWallpaper) break;
+                        if (!preferCorners) break;
                     }
             if (placed is null) throw new ArgumentException("屏幕剩余空间不足，未改变布局；请缩小或移除一些组件。");
             arranged.Add(widget.Id, placed); occupied.Add(new(placed.X, placed.Y, width, height));

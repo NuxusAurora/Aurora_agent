@@ -11,6 +11,24 @@ internal static class CreationChecks
         var created = Actions.Apply(empty, new("create_widget", Document: doc), screen);
         check(created.Widgets.Single() is { Id: "custom-1", Kind: "custom", Document: not null } && empty.Widgets.Length == 0, "custom document creates immutable independent state");
         var second = Actions.Apply(created, new("create_widget", Document: doc with { Title = "计算器", Width = 400 }), screen);
+        check(second.Widgets.All(w => w.Y == screen.Y + 20) &&
+            second.Widgets.Any(w => w.X == screen.X + 20) &&
+            second.Widgets.Any(w => w.X + Actions.Size(w).Width == screen.X + screen.Width - 20),
+            "default creation uses both upper corners before the middle");
+        var cornerPair = second with { Widgets = second.Widgets.Select(w => w with { Document = doc }).ToArray() };
+        var edgeStack = WidgetLayout.Arrange(cornerPair with { Widgets = [.. cornerPair.Widgets, new("custom-3", "custom", 0, 0, Document: doc)] }, screen, null);
+        check(edgeStack.Widgets.All(w => w.X == screen.X + 20 || w.X + doc.Width == screen.X + screen.Width - 20) &&
+            edgeStack.Widgets.Count(w => w.Y == screen.Y + 20) == 2,
+            "third card extends down an edge while leaving the upper middle clear");
+        var blockedCorner = new ScreenArea(screen.X, screen.Y, 400, 250);
+        var fallback = WidgetLayout.Arrange(cornerPair, screen, null, [blockedCorner]);
+        check(fallback.Widgets.Any(w => w.X + doc.Width == screen.X + screen.Width - 20 && w.Y == screen.Y + 20) &&
+            fallback.Widgets.All(w => w.X >= blockedCorner.X + blockedCorner.Width + 16 || w.Y >= blockedCorner.Y + blockedCorner.Height + 16),
+            "blocked upper corner falls back without touching reserved content");
+        var centerQuiet = new WidgetLayoutMap(screen, 3, 1, [100, 0, 100]);
+        var cornerWallpaper = WidgetLayout.Arrange(cornerPair, screen, "wallpaper", [], centerQuiet);
+        check(cornerWallpaper.Widgets.All(w => w.Y == screen.Y + 20 && (w.X == screen.X + 20 || w.X + doc.Width == screen.X + screen.Width - 20)),
+            "quiet wallpaper center does not displace available upper corners");
         check(second.Widgets.Select(w => w.Id).SequenceEqual(["custom-1", "custom-2"]), "custom identities allocate smallest available index");
         Reject(() => Actions.Apply(second, new("create_widget", Target: "custom-1", Document: doc), screen), "custom identity collision rejects");
         var updated = Actions.Apply(second, new("update_widget", Target: "custom-1", Document: doc with { Html = "<p>新内容</p>", Height = 350 }), screen);
