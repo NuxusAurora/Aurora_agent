@@ -13,7 +13,7 @@ namespace ClearDesk.Desktop;
 // Explicit test entry only; exercises real controls with the existing bounded test planner.
 internal static class AgentVariantProbe
 {
-    internal static async Task RunAsync(string output, MainWindow main)
+    internal static async Task RunAsync(string output, MainWindow main, bool alignmentOnly = false)
     {
         Directory.CreateDirectory(output);
         try
@@ -32,6 +32,25 @@ internal static class AgentVariantProbe
                 using var stream = File.Create(Path.Combine(output, name + ".png")); encoder.Save(stream);
             }
             void Toggle() => main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, main.MarkToggle));
+            if (alignmentOnly)
+            {
+                async Task Check(string name)
+                {
+                    await Render(name);
+                    var bounds = main.ThinkingFeet.TransformToAncestor(main.ComposerGrid)
+                        .TransformBounds(new Rect(3.0096, 1, 25.9808, 22.5));
+                    var rowCenter = main.ComposerGrid.RowDefinitions[0].ActualHeight / 2;
+                    Require(Math.Abs(bounds.Top + bounds.Height / 2 - rowCenter) < 0.1, "Light 三角标志未垂直居中。");
+                    Require(main.MarkToggle.VerticalAlignment == VerticalAlignment.Center, "Light 按钮未居中。");
+                }
+                await Check("light-compact");
+                Toggle(); await Task.Delay(400); await Check("light-expanded");
+                main.SelectAgentVariant(AgentVariant.Pro, false); await Render();
+                Require(main.MarkAlignment.Y == 0, "Pro 标志产生偏移。");
+                main.SelectAgentVariant(AgentVariant.Light, false); await Check("light-return");
+                File.WriteAllText(Path.Combine(output, "summary.json"), "{\"light_mark_centered\":true,\"mode_return_centered\":true,\"pro_offset_zero\":true}");
+                main.Close(); Application.Current.Shutdown(0); return;
+            }
             int Rays() => main.ThinkingFeet.Children.OfType<UIElement>().Count(ray => ray.Visibility == Visibility.Visible);
             void UnclippedMark()
             {

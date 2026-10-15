@@ -42,6 +42,7 @@ public partial class MainWindow
         ProSend.Visibility = ProTaskStatus.Visibility = pro ? Visibility.Visible : Visibility.Collapsed;
         Grid.SetRow(MarkToggle, pro ? 2 : 0);
         MarkToggle.VerticalAlignment = VerticalAlignment.Center;
+        MarkAlignment.Y = pro ? 0 : 3.28125;
         Grid.SetColumn(Request, pro ? 0 : 1); Grid.SetColumnSpan(Request, pro ? 3 : 1);
         MarkToggle.ToolTip = pro ? "旋转一圈" : null;
         Request.AcceptsReturn = pro;

@@ -76,7 +76,7 @@ public partial class App : Application
         if (e.Args is ["--desktop-create-smoke", var createOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = DesktopCreationProbe.RunAsync(Path.GetFullPath(createOutput)); return; }
         if (e.Args is ["--desktop-organization-smoke", var organizationOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = DesktopOrganizationProbe.RunAsync(Path.GetFullPath(organizationOutput)); return; }
         var dockHitTest = e.Args.Length == 2 && e.Args[0] == "--dock-hit-smoke";
-        var variantTest = e.Args.Length == 2 && e.Args[0] == "--variant-smoke";
+        var variantTest = e.Args.Length == 2 && e.Args[0] is "--variant-smoke" or "--light-mark-smoke";
         var modeTest = e.Args.Length == 2 && e.Args[0] == "--mode-smoke";
         var typingTest = e.Args.Length == 2 && e.Args[0] == "--typing-smoke";
         var startupTest = e.Args.Length == 2 && e.Args[0] == "--startup-smoke";
@@ -285,7 +285,7 @@ public partial class App : Application
             else if (typingTest)
                 _ = TypingMotionProbe.RunAsync(Path.GetFullPath(e.Args[1]), window);
             else if (variantTest)
-                _ = AgentVariantProbe.RunAsync(Path.GetFullPath(e.Args[1]), window);
+                _ = AgentVariantProbe.RunAsync(Path.GetFullPath(e.Args[1]), window, e.Args[0] == "--light-mark-smoke");
             else if (messageTest && !connectionTest)
                 _ = e.Args[0] == "--message-close-smoke" ? MessageExpandProbe.RunCloseAsync(Path.GetFullPath(e.Args[1]), window) : MessageExpandProbe.RunAsync(Path.GetFullPath(e.Args[1]), window, controller, desktop);
             if (e.Args.Length == 2 && e.Args[0] == "--dock-interaction-smoke")
