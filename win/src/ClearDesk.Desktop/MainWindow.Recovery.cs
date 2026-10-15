@@ -21,7 +21,7 @@ public partial class MainWindow
     private void OpenRecovery()
     {
         if (_recoveryWindow is not null) { _recoveryWindow.Activate(); return; }
-        if (IsBusy || _connectionWindow is not null || _recovery is null || _reloadRecovery is null) { ShowExternalError("请等当前操作结束后再打开恢复。"); return; }
+        if (IsBusy || AnyRequestRunning || _connectionWindow is not null || _recovery is null || _reloadRecovery is null) { ShowExternalError("请等当前操作结束后再打开恢复。"); return; }
         try
         {
             var settings = GatewaySettings.Load(_recoveryDataRoot!);

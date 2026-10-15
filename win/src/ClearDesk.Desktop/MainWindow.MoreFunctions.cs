@@ -82,10 +82,10 @@ public partial class MainWindow
         if (MoreFunctionsMenu is null) return;
         RefreshWindowPin();
         RefreshToolApproval();
-        PersonalizationSettings.IsEnabled = _personalization is not null && !IsBusy && _connectionWindow is null && _personalizationWindow is null;
-        RecoverySettings.IsEnabled = RecoveryMenu.IsEnabled = _recovery is not null && !IsBusy && _connectionWindow is null;
+        PersonalizationSettings.IsEnabled = _personalization is not null && !IsBusy && !AnyRequestRunning && _connectionWindow is null && _personalizationWindow is null;
+        RecoverySettings.IsEnabled = RecoveryMenu.IsEnabled = _recovery is not null && !IsBusy && !AnyRequestRunning && _connectionWindow is null;
         RestartApplication.IsEnabled = _restartApplication is not null && !_recoveryOpen && _updateWindow is null && !_applicationActionPending;
-        UpdateApplication.IsEnabled = _createUpdateWindow is not null && !IsBusy && _connectionWindow is null;
+        UpdateApplication.IsEnabled = _createUpdateWindow is not null && !IsBusy && !AnyRequestRunning && _connectionWindow is null;
     }
     private void MoreFunctions_OnClick(object sender, RoutedEventArgs e)
     {
@@ -109,7 +109,7 @@ public partial class MainWindow
     }
     private void UpdateApplication_OnClick(object sender, RoutedEventArgs e)
     {
-        if (IsBusy || _connectionWindow is not null || _createUpdateWindow is null) return;
+        if (IsBusy || AnyRequestRunning || _connectionWindow is not null || _createUpdateWindow is null) return;
         if (_updateWindow is not null) { _updateWindow.Activate(); return; }
         try
         {

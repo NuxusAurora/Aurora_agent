@@ -10,8 +10,9 @@ public sealed class GatewayPlanner : IPlanner
     private readonly GatewayClient _client;
     private readonly Func<AgentVariant> _variant;
     private readonly PlannerConversation _conversation;
-    private readonly UserMemoryStore _memory;
-    private readonly SoulStore _soul;
+    private UserMemoryStore _memory;
+    private SoulStore _soul;
+    private Func<string>? _projectContext;
     private readonly Func<string>? _icons;
     private readonly Func<string>? _looks;
     private readonly Func<string[]>? _dockIds;
@@ -42,6 +43,9 @@ public sealed class GatewayPlanner : IPlanner
         _timeout = timeout ?? (tools is null ? TimeSpan.FromSeconds(105) : TimeSpan.FromMinutes(45));
     }
     public string ConversationWarning => string.Join("\n", new[] { _conversation.Warning, _memory.Warning, _soul.Warning, _tasks.Warning, _checkpointWarning }.Where(value => value.Length != 0));
+    internal void BindProjectContext(Func<string> context, UserMemoryStore memory, SoulStore soul)
+    { _projectContext = context; _memory = memory; _soul = soul; }
+    internal bool LastGoalComplete => _goalComplete;
     public string TaskStatus => _tasks.Describe() + ((_tools as INativeLocalToolRuntime)?.WorkContext is { Length: > 0 } context ? "\n" + context : "");
     public bool CanSteerWork => _variant() == AgentVariant.Pro && (_tools as INativeLocalToolRuntime)?.WorkContext.Length > 0 && _tasks.Current?.Status is not ("completed" or "cancelled");
     public void PauseTask() { _stopReason = "paused"; _tasks.Set("paused", "任务已暂停，已完成的外部操作可能保留。"); (_tools as INativeLocalToolRuntime)?.SetWorkStatus("paused"); }
@@ -132,6 +136,7 @@ public sealed class GatewayPlanner : IPlanner
             {
                 timeout.Token.ThrowIfCancellationRequested();
                 var context = _conversation.Describe();
+                if (_projectContext is not null) context += "\n" + _projectContext();
                 var taskContext = _tasks.Context();
                 context += "\n" + taskContext;
                 if (input.WorkToolsAvailable) context += "\n" + ((_tools as INativeLocalToolRuntime)?.WorkContext ?? "");

@@ -29,12 +29,12 @@ public partial class MainWindow
     private void RefreshGatewayConnection()
     {
         if (TokenSettings is null || TokenSettingsMenu is null) return;
-        TokenSettings.IsEnabled = TokenSettingsMenu.IsEnabled = _createConnectionPlanner is not null && !IsBusy;
+        TokenSettings.IsEnabled = TokenSettingsMenu.IsEnabled = _createConnectionPlanner is not null && !IsBusy && !AnyRequestRunning;
     }
     private void TokenSettings_OnClick(object sender, RoutedEventArgs e) => OpenGatewayConnection();
     internal GatewayConnectionWindow? OpenGatewayConnection(bool startLogin = false)
     {
-        if (IsBusy || _messageClosed || _gatewayDataRoot is null || _createConnectionPlanner is null) return null;
+        if (IsBusy || AnyRequestRunning || _messageClosed || _gatewayDataRoot is null || _createConnectionPlanner is null) return null;
         if (_connectionWindow is not null) { _connectionWindow.Activate(); return _connectionWindow; }
         GatewaySettings? settings = null;
         var error = "";
@@ -48,13 +48,16 @@ public partial class MainWindow
     }
     internal void ApplyGatewayConnection(GatewaySettings? settings)
     {
-        if (IsBusy || _messageClosed || _gatewayDataRoot is null || _createConnectionPlanner is null)
+        if (IsBusy || AnyRequestRunning || _messageClosed || _gatewayDataRoot is null || _createConnectionPlanner is null)
             throw new InvalidOperationException("请等当前请求结束后再更换连接。");
         // Construct first, commit credentials second, publish the planner last.
         // Failed validation/storage never changes the active planner.
-        var planner = _createConnectionPlanner(settings);
+        var planner = _projectHub is null ? _createConnectionPlanner(settings) : null;
+        using var connections = _proProjectHub?.PrepareConnection(settings);
         GatewaySettings.Save(_gatewayDataRoot, settings);
-        _planner = planner;
+        if (connections is not null) connections.Publish();
+        if (planner is not null) _planner = planner;
+        _profileConnection = settings; _profileConnectionLoaded = true;
         ApplyPersonalization(settings?.Username);
         ResetTokenReminder();
         ClearFeedback(); ShowConversationWarning();

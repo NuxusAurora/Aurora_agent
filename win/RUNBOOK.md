@@ -1,5 +1,7 @@
 # 运行说明
 
+- Pro多项目/多对话、附件及头像设置入口与`--project-smoke`见[项目对话](docs/plans/project-conversations.md)。配置仍在应用根，Pro会话在`pro/conversations/<ID>/`，工作文件使用用户选择的真实项目目录。
+
 - Light/Pro独立数据、角色与验证入口见[模式隔离](docs/light-pro-isolation.md)。新数据分别在`%LOCALAPPDATA%/ClearDesk/light/`和`pro/`，旧根目录数据保留。
 
 <!-- aurora-pro-work:start -->

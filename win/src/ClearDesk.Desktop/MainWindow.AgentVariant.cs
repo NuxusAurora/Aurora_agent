@@ -43,7 +43,7 @@ public partial class MainWindow
         CompleteStartupMotion(false);
         DismissStartupWelcome();
         if (target == SelectedVariant) return;
-        if (IsBusy) { RefreshAgentVariant(); return; }
+        if (IsBusy || AnyRequestRunning) { RefreshAgentVariant(); return; }
         try
         {
             var publishMode = PrepareAgentMode(target);
@@ -80,7 +80,7 @@ public partial class MainWindow
     {
         LightVariant.IsChecked = SelectedVariant == AgentVariant.Light;
         ProVariant.IsChecked = SelectedVariant == AgentVariant.Pro;
-        LightVariant.IsEnabled = ProVariant.IsEnabled = !IsBusy;
+        LightVariant.IsEnabled = ProVariant.IsEnabled = !IsBusy && !AnyRequestRunning;
         RefreshGatewayConnection();
         RefreshMoreFunctions();
         // The request clock takes priority; no delayed switch callback may restore it.

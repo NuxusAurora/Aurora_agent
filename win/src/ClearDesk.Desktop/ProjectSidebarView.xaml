@@ -1,0 +1,74 @@
+<UserControl x:Class="ClearDesk.Desktop.ProjectSidebarView"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Background="#151515" Foreground="#ECECEC" FontFamily="Segoe UI, Microsoft YaHei UI">
+ <UserControl.Resources>
+  <Style x:Key="SidebarRow" TargetType="Button">
+   <Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="#ECECEC"/>
+   <Setter Property="BorderThickness" Value="0"/><Setter Property="Padding" Value="8,6"/>
+   <Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border x:Name="Surface" Background="{TemplateBinding Background}" CornerRadius="5" BorderThickness="1" BorderBrush="Transparent" Padding="{TemplateBinding Padding}">
+     <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+    </Border><ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="#292929"/></Trigger>
+     <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="#A5A5A5"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="ProjectFolder" TargetType="Expander">
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Expander">
+    <Grid>
+     <Grid.RowDefinitions><RowDefinition Height="30"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+     <Grid>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <ToggleButton x:Name="ExpandToggle" IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" Foreground="#AAAAAA" Background="Transparent" BorderThickness="0" Content="›" FontSize="17" AutomationProperties.Name="展开或折叠项目">
+       <ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border Background="Transparent"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border></ControlTemplate></ToggleButton.Template>
+      </ToggleButton>
+      <ContentPresenter Grid.Column="1" ContentSource="Header" VerticalAlignment="Center" HorizontalAlignment="Stretch"/>
+     </Grid>
+     <ContentPresenter x:Name="Contents" Grid.Row="1" ContentSource="Content" Visibility="Collapsed"/>
+    </Grid>
+    <ControlTemplate.Triggers><Trigger Property="IsExpanded" Value="True"><Setter TargetName="Contents" Property="Visibility" Value="Visible"/><Setter TargetName="ExpandToggle" Property="Content" Value="⌄"/></Trigger></ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+ </UserControl.Resources>
+ <Grid>
+  <Grid.ColumnDefinitions><ColumnDefinition Width="44"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+  <Border Background="#101010" BorderBrush="#262626" BorderThickness="0,0,1,0">
+   <DockPanel LastChildFill="False">
+    <TextBlock DockPanel.Dock="Top" Text="A" FontSize="17" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,16,0,0"/>
+    <Button x:Name="AvatarButton" DockPanel.Dock="Bottom" Style="{StaticResource SidebarRow}" Padding="0" Width="34" Height="34" Margin="5,0,5,12" Click="Avatar_OnClick" AutomationProperties.Name="账号菜单">
+     <Border Background="#168F7F" CornerRadius="16" Width="28" Height="28"><TextBlock x:Name="AvatarLetters" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="10" Text="A"/></Border>
+    </Button>
+   </DockPanel>
+  </Border>
+  <DockPanel Grid.Column="1" Margin="8,12,8,8" LastChildFill="True">
+   <TextBlock DockPanel.Dock="Top" Text="Aurora" FontSize="15" FontWeight="SemiBold" Margin="8,5,0,16"/>
+   <Button DockPanel.Dock="Top" Content="新对话" Style="{StaticResource SidebarRow}" Height="34" Margin="0,0,0,14" Click="NewChat_OnClick" AutomationProperties.Name="新建对话"/>
+   <Grid DockPanel.Dock="Top" Height="30" Margin="0,0,0,4">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="30"/></Grid.ColumnDefinitions>
+    <TextBlock Text="项目" Foreground="#ABABAB" FontSize="12" VerticalAlignment="Center" Margin="8,0,0,0"/>
+    <Button x:Name="AddProjectButton" Grid.Column="1" Content="+" FontSize="18" Padding="0" Style="{StaticResource SidebarRow}" Click="AddProject_OnClick" AutomationProperties.Name="创建项目文件夹"/>
+   </Grid>
+   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel x:Name="FolderItems"/>
+   </ScrollViewer>
+  </DockPanel>
+  <Popup x:Name="AccountPopup" PlacementTarget="{Binding ElementName=AvatarButton}" Placement="Right" HorizontalOffset="8" VerticalOffset="-240" StaysOpen="False" AllowsTransparency="True">
+   <Border Background="#292929" BorderBrush="#454545" BorderThickness="1" CornerRadius="14" Padding="12" Width="280">
+    <StackPanel>
+     <TextBlock x:Name="AccountName" Text="用户" FontSize="16" FontWeight="SemiBold" Margin="10,4,0,4"/>
+     <TextBlock x:Name="AccountIdentity" Text="未登录" Foreground="#AAAAAA" FontSize="12" Margin="10,0,0,12" TextTrimming="CharacterEllipsis"/>
+     <Border Height="1" Background="#414141" Margin="2,0,2,6"/>
+     <Button x:Name="QuotaButton" Style="{StaticResource SidebarRow}" Click="Quota_OnClick" Height="38">
+      <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="剩余额度"/><TextBlock x:Name="QuotaText" Grid.Column="1" Text="尚未读取" Foreground="#B5B5B5"/></Grid>
+     </Button>
+     <Button x:Name="SettingsButton" Content="设置" Style="{StaticResource SidebarRow}" Height="38" Click="Settings_OnClick"/>
+     <Border Height="1" Background="#414141" Margin="2,6,2,6"/>
+     <Button x:Name="AccountAction" Content="登录" Style="{StaticResource SidebarRow}" Height="38" Click="Account_OnClick"/>
+    </StackPanel>
+   </Border>
+  </Popup>
+ </Grid>
+</UserControl>

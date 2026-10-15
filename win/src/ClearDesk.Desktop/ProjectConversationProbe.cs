@@ -1,0 +1,116 @@
+using System.IO;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using ClearDesk.Core;
+
+namespace ClearDesk.Desktop;
+
+// Isolated real WPF surface; no account, provider, desktop operations or user data.
+internal static class ProjectConversationProbe
+{
+    internal static async Task RunAsync(string output)
+    {
+        Directory.CreateDirectory(output); var checks = new List<string>(); var exit = 0;
+        void Check(bool condition, string label) { if (!condition) throw new InvalidOperationException(label); checks.Add(label); }
+        var area = SystemParameters.WorkArea; var screen = new ScreenArea(area.Left, area.Top, area.Width, area.Height);
+        var data = Path.Combine(output, "data"); var layer = new DesktopLayer();
+        using var host = new WidgetHost(new TestMusicViewSource(), layer);
+        var controller = new DesktopController(DesktopState.Initial, screen, new StateStore(data, screen), host, new NoExternal());
+        var planners = new Dictionary<string, WaitingPlanner>();
+        using var hub = new ProjectConversationHub(AgentModePaths.DataRoot(data, AgentVariant.Pro), Path.Combine(output, "Alpha"), controller, screen, null,
+            (session, _) => { var planner = new WaitingPlanner(); planners[session.Definition.Id] = planner; return new(planner); });
+        var main = new MainWindow(controller, host, new WaitingPlanner(), screen, "", new(data));
+        main.PreviewTextInput += (_, e) => e.Handled = true; main.PreviewKeyDown += (_, e) => e.Handled = true;
+        try
+        {
+            main.BindAgentModes(data, _ => new WaitingPlanner());
+            main.BindProWindowSize(new(data, "pro-chat")); main.BindWindowPin(new(data));
+            main.BindPersonalization(new(data), "jacky"); main.BindProjectConversations(hub);
+            main.Show(); layer.AttachStandalone(main, main.Left, main.Top, main.PresentedHeight);
+            main.BindSurfaceResize((width, height, x, y) => layer.ResizeSurface(main, width, height, x, y));
+            main.BindVariantHost(standalone => layer.SetStandalone(main, standalone));
+            main.SelectAgentVariant(AgentVariant.Pro, false); await Render(main);
+            var first = hub.Active;
+            main.Request.Text = "Alpha 草稿";
+            hub.NewChat(first.Project.Id); var sibling = hub.Active;
+            hub.AddProject("Beta", Path.Combine(output, "Beta")); var second = hub.Active;
+            hub.NewChat(second.Project.Id); hub.Select(first.Definition.Id); await Render(main);
+            Check(main.Request.Text == "Alpha 草稿" && hub.Store.Projects.Count == 2 && hub.Store.Chats.Count == 4,
+                "two real projects and four conversations render with selected draft restored");
+            Check(main.LegacySidebar.Visibility == Visibility.Collapsed && main.ProjectBrowser.IsVisible && !main.MoreFunctions.IsVisible && main.AttachFiles.IsVisible,
+                "production sidebar replaces legacy controls, plus is visible and duplicate settings entry is absent");
+            var attachment = Path.Combine(first.Project.Directory, "bubble_sort.py"); File.WriteAllText(attachment, "# fixture");
+            first.AddAttachment(attachment); await Render(main);
+            Check(main.AttachmentItems.Items.Count == 1 && main.AttachmentItems.IsVisible, "local attachment appears only in owning composer");
+            main.Request.Text = "用 Python 写冒泡排序"; var run1 = main.RunRequestAsync(main.Request.Text);
+            await planners[first.Definition.Id].Started.Task;
+            hub.Select(second.Definition.Id); await Render(main);
+            Check(main.Request.Text.Length == 0 && main.AttachmentItems.Items.Count == 0, "switching does not copy draft or attachments");
+            main.Request.Text = "检查项目文件"; var run2 = main.RunRequestAsync(main.Request.Text);
+            await planners[second.Definition.Id].Started.Task; await Render(main);
+            Check(first.IsBusy && second.IsBusy && !run1.IsCompleted && !run2.IsCompleted, "two real requests stay pending through view switching");
+            Check(Descendants(main.ProjectBrowser).OfType<Button>().Count(button => System.Windows.Automation.AutomationProperties.GetHelpText(button) == "正在运行") == 2,
+                "exactly the two live conversation rows show running indicators");
+            Capture(main.WindowClientArea, Path.Combine(output, "projects-running.png"));
+            main.ProjectBrowser.AvatarButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Render(main);
+            Check(main.ProjectBrowser.AccountPopup.IsOpen && main.ProjectBrowser.AccountName.Text == "jacky", "avatar opens real configured nickname and account menu");
+            Capture((FrameworkElement)main.ProjectBrowser.AccountPopup.Child, Path.Combine(output, "avatar-menu.png"));
+            main.ProjectBrowser.SettingsButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Render(main);
+            Check(main.MoreFunctionsMenu.IsOpen && !main.ProjectBrowser.AccountPopup.IsOpen && main.MoreFunctionsMenu.PlacementTarget == main.ProjectBrowser.AvatarButton,
+                "avatar settings opens existing functional settings menu");
+            Capture(main.MoreFunctionsMenu, Path.Combine(output, "settings-menu.png")); main.MoreFunctionsMenu.IsOpen = false;
+            planners[first.Definition.Id].Complete.SetResult("Python 源码已返回到 Alpha 对话。"); await run1; await Render(main);
+            Check(!first.IsBusy && second.IsBusy && !main.ChatHistory.Any(message => message.Text.Contains("Python 源码已返回")), "background completion never appears in selected other conversation");
+            await main.RunRequestAsync("取消"); await run2; await Render(main);
+            hub.Select(first.Definition.Id); await Render(main);
+            Check(main.ChatHistory.Any(message => message.Text.Contains("Python 源码已返回")) && !hub.AnyBusy, "returning shows owning result and stops only completed indicators");
+            main.Request.Text = "Pro 独立草稿"; main.SelectAgentVariant(AgentVariant.Light, false); await Render(main);
+            Check(main.Request.Text.Length == 0 && !main.ChatHistory.Any(message => message.Text.Contains("Python 源码已返回")) && !main.AttachFiles.IsVisible,
+                "Light retains independent input and transcript with no Pro attachment control");
+            main.Request.Text = "Light 独立草稿"; main.SelectAgentVariant(AgentVariant.Pro, false); await Render(main);
+            Check(main.Request.Text == "Pro 独立草稿" && main.ChatHistory.Any(message => message.Text.Contains("Python 源码已返回")), "Pro restores selected session across mode round trip");
+            main.Width = 620; main.Height = 460; await Render(main);
+            Check(!main.ProSidebar.IsVisible && main.MoreFunctions.IsVisible && main.AttachFiles.IsVisible, "narrow Pro keeps accessible settings fallback and attachment action");
+            var send = main.ProSend.TransformToAncestor(main.WindowClientArea).TransformBounds(new Rect(main.ProSend.RenderSize));
+            Check(new Rect(main.WindowClientArea.RenderSize).Contains(send), "small native window retains send control inside client area");
+            Capture(main.WindowClientArea, Path.Combine(output, "projects-narrow.png"));
+            hub.Select(sibling.Definition.Id); await Render(main);
+            var pending = main.RunRequestAsync("退出时停止当前会话"); await planners[sibling.Definition.Id].Started.Task;
+            var closed = new TaskCompletionSource(); main.Closed += (_, _) => closed.TrySetResult(); main.Close();
+            await closed.Task.WaitAsync(TimeSpan.FromSeconds(5)); await pending;
+            Check(!sibling.IsBusy, "explicit application close waits for all session cancellation before disposing services");
+        }
+        catch (Exception error) { exit = 1; checks.Add(error.ToString()); }
+        finally
+        {
+            File.WriteAllText(Path.Combine(output, "project-checks.json"), JsonSerializer.Serialize(new { passed = exit == 0, checks }, new JsonSerializerOptions { WriteIndented = true }));
+            await hub.StopAsync(); main.Close(); Application.Current.Shutdown(exit);
+        }
+    }
+    private static async Task Render(MainWindow main)
+    { await Task.Delay(100); await main.Dispatcher.InvokeAsync(main.UpdateLayout, DispatcherPriority.ApplicationIdle); }
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        { var child = VisualTreeHelper.GetChild(root, i); yield return child; foreach (var nested in Descendants(child)) yield return nested; }
+    }
+    private static void Capture(FrameworkElement control, string path)
+    {
+        control.UpdateLayout(); var image = new RenderTargetBitmap((int)Math.Ceiling(control.ActualWidth), (int)Math.Ceiling(control.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+        var visual = new DrawingVisual(); using (var drawing = visual.RenderOpen()) drawing.DrawRectangle(new VisualBrush(control), null, new Rect(control.RenderSize));
+        image.Render(visual); var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image)); using var file = File.Create(path); encoder.Save(file);
+    }
+    private sealed class NoExternal : IExternalActions
+    { public Task<string> ExecuteAsync(DesktopAction action, DesktopState state, ScreenArea screen, CancellationToken cancellation) => throw new InvalidOperationException("No desktop operations in project probe."); }
+    private sealed class WaitingPlanner : IPlanner
+    {
+        internal TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource<string> Complete { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public async Task<ActionPlan> PlanAsync(string text, DesktopState state, ScreenArea screen, CancellationToken cancellation)
+        { Started.TrySetResult(); return new(await Complete.Task.WaitAsync(cancellation), []); }
+    }
+}

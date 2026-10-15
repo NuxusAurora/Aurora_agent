@@ -23,7 +23,7 @@ public partial class MainWindow
     }
     private void ShowConversationWarning()
     {
-        var warnings = new[] { _chatStore?.Warning ?? "", _planner.ConversationWarning }.Where(text => text.Length > 0);
+        var warnings = new[] { _chatStore?.Warning ?? "", _projectHub?.Active.StorageWarning ?? "", _planner.ConversationWarning }.Where(text => text.Length > 0);
         var text = string.Join(" ", warnings);
         if (text.Length > 0 && !_fullFeedback.Contains(text, StringComparison.Ordinal))
             ShowFeedback(_fullFeedback.Length > 0 ? _fullFeedback + " " + text : text);
@@ -32,6 +32,10 @@ public partial class MainWindow
     private void RecordChat(string speaker, string text)
     {
         if (_messageClosed || string.IsNullOrWhiteSpace(text)) return;
+        if (_projectHub is not null)
+        {
+            _projectHub.Active.Append(speaker == "你" ? UserDisplayName : speaker, text, speaker == "你"); return;
+        }
         if (speaker == "Aurora") EndActivity();
         // Preserve a reader's position when they are browsing older messages.
         _historyScrollToEnd |= !_historyExpanded || HistoryScroll.ScrollableHeight - HistoryScroll.VerticalOffset < 24;

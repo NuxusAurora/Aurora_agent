@@ -17,10 +17,10 @@ public sealed class WorkWorkspace
     private readonly OfficeEngine _office = new();
     private WorkSnapshot? _current;
     public string WorkspaceRoot { get; }
-    public WorkWorkspace(string dataRoot)
+    public WorkWorkspace(string dataRoot, string? workspaceRoot = null)
     {
         _dataRoot = Path.GetFullPath(Path.Combine(dataRoot, "work-tasks"));
-        WorkspaceRoot = Path.GetFullPath(Path.Combine(dataRoot, "agent-workspace"));
+        WorkspaceRoot = Path.GetFullPath(workspaceRoot ?? Path.Combine(dataRoot, "agent-workspace"));
     }
     public WorkSnapshot? Snapshot => Clone(Volatile.Read(ref _current));
     public void Bind(string id, string goal)

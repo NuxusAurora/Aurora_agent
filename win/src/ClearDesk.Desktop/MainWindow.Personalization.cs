@@ -33,12 +33,12 @@ public partial class MainWindow
     }
     private void Personalization_OnClick(object sender, RoutedEventArgs e)
     {
-        if (_personalization is null || IsBusy || _messageClosed) return;
+        if (_personalization is null || IsBusy || AnyRequestRunning || _messageClosed) return;
         if (_personalizationWindow is not null) { _personalizationWindow.Activate(); return; }
         var login = _loginName;
         var dialog = new PersonalizationWindow(login, _personalization.For(login), (nickname, color) =>
         {
-            if (IsBusy || _messageClosed || _loginName != login) throw new InvalidOperationException("当前连接或任务已变化，请重新打开个性化。");
+            if (IsBusy || AnyRequestRunning || _messageClosed || _loginName != login) throw new InvalidOperationException("当前连接或任务已变化，请重新打开个性化。");
             _personalization.Save(login, nickname, color); ApplyPersonalization(login);
         }) { Owner = this };
         _personalizationWindow = dialog;

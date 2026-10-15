@@ -29,10 +29,12 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
     private readonly HttpClient _http;
     private readonly HttpClient _wallhavenHttp;
     private readonly CancellationTokenSource _closing = new();
-    private readonly SemaphoreSlim _execution = new(1);
+    private readonly SemaphoreSlim _execution;
     private readonly SemaphoreSlim _requests = new(1);
     private bool _disposed;
+    private readonly string? _approvalContext;
     public string Workspace => _paths.Workspace;
+    public static string ValidateProjectWorkspace(string directory, IEnumerable<string> protectedRoots) => ToolPaths.ProjectWorkspace(directory, protectedRoots);
     public string WorkspaceRoot => Workspace;
     public bool DesktopCreationAvailable => _wallpaper is not null;
     public bool DesktopOrganizationAvailable => _organization is not null;
@@ -63,9 +65,11 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
         }
     }
     public NativeToolRuntime(string dataRoot, Func<ToolApproval, CancellationToken, Task<bool>>? approve = null,
-        IDesktopToolAdapter? desktop = null, IEnumerable<string>? protectedRoots = null, HttpMessageHandler? webHandler = null, IWallpaperAdapter? wallpaper = null, RecoveryJournal? recovery = null, IBrowserToolAdapter? browser = null, IDesktopOrganizationAdapter? organization = null, ToolApprovalPolicy? approvalPolicy = null, Aurora.Work.WorkWorkspace? work = null)
+        IDesktopToolAdapter? desktop = null, IEnumerable<string>? protectedRoots = null, HttpMessageHandler? webHandler = null, IWallpaperAdapter? wallpaper = null, RecoveryJournal? recovery = null, IBrowserToolAdapter? browser = null, IDesktopOrganizationAdapter? organization = null, ToolApprovalPolicy? approvalPolicy = null, Aurora.Work.WorkWorkspace? work = null,
+        string? workspaceRoot = null, string? approvalContext = null, SemaphoreSlim? executionGate = null)
     {
-        _paths = new(dataRoot, protectedRoots); _approve = approve; _desktop = desktop; _wallpaper = wallpaper; _recovery = recovery; _browser = browser;
+        _paths = new(dataRoot, protectedRoots, workspaceRoot); _approvalContext = approvalContext; _execution = executionGate ?? new(1);
+        _approve = approve; _desktop = desktop; _wallpaper = wallpaper; _recovery = recovery; _browser = browser;
         _organization = organization;
         _work = work;
         if (work is not null && !string.Equals(work.WorkspaceRoot, _paths.Workspace, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
@@ -108,7 +112,7 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
                 var risk = _approvalPolicy is not null ? ToolApprovalPolicy.SevereRisk(call.Name, arguments, details, path) : "";
                 if (_approvalPolicy?.Enabled == true && call.Name == "run_shell" && risk.Length == 0)
                     risk = await ShellRiskInspection.InspectAsync(path!, arguments.GetProperty("script").GetString()!, token);
-                var operation = new ToolApproval(userRequest, call.Name, details, risk);
+                var operation = new ToolApproval(userRequest, call.Name, details, risk, _approvalContext);
                 var allowed = _approvalPolicy is not null
                     ? await _approvalPolicy.ApproveAsync(operation, needsApproval, _approve, token)
                     : _approve is not null && await _approve(operation, token);
@@ -203,11 +207,19 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
     { _work!.Export(id, _paths.Resolve(path), token); return JsonSerializer.Serialize(new { path, sha256 = Aurora.Work.OfficeEngine.Hash(path), saved = true }); }
     public async Task ExportFromWindowAsync(string id, string destination, CancellationToken token)
     {
-        var path = _paths.Resolve(destination);
-        var goal = _work?.Snapshot?.Goal ?? throw new InvalidOperationException("没有工作成果。");
-        if (_approve is null || !await _approve(new(goal, "另存成果", "实际路径：" + path + "\n成果：" + id + "\n不覆盖已有文件。"), token))
-            throw new InvalidOperationException("未批准另存，未写入文件。");
-        _work.Export(id, _paths.Resolve(path), token);
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token, _closing.Token);
+        var cancellation = lifetime.Token;
+        await _execution.WaitAsync(cancellation);
+        try
+        {
+            var path = _paths.Resolve(destination);
+            var goal = _work?.Snapshot?.Goal ?? throw new InvalidOperationException("没有工作成果。");
+            if (_approve is null || !await _approve(new(goal, "另存成果", "实际路径：" + path + "\n成果：" + id + "\n不覆盖已有文件。", Context: _approvalContext), cancellation))
+                throw new InvalidOperationException("未批准另存，未写入文件。");
+            cancellation.ThrowIfCancellationRequested();
+            _work.Export(id, _paths.Resolve(path), cancellation);
+        }
+        finally { _execution.Release(); }
     }
     public void Dispose()
     {

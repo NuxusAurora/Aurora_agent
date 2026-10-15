@@ -4,14 +4,31 @@ internal sealed class ToolPaths
 {
     internal string Workspace { get; }
     private readonly string[] _protected;
-    internal ToolPaths(string dataRoot, IEnumerable<string>? protectedRoots)
+    internal ToolPaths(string dataRoot, IEnumerable<string>? protectedRoots, string? workspaceRoot = null)
     {
-        Workspace = Path.GetFullPath(Path.Combine(dataRoot, "agent-workspace"));
         _protected = new[] { Path.GetFullPath(dataRoot), AppContext.BaseDirectory,
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".ssh"),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex") }
             .Concat(protectedRoots ?? []).Where(path => !string.IsNullOrWhiteSpace(path)).Select(Path.GetFullPath).ToArray();
+        Workspace = workspaceRoot is null ? Path.GetFullPath(Path.Combine(dataRoot, "agent-workspace")) :
+            ProjectWorkspace(workspaceRoot, _protected);
         CheckLinks(Workspace); Directory.CreateDirectory(Workspace);
+    }
+    internal static string ProjectWorkspace(string path, IEnumerable<string> protectedRoots)
+    {
+        if (!Path.IsPathFullyQualified(path) || path.StartsWith("\\\\", StringComparison.Ordinal)) throw new ArgumentException("请选择本地完整项目目录。");
+        path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        if (path.Equals(Path.TrimEndingDirectorySeparator(Path.GetPathRoot(path)!), StringComparison.OrdinalIgnoreCase))
+            throw new UnauthorizedAccessException("不能将整个磁盘作为自动批准的项目目录。");
+        var sensitive = new[] { Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            AppContext.BaseDirectory,
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".ssh"),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex") }
+            .Concat(protectedRoots).Where(root => !string.IsNullOrWhiteSpace(root)).Select(Path.GetFullPath);
+        if (sensitive.Any(root => Inside(path, root) || Inside(root, path)))
+            throw new UnauthorizedAccessException("项目目录不能覆盖Aurora配置、程序、系统或凭据目录。");
+        CheckLinks(path); return path;
     }
     internal string Resolve(string value)
     {

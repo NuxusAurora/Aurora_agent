@@ -22,7 +22,7 @@ public partial class MainWindow : Window
     private TaskCompletionSource? _markSettled;
     private ClockGroup? _markClock;
     private IEnumerable<ScaleTransform> MarkScales => [TopFootScale, RightFootScale, LeftFootScale, UpperRightRayScale, BottomRayScale, UpperLeftRayScale, CenterScale];
-    internal bool IsBusy => _request is not null || _recoveryOpen;
+    internal bool IsBusy => _request is not null || (_projectHub?.Active.IsBusy ?? false) || _recoveryOpen;
     internal bool IsThinking { get; private set; }
     internal void ShowExternalError(string text) { ShowFeedback(text); RecordChat("Aurora", text); }
     public MainWindow(DesktopController controller, WidgetHost host, IPlanner planner, ScreenArea screen, string warning, AgentVariantPreferences? variants = null, ChatHistoryStore? history = null)
@@ -44,6 +44,12 @@ public partial class MainWindow : Window
         Closed += (_, _) => { CloseMessageExpansion(); ResetMark(); };
         Closing += (_, args) =>
         {
+            if (_projectHub is not null)
+            {
+                if (_projectHub.AnyBusy && !_closingProjectSessions) { args.Cancel = true; _ = CloseProjectSessionsAsync(); return; }
+                try { _projectHub.Active.Draft = Request.Text; _projectHub.Active.SaveDraft(); }
+                catch (Exception error) { args.Cancel = true; ShowExternalError(error.Message); return; }
+            }
             if (_recoveryWindow is not null) { args.Cancel = true; _closeAfterRecovery = true; _recoveryWindow.Close(); return; }
             if (_request is null) return;
             args.Cancel = true; _closeAfterRequest = true; _request.Cancel();
@@ -61,6 +67,7 @@ public partial class MainWindow : Window
         => await RunRequestAsync(text, true);
     private async Task<(ActionPlan? Plan, ExecutionReport? Report)> RunRequestAsync(string text, bool recordUser)
     {
+        if (_projectHub is not null) return await RunProjectRequestAsync(text);
         RecordIdleHintActivity();
         CompleteStartupMotion(false);
         DismissStartupWelcome();

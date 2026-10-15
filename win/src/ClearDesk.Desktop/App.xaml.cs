@@ -14,6 +14,9 @@ public partial class App : Application
     private System.Net.Http.HttpClient? _gatewayHttp;
     private BrowserTools? _browserTools;
     private readonly Dictionary<AgentVariant, Aurora.Tools.NativeToolRuntime> _modeTools = [];
+    private ProjectConversationHub? _projectConversations;
+    private readonly SemaphoreSlim _conversationTools = new(1);
+    private readonly SemaphoreSlim _approvalQueue = new(1);
     private ToolApprovalWindow? _toolApproval;
     private Aurora.Tools.ToolApprovalPolicy? _toolApprovalPolicy;
     private Aurora.Recovery.RecoveryJournal? _recovery;
@@ -29,13 +32,24 @@ public partial class App : Application
     }
     private async Task<bool> ApproveToolAsync(Aurora.Tools.ToolApproval approval, CancellationToken cancellation)
     {
-        var dialog = await Dispatcher.InvokeAsync(() =>
+        await _approvalQueue.WaitAsync(cancellation);
+        try
         {
-            cancellation.ThrowIfCancellationRequested();
-            var window = new ToolApprovalWindow(approval, cancellation); _toolApproval = window; window.Show(); return window;
-        });
-        try { return await dialog.Result; }
-        finally { await Dispatcher.InvokeAsync(() => { if (ReferenceEquals(_toolApproval, dialog)) _toolApproval = null; }); }
+            var dialog = await Dispatcher.InvokeAsync(() =>
+            {
+                cancellation.ThrowIfCancellationRequested();
+                var window = new ToolApprovalWindow(approval, cancellation);
+                if (approval.Context is { } id && _projectConversations is { } hub)
+                {
+                    var session = hub.Get(id);
+                    window.Title = "Aurora · " + session.Project.Name + " / " + session.Definition.Title;
+                }
+                _toolApproval = window; window.Show(); return window;
+            });
+            try { return await dialog.Result; }
+            finally { await Dispatcher.InvokeAsync(() => { if (ReferenceEquals(_toolApproval, dialog)) _toolApproval = null; }); }
+        }
+        finally { _approvalQueue.Release(); }
     }
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -52,6 +66,7 @@ public partial class App : Application
         if (e.Args is ["--agent-interaction-smoke", var interactionOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = AgentInteractionProbe.RunAsync(Path.GetFullPath(interactionOutput)); return; }
         if (e.Args is ["--taskbar-smoke", var taskbarOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = TaskbarAvoidanceProbe.RunAsync(Path.GetFullPath(taskbarOutput)); return; }
         if (e.Args is ["--work-smoke", var workOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = WorkWindowProbe.RunAsync(Path.GetFullPath(workOutput)); return; }
+        if (e.Args is ["--project-smoke", var projectOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = ProjectConversationProbe.RunAsync(Path.GetFullPath(projectOutput)); return; }
         if (e.Args is ["--idle-hints-smoke", var idleOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = IdleHintProbe.RunAsync(Path.GetFullPath(idleOutput)); return; }
         if (e.Args is ["--more-functions-smoke", var moreOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = MoreFunctionsProbe.RunAsync(Path.GetFullPath(moreOutput)); return; }
         if (e.Args is ["--approval-smoke", var approvalOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = ToolApprovalProbe.RunAsync(Path.GetFullPath(approvalOutput)); return; }
@@ -129,7 +144,7 @@ public partial class App : Application
                 {
                     cancellation.ThrowIfCancellationRequested();
                     if (MainWindow is not MainWindow main) throw new OperationCanceledException("对话窗口不可用。");
-                    main.ShowToolRisk(operation.Tool + " · " + operation.Risk);
+                    main.ShowConversationToolRisk(operation.Context, operation.Tool + " · " + operation.Risk);
                 });
                 await Dispatcher.InvokeAsync(() => cancellation.ThrowIfCancellationRequested(), System.Windows.Threading.DispatcherPriority.Render);
             });
@@ -210,6 +225,33 @@ public partial class App : Application
             window.BindVariantHost(standalone => desktop.SetStandalone(window, standalone));
             desktop.BindPopup(window, window.TokenReminderPopup);
             window.BindInputReveal(height => desktop.Reveal(window, height, window.PresentedWidth));
+            if (e.Args.Length == 0 || e.Args[0] is "--recovery-restart" or "--app-restart")
+            {
+                var proRoot = AgentModePaths.DataRoot(dataRoot, AgentVariant.Pro);
+                var memory = new UserMemoryStore(proRoot); var soul = new SoulStore(proRoot);
+                ConversationServices CreateConversation(ConversationSession session, GatewaySettings? connection)
+                {
+                    var projectDirectory = Aurora.Tools.NativeToolRuntime.ValidateProjectWorkspace(session.Project.Directory, ToolProtectedRoots().Append(dataRoot));
+                    var files = new Aurora.Work.WorkWorkspace(session.DataRoot, projectDirectory); files.LoadLatest();
+                    if (connection is null) return new(new UnavailableGatewayPlanner("请点击头像登录账号或使用 API key。"), files);
+                    _gatewayHttp ??= new(new System.Net.Http.SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
+                        { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
+                    var tools = new Aurora.Tools.NativeToolRuntime(session.DataRoot, ApproveToolAsync,
+                        protectedRoots: ToolProtectedRoots().Append(dataRoot), recovery: _recovery, work: files,
+                        approvalPolicy: _toolApprovalPolicy, workspaceRoot: projectDirectory,
+                        approvalContext: session.Definition.Id, executionGate: _conversationTools);
+                    try
+                    {
+                        var conversationPlanner = new GatewayPlanner(new(_gatewayHttp, connection.Endpoint, connection.Token), session.DataRoot,
+                            () => AgentVariant.Pro, tools: tools, displayName: () => personalization.NameFor(connection.Username));
+                        conversationPlanner.BindProjectContext(session.DescribeContext, memory, soul);
+                        return new(conversationPlanner, files, tools.ExportFromWindowAsync, tools.Dispose);
+                    }
+                    catch { tools.Dispose(); throw; }
+                }
+                _projectConversations = new(proRoot, ClearDesk.Desktop.MainWindow.DefaultProjectFolder, controller, screen, startupSettings, CreateConversation);
+                window.BindProjectConversations(_projectConversations);
+            }
             window.StartStartup(width => desktop.Reveal(window, window.PresentedHeight, width));
             _looks.Start();
             if (dockIconTest) _ = DockIconProbe.RunAsync(Path.GetFullPath(e.Args[1]), dock, _looks);
@@ -259,6 +301,7 @@ public partial class App : Application
     }
     protected override void OnExit(ExitEventArgs e)
     {
+        _projectConversations?.Dispose();
         foreach (var tools in _modeTools.Values) tools.Dispose();
         _tray?.Dispose(); _toolApproval?.Close(); _browserTools?.Dispose(); _gatewayHttp?.Dispose(); _looks?.Dispose(); _host?.Dispose(); _music?.Dispose(); _recovery?.Dispose(); _instance?.Dispose(); base.OnExit(e);
     }

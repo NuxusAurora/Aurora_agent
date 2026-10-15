@@ -40,7 +40,7 @@ public partial class MainWindow
         Grid.SetColumn(approvalBar, pro ? 1 : 2);
         OneClickApproval.Visibility = pro || _historyExpanded ? Visibility.Visible : Visibility.Collapsed;
         ProSend.Visibility = ProTaskStatus.Visibility = pro ? Visibility.Visible : Visibility.Collapsed;
-        Grid.SetRow(MarkToggle, pro ? 1 : 0);
+        Grid.SetRow(MarkToggle, pro ? 2 : 0);
         Grid.SetColumn(Request, pro ? 0 : 1); Grid.SetColumnSpan(Request, pro ? 3 : 1);
         MarkToggle.ToolTip = pro ? "最小化" : null;
         Request.AcceptsReturn = pro;
@@ -59,6 +59,7 @@ public partial class MainWindow
         };
         ProConversationTitle.Text = work?.Summary is { Length: > 0 } title ? title : "新任务";
         ChatSurface.Background = (Brush)FindResource(pro ? "ProSurface" : "InputSurface");
+        if (_proProjectHub is not null) RefreshProjectLayout(pro);
     }
     private async void ProSend_OnClick(object sender, RoutedEventArgs e) => await RunRequestAsync(Request.Text);
     private void ProExit_OnClick(object sender, RoutedEventArgs e) => ExitProToLight(SystemParameters.ClientAreaAnimation);
@@ -92,6 +93,12 @@ public partial class MainWindow
         try
         {
             var folder = Path.GetFullPath(NewProjectFolder.Text.Trim());
+            if (_projectHub is not null)
+            {
+                Aurora.Tools.NativeToolRuntime.ValidateProjectWorkspace(folder, App.ToolProtectedRoots().Concat(new[] { _gatewayDataRoot ?? "" }));
+                _projectHub.AddProject(name, folder);
+                CreateProjectOverlay.Visibility = Visibility.Collapsed; Request.Focus(); return;
+            }
             Directory.CreateDirectory(folder);
             NewProjectFolder.Text = folder;
             ProjectNameText.Text = name;

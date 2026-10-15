@@ -28,7 +28,8 @@ public partial class MainWindow
             }
             await RunRequestAsync(command);
         });
-        _workWindow.BindSize(new(System.IO.Path.GetDirectoryName(_workFiles.WorkspaceRoot)!, "work-results"));
+        var preferencesRoot = _projectHub?.Active.DataRoot ?? System.IO.Path.GetDirectoryName(_workFiles.WorkspaceRoot)!;
+        _workWindow.BindSize(new(preferencesRoot, "work-results"));
         _workWindow.Closed += (_, _) => _workWindow = null;
         _workWindow.Show();
     }
@@ -36,6 +37,7 @@ public partial class MainWindow
 
     private void BeginNewTask()
     {
+        if (_projectHub is not null) { ProjectUi(() => _projectHub.NewChat(_projectHub.Active.Project.Id)); return; }
         _queuedSteering.Clear();
         if (_request is null)
         {
