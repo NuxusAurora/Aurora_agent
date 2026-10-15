@@ -6,6 +6,7 @@ namespace Aurora.Tools;
 
 public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
 {
+    public bool LargeFileToolsAvailable => true;
     private readonly ToolPaths _paths;
     private readonly Func<ToolApproval, CancellationToken, Task<bool>>? _approve;
     private readonly ToolApprovalPolicy? _approvalPolicy;

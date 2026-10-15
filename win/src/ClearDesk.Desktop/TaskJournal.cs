@@ -24,7 +24,7 @@ internal sealed class TaskJournal
                 task.Request is { Length: > 0 } && task.Steps is not null &&
                 task.Note is { Length: <= 2000 } && task.Verification is { Length: <= 2000 } &&
                 task.Status is "draft" or "running" or "paused" or "interrupted" or "executing" or "ready" or "completed" or "cancelled" &&
-                task.Steps.All(step => step is not null && step.Call is not null && step.Call.Id is { Length: > 0 and <= 110 } && step.Call.Instruction is { Length: <= 32768 } &&
+                task.Steps.All(step => step is not null && step.Call is not null && step.Call.Id is { Length: > 0 and <= 110 } && step.Call.Instruction is not null && step.Call.Instruction.Length <= NativeToolCatalog.MaximumArgumentsLength(step.Call.Name) &&
                     step.Output is { Length: <= 16384 } && step.State is "pending" or "success" or "failed" or "unconfirmed" or "reobserved")));
         _tasks = _file.Load([]);
         _save = save ?? _file.TrySave;

@@ -54,3 +54,5 @@ GatewayPlanner仅在调用网关PlanAsync的边界识别异常链中的SocketErr
 **待生产接入**：要在当前实际Aurora上使用，需后续更新客户端与匹配网关完整包（包含Protocol/Core/deps），保留accounts/tokens/provider数据并由服务账户创建api-keys.json。当前生产服务器仍无本次key端点，真实供应商付费key链路未验；本次HTTP使用模拟供应商。恢复功能仍要求客户端账号密码，key不能绕过封存的密码验证，恢复操作需切回账号登录。
 
 更新后无需因旧官方地址重新登录：兼容规则、凭据保留与验证入口见[登录保留验证](login-retention-verification.md)。
+
+Pro在模型返回较长代码后提示网关未完成，与登录无关；原因、能力兼容及验证见[代码输出失败修复](large-code-verification.md)。

@@ -126,7 +126,8 @@ public sealed class GatewayPlanner : IPlanner
             BrowserToolsAvailable: _tools is INativeLocalToolRuntime { BrowserToolsAvailable: true },
             VisualToolsAvailable: _tools is INativeLocalToolRuntime { VisualToolsAvailable: true },
             UserMemoryAvailable: true, UserMemory: memory, Soul: soul,
-            WorkToolsAvailable: variant == AgentVariant.Pro && _tools is INativeLocalToolRuntime { WorkToolsAvailable: true });
+            WorkToolsAvailable: variant == AgentVariant.Pro && _tools is INativeLocalToolRuntime { WorkToolsAvailable: true },
+            LargeFileToolsAvailable: _tools is INativeLocalToolRuntime { LargeFileToolsAvailable: true });
         GatewayValidation.Request(input);
         await using var toolScope = _tools is INativeLocalToolRuntime native ? await native.OpenRequestAsync(timeout.Token) : null;
         if (_tools is INativeLocalToolRuntime restoredRuntime) restoredRuntime.RestoreVerification(checkpoint.Verification);

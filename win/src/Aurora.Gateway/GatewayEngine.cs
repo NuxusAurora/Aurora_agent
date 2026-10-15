@@ -56,7 +56,7 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
                         new { type = "image_url", image_url = new { url = "data:" + result.Image!.MediaType + ";base64," + result.Image.Base64, detail = "high" } }
                     } });
             }
-            var definitions = (request.NativeToolsAvailable ? NativeToolCatalog.DefinitionsFor(request.DesktopCreationAvailable, request.BrowserToolsAvailable, request.VisualToolsAvailable, request.TaskExecutionAvailable, request.DesktopOrganizationAvailable, request.WorkToolsAvailable, request.Variant) : new[] { LocalTools.Definition }).Cast<object>().ToList();
+            var definitions = (request.NativeToolsAvailable ? NativeToolCatalog.DefinitionsFor(request.DesktopCreationAvailable, request.BrowserToolsAvailable, request.VisualToolsAvailable, request.TaskExecutionAvailable, request.DesktopOrganizationAvailable, request.WorkToolsAvailable, request.Variant, request.LargeFileToolsAvailable) : new[] { LocalTools.Definition }).Cast<object>().ToList();
             if (request.NativeToolsAvailable && request.Variant == "light") definitions.Add(GatewayPrompt.SubmissionTool(request));
             // Byte count is a conservative input bound, including JSON/schema/context;
             // leave extra headroom for provider message framing. No client-supplied usage.
@@ -145,7 +145,10 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
                 }
                 else
                 {
-                    var parsed = LocalTools.Parse(calls);
+                    LocalToolCall[] parsed;
+                    try { parsed = LocalTools.Parse(calls, request.LargeFileToolsAvailable); }
+                    catch (Exception error) when (error is InvalidDataException or JsonException)
+                    { throw new GatewayFailure(502, "invalid_tool_arguments", "AI返回的工具参数不符合当前客户端能力，未执行操作。"); }
                     if (request.NativeToolsAvailable) AgentRolePolicy.ValidateTools(request.Variant, parsed);
                     NativeToolCatalog.ValidateMode(parsed, request.NativeToolsAvailable, request.DesktopCreationAvailable, request.BrowserToolsAvailable, request.VisualToolsAvailable, request.TaskExecutionAvailable, request.DesktopOrganizationAvailable, request.WorkToolsAvailable);
                     var previousIds = request.ToolHistory?.SelectMany(turn => turn.Calls).Select(call => call.Id).ToHashSet(StringComparer.Ordinal);

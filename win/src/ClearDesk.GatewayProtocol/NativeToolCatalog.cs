@@ -5,6 +5,7 @@ namespace ClearDesk.GatewayProtocol;
 // The catalog is shared by provider schemas and local validation. It owns no executor.
 public interface INativeLocalToolRuntime : ILocalToolRuntime
 {
+    bool LargeFileToolsAvailable => false;
     Task<IAsyncDisposable> OpenRequestAsync(CancellationToken cancellation);
     bool DesktopCreationAvailable => false;
     bool DesktopOrganizationAvailable => false;
@@ -25,6 +26,12 @@ public interface INativeLocalToolRuntime : ILocalToolRuntime
 
 public static partial class NativeToolCatalog
 {
+    public const int MaximumFileText = 262144;
+    public static int MaximumArgumentsLength(string name, bool largeFiles = true) =>
+        largeFiles && name is "write_file" or "edit_file" ? 4 * 1024 * 1024 : 32768;
+    private static Field FileField(string tool, Field field, bool largeFiles) =>
+        largeFiles && (tool == "write_file" && field.Name == "content" || tool == "edit_file" && field.Name is "old_text" or "new_text")
+            ? field with { MaximumLength = MaximumFileText } : field;
     private sealed record Field(string Name, string Type, bool Required = true, int MaximumLength = 0,
         int Minimum = 0, int Maximum = 0, string[]? Choices = null);
     private sealed record Tool(string Name, string Description, Field[] Fields);
@@ -57,7 +64,7 @@ public static partial class NativeToolCatalog
     public static bool Contains(string name) => All.Any(tool => tool.Name == name);
     public static readonly string[] DesktopCreationTools = ["search_wallpapers", "download_image", "image_info", "view_image", "analyze_wallpaper", "set_wallpaper"];
     public static object[] Definitions => DefinitionsFor(false);
-    public static object[] DefinitionsFor(bool desktopCreation, bool browser = false, bool visual = false, bool task = false, bool organization = false, bool work = false, string? variant = null) => All.Where(tool =>
+    public static object[] DefinitionsFor(bool desktopCreation, bool browser = false, bool visual = false, bool task = false, bool organization = false, bool work = false, string? variant = null, bool largeFiles = false) => All.Where(tool =>
         (variant is null || AgentRolePolicy.AllowsTool(variant, tool.Name)) &&
         (work || !IsWork(tool.Name)) && (desktopCreation || !DesktopCreationTools.Contains(tool.Name)) && (organization || !IsOrganization(tool.Name)) && (browser || !IsBrowser(tool.Name)) && (visual || !IsVisual(tool.Name)) && (task || !IsTask(tool.Name))).Select(tool => (object)new
     {
@@ -67,7 +74,7 @@ public static partial class NativeToolCatalog
             parameters = new
             {
                 type = "object", additionalProperties = false,
-                properties = tool.Fields.ToDictionary(parameter => parameter.Name, Schema),
+                properties = tool.Fields.ToDictionary(parameter => parameter.Name, parameter => Schema(FileField(tool.Name, parameter, largeFiles))),
                 required = tool.Fields.Where(parameter => parameter.Required).Select(parameter => parameter.Name).ToArray()
             }
         }
@@ -80,10 +87,10 @@ public static partial class NativeToolCatalog
         if (field.Choices is not null) schema["enum"] = field.Choices;
         return schema;
     }
-    public static JsonElement Arguments(LocalToolCall call)
+    public static JsonElement Arguments(LocalToolCall call, bool largeFiles = true)
     {
         var tool = All.SingleOrDefault(tool => tool.Name == call.Name) ?? throw new InvalidDataException("Aurora没有注册这个工具。");
-        if (call.Instruction is not { Length: > 0 and <= 32768 }) throw new InvalidDataException("工具参数长度无效。");
+        if (call.Instruction is not { Length: > 0 } || call.Instruction.Length > MaximumArgumentsLength(call.Name, largeFiles)) throw new InvalidDataException("工具参数长度无效。");
         using var document = JsonDocument.Parse(call.Instruction, new JsonDocumentOptions { MaxDepth = 8 });
         var root = document.RootElement;
         if (root.ValueKind != JsonValueKind.Object) throw new InvalidDataException("工具参数必须是JSON对象。");
@@ -92,6 +99,7 @@ public static partial class NativeToolCatalog
         {
             var field = tool.Fields.SingleOrDefault(field => field.Name == property.Name);
             if (field is null || !seen.Add(property.Name)) throw new InvalidDataException("工具包含未知或重复参数。");
+            field = FileField(tool.Name, field, largeFiles);
             var value = property.Value;
             var valid = field.Type switch
             {

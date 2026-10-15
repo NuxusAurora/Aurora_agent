@@ -18,7 +18,8 @@ public sealed record GatewayRequest(string Request, string Variant, DesktopState
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] UserMemoryEntry[]? UserMemory = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Soul = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool DesktopOrganizationAvailable = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool WorkToolsAvailable = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool WorkToolsAvailable = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool LargeFileToolsAvailable = false);
 public sealed record GatewayReply(ActionPlan Plan, long UsedTokens,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LocalToolCall[]? ToolCalls = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ProviderContinuation = null,
@@ -60,9 +61,10 @@ public static class GatewayValidation
             !Guid.TryParseExact(entry.Id, "N", out _) || entry.Kind is not ("instruction" or "preference") || !ClearDesk.GatewayProtocol.UserMemory.IsSafeText(entry.Text)) ||
             value.UserMemory.Select(entry => entry.Id).Distinct().Count() != value.UserMemory.Length))
             throw new ArgumentException("用户记忆身份或能力无效。");
-        LocalTools.ValidateHistory(value.ToolHistory);
+        LocalTools.ValidateHistory(value.ToolHistory, value.LargeFileToolsAvailable);
         if (!value.LocalToolsAvailable && value.ToolHistory is { Length: > 0 }) throw new ArgumentException("没有本机工具运行时。");
         if (value.NativeToolsAvailable && !value.LocalToolsAvailable) throw new ArgumentException("原生工具缺少运行时。");
+        if (value.LargeFileToolsAvailable && !value.NativeToolsAvailable) throw new ArgumentException("大文本文件能力缺少原生运行时。");
         if (value.DesktopCreationAvailable && !value.NativeToolsAvailable) throw new ArgumentException("自制桌面能力缺少原生运行时。");
         if (value.DesktopOrganizationAvailable && !value.NativeToolsAvailable) throw new ArgumentException("整理桌面能力缺少原生运行时。");
         if ((value.BrowserToolsAvailable || value.VisualToolsAvailable) && !value.NativeToolsAvailable) throw new ArgumentException("交互工具缺少原生运行时。");
@@ -180,7 +182,7 @@ public sealed class GatewayClient(HttpClient http, Uri endpoint, string token)
         }
         if (reply.ToolCalls is { Length: > 0 })
         {
-            LocalTools.ValidateCalls(reply.ToolCalls);
+            LocalTools.ValidateCalls(reply.ToolCalls, request.LargeFileToolsAvailable);
             NativeToolCatalog.ValidateMode(reply.ToolCalls, request.NativeToolsAvailable, request.DesktopCreationAvailable, request.BrowserToolsAvailable, request.VisualToolsAvailable, request.TaskExecutionAvailable, request.DesktopOrganizationAvailable, request.WorkToolsAvailable);
             if (!request.LocalToolsAvailable || reply.Plan.Actions.Length != 0 || reply.Plan.Reply.Length != 0)
                 throw new InvalidDataException("网关混合了工具调用与未执行的组件计划。");

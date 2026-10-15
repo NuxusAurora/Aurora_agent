@@ -34,24 +34,24 @@ public static class LocalTools
             }
         }
     };
-    public static void ValidateCalls(LocalToolCall[] calls)
+    public static void ValidateCalls(LocalToolCall[] calls, bool largeFiles = true)
     {
         if (calls is not { Length: >= 1 and <= 4 } || calls.Any(call => call is null ||
             (call.Name != Name && !NativeToolCatalog.Contains(call.Name)) || call.Id is not { Length: >= 1 and <= 100 } ||
             call.Id.Any(character => !char.IsAsciiLetterOrDigit(character) && character is not ('_' or '-')) ||
-            string.IsNullOrWhiteSpace(call.Instruction) || call.Instruction.Length > (call.Name == Name ? 4000 : 32768)) ||
+            string.IsNullOrWhiteSpace(call.Instruction) || call.Instruction.Length > (call.Name == Name ? 4000 : NativeToolCatalog.MaximumArgumentsLength(call.Name, largeFiles))) ||
             calls.Select(call => call.Id).Distinct(StringComparer.Ordinal).Count() != calls.Length)
             throw new InvalidDataException("AI返回无效的本机工具调用。");
-        foreach (var call in calls.Where(call => call.Name != Name)) NativeToolCatalog.Arguments(call);
+        foreach (var call in calls.Where(call => call.Name != Name)) NativeToolCatalog.Arguments(call, largeFiles);
     }
-    public static void ValidateHistory(LocalToolTurn[]? history)
+    public static void ValidateHistory(LocalToolTurn[]? history, bool largeFiles = true)
     {
         if (history is null) return;
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var turn in history)
         {
             if (turn is null) throw new ArgumentException("工具记录不可用。");
-            ValidateCalls(turn.Calls);
+            ValidateCalls(turn.Calls, largeFiles);
             if (turn.Results is null || turn.Results.Length != turn.Calls.Length) throw new ArgumentException("工具结果与调用不匹配。");
             for (var index = 0; index < turn.Calls.Length; index++)
             {
@@ -73,7 +73,7 @@ public static class LocalTools
             }
         }
     }
-    public static LocalToolCall[] Parse(JsonElement values)
+    public static LocalToolCall[] Parse(JsonElement values, bool largeFiles = true)
     {
         if (values.ValueKind != JsonValueKind.Array) throw new InvalidDataException("工具调用格式无效。");
         var calls = values.EnumerateArray().Select(value =>
@@ -89,7 +89,7 @@ public static class LocalTools
                 throw new InvalidDataException("工具参数无效。");
             return new LocalToolCall(value.GetProperty("id").GetString()!, function.GetProperty("name").GetString()!, fields[0].Value.GetString()!);
         }).ToArray();
-        ValidateCalls(calls); return calls;
+        ValidateCalls(calls, largeFiles); return calls;
     }
     public static object Wire(LocalToolCall call) => new
     {

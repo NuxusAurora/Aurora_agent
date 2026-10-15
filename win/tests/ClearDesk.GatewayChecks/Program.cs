@@ -18,6 +18,9 @@ if (args is ["--continuity", var continuityDirectory]) { await ConversationConti
 if (args is ["--live-continuity", var continuitySettings, var continuityEvidence]) { await ConversationContinuityChecks.Live(continuitySettings, continuityEvidence); return; }
 if (args is ["--export-continuity", var continuityExport]) { await ConversationContinuityChecks.Run(continuityExport, true); return; }
 if (args is ["--login-retention", var retentionDirectory]) { await LoginRetentionChecks.Run(retentionDirectory); return; }
+if (args is ["--export-pro-code", var proCodeDirectory]) { await ProCodeChecks.Export(proCodeDirectory); return; }
+if (args is ["--large-code", var largeCodeDirectory]) { await ProCodeChecks.Run(largeCodeDirectory); return; }
+if (args is ["--large-code", var codeDirectory, var providerResponse]) { await ProCodeChecks.Run(codeDirectory, providerResponse); return; }
 if (args is ["--space", var spaceDirectory])
 {
     var count=0;
