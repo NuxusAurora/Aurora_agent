@@ -2,8 +2,8 @@ param([Parameter(Mandatory)][string]$Executable,[Parameter(Mandatory)][string]$E
 $ErrorActionPreference='Stop'
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'validate-client-candidate.ps1') -Executable $Executable -EvidenceDirectory $EvidenceDirectory
 if($LASTEXITCODE){throw 'Baseline validation failed.'}
-foreach($mode in @('mode-introduction','mode','startup')) {
-    $resultFile=@{'mode-introduction'='checks.json';'mode'='mode-checks.json';'startup'='startup.json'}[$mode]
+foreach($mode in @('mode-introduction','mode')) {
+    $resultFile=@{'mode-introduction'='checks.json';'mode'='mode-checks.json'}[$mode]
     $output=Join-Path $EvidenceDirectory $mode
     $process=Start-Process -FilePath $Executable -ArgumentList @('--'+$mode+'-smoke',('"'+$output+'"')) -WindowStyle Hidden -PassThru
     try {

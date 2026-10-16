@@ -6,7 +6,7 @@
 
 源码：`ModeIntroductionWindow.xaml/.cs`、`MainWindow.ModeIntroduction.cs`、App 组合入口及更多功能菜单。界面沿用既有深色、左对齐和字体层级，单一操作；小尺寸可滚动，按钮固定，支持键盘焦点、Enter/Escape 与原生关闭。
 
-验证入口：`Aurora.exe --mode-introduction-smoke <独立输出>`；完整候选使用 `scripts/validate-mode-introduction-candidate.ps1`，包含基础原生工具/连接/消息，以及模式隔离/启动回归。开发 Release 构建零错误/零警告，说明专项9项通过；默认480×440和最小380×350真实WPF截图已目检，内容正常换行，小窗口滚动保留操作。
+验证入口：`Aurora.exe --mode-introduction-smoke <独立输出>`；完整候选使用 `scripts/validate-mode-introduction-candidate.ps1`，包含基础原生工具/连接/消息、模式隔离，以及真实首次启动绑定和菜单重开。开发 Release 构建零错误/零警告，初版说明专项9项通过；默认480×440和最小380×350真实WPF截图已目检，内容正常换行，小窗口滚动保留操作。旧 `StartupMotionProbe` 仍把已改为原生顶层窗口的 Light 当作桌面子窗口，其 `VisibleBounds(...).Value` 空值失败；未扩大修改旧探针，改由本次说明探针直接验收首次绑定、启动动画清理、第二次跳过及真实菜单入口。
 
 解耦复查通过：状态仅在 Desktop 独立偏好内，App 负责组合，MainWindow 拥有模态子窗口并在关闭时释放；没有新增网络、领域层依赖或切换命令。运行中的账号/模式不由说明修改。未发布服务器。
 

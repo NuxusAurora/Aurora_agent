@@ -50,10 +50,43 @@ internal static class ModeIntroductionProbe
             var blocked = root + "-blocked"; File.WriteAllText(blocked, "fixture");
             try { new ModeIntroductionPreferences(blocked).MarkPresented(); throw new InvalidOperationException("expected storage failure"); }
             catch (IOException) { Check(!new ModeIntroductionPreferences(blocked).WasPresented, "failed storage does not claim presented"); }
+            var area = SystemParameters.WorkArea;
+            var screen = new ClearDesk.Core.ScreenArea(area.Left, area.Top, area.Width, area.Height);
+            using var host = new WidgetHost(new TestMusicViewSource(), new DesktopLayer());
+            var controller = new ClearDesk.Core.DesktopController(new(1, 0, []), screen, new StateStore(root, screen), host, new NoExternal());
+            var main = new MainWindow(controller, host, new InputProbe.Planner(), screen, "");
+            main.PrepareStartup(new StartupGreetingPreferences(root), "测试用户"); main.Show();
+            main.StartStartup(_ => { }, true);
+            var firstUse = new ModeIntroductionPreferences(root + "-first-use");
+            var presented = 0;
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+            timer.Tick += (_, _) =>
+            {
+                var intro = Application.Current.Windows.OfType<ModeIntroductionWindow>().SingleOrDefault();
+                if (intro is null || !firstUse.WasPresented) return;
+                presented++; intro.Close();
+            };
+            timer.Start();
+            try
+            {
+                main.BindModeIntroduction(firstUse);
+                Check(presented == 1 && main.StartupMotionClean, "first-use binding presents introduction and settles startup motion");
+                main.BindModeIntroduction(new ModeIntroductionPreferences(root + "-first-use"));
+                Check(presented == 1, "subsequent startup binding does not open a modal");
+                main.MoreFunctionsMenu.Items.OfType<System.Windows.Controls.MenuItem>().Single(item => item.Header?.ToString() == "Light / Pro 区别")
+                    .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.MenuItem.ClickEvent));
+                Check(presented == 2 && main.SelectedVariant == AgentVariant.Light, "real menu reopens introduction without changing mode");
+            }
+            finally { timer.Stop(); main.Close(); }
             File.WriteAllText(Path.Combine(output, "checks.json"), JsonSerializer.Serialize(checks));
             Application.Current.Shutdown(0);
         }
         catch (Exception error)
         { File.WriteAllText(Path.Combine(output, "error.txt"), error.ToString()); window?.Close(); Application.Current.Shutdown(1); }
+    }
+    private sealed class NoExternal : ClearDesk.Core.IExternalActions
+    {
+        public Task<string> ExecuteAsync(ClearDesk.Core.DesktopAction action, ClearDesk.Core.DesktopState state, ClearDesk.Core.ScreenArea screen, CancellationToken cancellation)
+            => throw new InvalidOperationException("No desktop actions in introduction probe.");
     }
 }
