@@ -6,32 +6,12 @@ namespace ClearDesk.Desktop;
 public partial class MainWindow
 {
     private WorkWorkspace? _workFiles;
-    private Func<string, string, CancellationToken, Task>? _exportWork;
-    private WorkWindow? _workWindow;
     private bool _newWorkTask;
     private bool _newTaskConversationResetPending;
-    internal void BindWorkFiles(WorkWorkspace work, Func<string, string, CancellationToken, Task> export)
+    internal void BindWorkFiles(WorkWorkspace work)
     {
-        _workFiles = work; _exportWork = export;
-        WorkResults.IsEnabled = true;
-        Closed += (_, _) => { _workWindow?.Close(); _workWindow = null; _workFiles = null; _exportWork = null; _queuedSteering.Clear(); };
-    }
-    private void WorkResults_OnClick(object sender, RoutedEventArgs e)
-    {
-        if (_workFiles is null || _exportWork is null) return;
-        if (_workWindow is not null) { _workWindow.Activate(); return; }
-        _workWindow = new(_workFiles, _exportWork, async command =>
-        {
-            if (command == "新任务")
-            {
-                BeginNewTask(); return;
-            }
-            await RunRequestAsync(command);
-        });
-        var preferencesRoot = _projectHub?.Active.DataRoot ?? System.IO.Path.GetDirectoryName(_workFiles.WorkspaceRoot)!;
-        _workWindow.BindSize(new(preferencesRoot, "work-results"));
-        _workWindow.Closed += (_, _) => _workWindow = null;
-        _workWindow.Show();
+        _workFiles = work;
+        Closed += (_, _) => { _workFiles = null; _queuedSteering.Clear(); };
     }
     private static bool IsTaskCommand(string text) => text is "任务状态" or "查看任务" or "暂停" or "暂停任务" or "继续任务" or "继续上次任务" or "恢复任务" or "取消" or "停止" or "算了" or "取消任务" or "新对话" or "开始新对话";
 

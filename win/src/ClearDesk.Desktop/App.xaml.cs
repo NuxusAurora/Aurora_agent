@@ -190,11 +190,7 @@ public partial class App : Application
             window.BindProWindowSize(new(dataRoot, "pro-chat"));
             window.BindWindowPin(new(dataRoot));
             window.BindPersonalization(personalization, startupSettings?.Username);
-            window.BindWorkFiles(workFiles, async (id, path, cancellation) =>
-            {
-                if (!_modeTools.TryGetValue(AgentVariant.Pro, out var tools)) throw new InvalidOperationException("请先登录Pro。");
-                await tools.ExportFromWindowAsync(id, path, cancellation);
-            });
+            window.BindWorkFiles(workFiles);
             dock.Bind(new DockInteractions(_looks, entries, launcher, () => window.IsBusy, window.ShowExternalError));
             MainWindow = window;
             window.BindToolApproval(_toolApprovalPolicy);

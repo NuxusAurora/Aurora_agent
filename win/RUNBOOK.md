@@ -1,5 +1,7 @@
 # 运行说明
 
+- 「任务与成果」菜单、侧栏卡片和独立窗口已移除，当前入口及验证见[移除记录](docs/remove-work-results-verification.md)。
+
 - 项目展开/收起动画与Pro系统最小化的源码、专项候选验证入口见[项目动效](docs/project-motion-verification.md)。
 
 - 首次模式说明入口、`--mode-introduction-smoke` 及正式候选验证见[Light / Pro 说明](docs/mode-introduction-verification.md)。

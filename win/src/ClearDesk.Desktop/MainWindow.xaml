@@ -135,7 +135,7 @@
               <Button Content="项目  ﹀" HorizontalContentAlignment="Left" Style="{StaticResource MoreButton}" Click="ProjectToggle_OnClick" FontSize="12" Foreground="{StaticResource InputMuted}" AutomationProperties.Name="展开或收起项目"/>
               <Button x:Name="ProjectMore" Grid.Column="1" Content="···" FontSize="18" Style="{StaticResource ProjectAction}" Click="ProjectMore_OnClick" AutomationProperties.Name="项目更多操作">
                 <Button.ContextMenu><ContextMenu x:Name="ProjectActionsMenu" Style="{StaticResource MoreMenu}" Placement="Bottom">
-                  <MenuItem Header="任务与成果" Click="WorkResults_OnClick"/><MenuItem Header="新任务" Click="ProNewTask_OnClick"/><Separator/>
+                  <MenuItem Header="新任务" Click="ProNewTask_OnClick"/><Separator/>
                   <MenuItem Header="暂停任务" Tag="暂停任务" Click="ProjectCommand_OnClick"/><MenuItem Header="继续任务" Tag="继续任务" Click="ProjectCommand_OnClick"/><MenuItem Header="取消任务" Tag="取消任务" Click="ProjectCommand_OnClick"/>
                 </ContextMenu></Button.ContextMenu>
               </Button>
@@ -143,9 +143,6 @@
             </Grid>
             <StackPanel x:Name="ProjectEntries" DockPanel.Dock="Top">
               <Border Background="#222222" CornerRadius="5" Margin="2,2,2,4" Padding="8,6"><TextBlock x:Name="ProjectNameText" Text="Aurora" FontSize="12" FontWeight="SemiBold"/></Border>
-              <Button Style="{StaticResource MoreButton}" Click="WorkResults_OnClick" Height="Auto" MinHeight="34" Padding="8,5" HorizontalContentAlignment="Left" AutomationProperties.Name="查看当前任务与成果">
-                <StackPanel><TextBlock x:Name="ProTaskLabel" Text="任务与成果" TextWrapping="Wrap" FontSize="12"/><TextBlock x:Name="ProTaskMeta" Text="待开始" Foreground="{StaticResource InputMuted}" FontSize="10" Margin="0,2,0,0"/></StackPanel>
-              </Button>
             </StackPanel>
             <Border/>
           </DockPanel>
@@ -176,7 +173,6 @@
                 <MenuItem x:Name="PersonalizationSettings" Header="个性化" IsEnabled="False" Click="Personalization_OnClick"/>
                 <MenuItem x:Name="PinWindow" Header="窗口置顶" IsCheckable="True" Click="PinWindow_OnClick"/>
                 <MenuItem x:Name="RecoverySettings" Header="恢复" IsEnabled="False" Click="Recovery_OnClick"/>
-                <MenuItem x:Name="WorkResults" Header="任务与成果" IsEnabled="False" Click="WorkResults_OnClick"/>
                 <Separator/>
                 <MenuItem Header="Light / Pro 区别" Click="ModeIntroduction_OnClick"/>
                 <MenuItem x:Name="UpdateApplication" Header="更新" IsEnabled="False" Click="UpdateApplication_OnClick"/>

@@ -45,7 +45,6 @@ public partial class MainWindow
             foreach (var message in messages) _chatHistory.Add(message);
             _historyScrollToEnd = true; _planner = planner;
             _queuedSteering.Clear(); _newWorkTask = false;
-            _workWindow?.Close(); _workWindow = null;
             ClearFeedback(); Status.Text = ""; Result.Text = "";
             ChangingAgentMode = true;
             try { Request.Text = draft; AgentModeChanged?.Invoke(target); }

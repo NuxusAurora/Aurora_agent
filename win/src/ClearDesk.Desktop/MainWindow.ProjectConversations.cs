@@ -82,8 +82,7 @@ public partial class MainWindow
         if (_projectHub is null || _messageClosed) return;
         var session = _projectHub.Active;
         var selectedChanged = _renderedProjectSession != session.Definition.Id;
-        if (selectedChanged) { _workWindow?.Close(); _workWindow = null; }
-        _planner = session.Planner; _workFiles = session.Work; _exportWork = session.Export;
+        _planner = session.Planner; _workFiles = session.Work;
         var atEnd = selectedChanged || !_historyExpanded || HistoryScroll.ScrollableHeight - HistoryScroll.VerticalOffset < 24;
         var history = session.History;
         if (selectedChanged || history.Count != _renderedHistoryCount)
@@ -148,7 +147,6 @@ public partial class MainWindow
         VariantPicker.Width = pro ? 316 : double.NaN;
         ProConversationTitle.Text = session.Definition.Title;
         ProTaskStatus.Text = session.Status;
-        WorkResults.IsEnabled = session.Work is not null;
     }
     private async Task<(ActionPlan? Plan, ExecutionReport? Report)> RunProjectRequestAsync(string text)
     {

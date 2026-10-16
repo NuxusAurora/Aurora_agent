@@ -15,7 +15,7 @@ internal static class WorkWindowProbe
     {
         Directory.CreateDirectory(output); var checks = new List<string>();
         void Check(bool valid, string label) { if (!valid) throw new InvalidOperationException(label); checks.Add(label); }
-        WorkWindow? window = null;
+
         try
         {
             var work = new WorkWorkspace(Path.Combine(output, "data")); work.Bind(Guid.NewGuid().ToString("N"), "制作季度报告");
@@ -28,42 +28,11 @@ internal static class WorkWindowProbe
                 work.Produce(name, file, json, null, default);
             foreach (var artifact in work.Snapshot!.Artifacts) work.Review(artifact.Id, default);
             work.Stage(0, "done", "三种文件已生成并读回"); work.Stage(1, "done", "内容与公式已核对"); work.SetStatus("completed");
-            var commanded = ""; var exported = false;
-            window = new(work, (id, path, token) => { work.Export(id, path, token); exported = true; return Task.CompletedTask; },
-                command => { commanded = command; return Task.CompletedTask; });
-            window.Show(); await Task.Delay(300); window.UpdateLayout();
-            var sizePreferences = new WindowSizePreferences(Path.Combine(output, "data"), "work-results");
-            window.BindSize(sizePreferences); await Task.Delay(100);
-            var defaultSize = sizePreferences.For(SystemParameters.WorkArea, window.MinWidth, window.MinHeight);
-            Check(Math.Abs(window.Width - SystemParameters.WorkArea.Width) < 1 && Math.Abs(window.Height - SystemParameters.WorkArea.Height) < 1, "results window defaults to full work area");
-            Check(window.Artifacts.Items.Count == 3 && window.Stages.Items.Count == 2 && window.TaskState.Text == "已完成", "actual WPF lists three files and real stages");
-            Check(!window.Open.IsEnabled && !window.Preview.IsEnabled && !window.Save.IsEnabled, "no selection disables result operations");
-            window.Artifacts.SelectedIndex = 0;
-            Check(window.Open.IsEnabled && window.Preview.IsEnabled && window.Save.IsEnabled, "observed artifact selection enables operations");
-            Capture(window, Path.Combine(output, "work-results.png"));
-            window.Width = 620; window.Height = 460; await Task.Delay(150); window.UpdateLayout(); Capture(window, Path.Combine(output, "work-results-small.png"));
-            var rootPanel = (FrameworkElement)window.Content;
-            Check(window.Save.TranslatePoint(new Point(0, window.Save.ActualHeight), rootPanel).Y <= rootPanel.ActualHeight + 1, "small window retains complete footer buttons");
-            Check(window.ActualWidth <= SystemParameters.WorkArea.Width && window.ActualHeight <= SystemParameters.WorkArea.Height, "work window fits current DPI work area");
-            var commandButton = Descendants(window).OfType<Button>().Single(b => b.Content?.ToString() == "暂停");
-            commandButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Check(commanded == "暂停任务", "pause button calls explicit task command");
-            window.Preview.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(800);
-            var preview = Application.Current.Windows.Cast<Window>().Single(w => w.Owner == window);
-            Check(preview.Title.Contains("内容预览"), "actual preview window opens from verified artifact");
-            Capture(preview, Path.Combine(output, "content-preview.png")); preview.Close();
-            var id = work.Snapshot!.Artifacts[0].Id;
-            work.Export(id, Path.Combine(output, "saved.docx"), default);
-            Check(File.Exists(Path.Combine(output, "saved.docx")) && OfficeEngine.Hash(Path.Combine(output, "saved.docx")) == work.Snapshot.Artifacts[0].Sha256, "result save action writes exact original bytes");
-            _ = exported;
-            window.Close(); window = null;
-            Check(!Application.Current.Windows.Cast<Window>().Any(), "close disposes all result and preview windows");
-            Check(Math.Abs(new WindowSizePreferences(Path.Combine(output, "data"), "work-results").For(SystemParameters.WorkArea, 560, 400).Width - 620) < 1, "user result window size survives restart");
             await CheckProSize(output, work, Check);
             File.WriteAllText(Path.Combine(output, "work-ui.json"), JsonSerializer.Serialize(new { passed = true, checks }));
         }
         catch (Exception error) { File.WriteAllText(Path.Combine(output, "failure.txt"), error.ToString()); Environment.ExitCode = 1; }
-        finally { window?.Close(); Application.Current.Shutdown(Environment.ExitCode); }
+        finally { Application.Current.Shutdown(Environment.ExitCode); }
     }
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
     {
@@ -105,7 +74,7 @@ internal static class WorkWindowProbe
             var personalization = new PersonalizationPreferences(data);
             main.BindPersonalization(personalization, "jacky");
             check(main.UserDisplayName == "jacky", "public login name is default user display name");
-            main.BindWorkFiles(work, (id, path, token) => { work.Export(id, path, token); return Task.CompletedTask; });
+            main.BindWorkFiles(work);
             main.Show(); layer.AttachStandalone(main, main.Left, main.Top, main.PresentedHeight);
             main.BindSurfaceResize((width, height, x, y) => layer.ResizeSurface(main, width, height, x, y));
             main.BindVariantHost(standalone => layer.SetStandalone(main, standalone));
@@ -199,12 +168,12 @@ internal static class WorkWindowProbe
             await Task.Delay(250);
             Capture(main, Path.Combine(output, "pro-chat.png"));
             check(main.ProSidebar.Visibility == Visibility.Visible && main.ProjectMore.Opacity == 0 && !main.ProjectMore.IsHitTestVisible, "Codex-style sidebar hides project actions at rest");
-            check(main.ProTaskLabel.Text == "季度报告" && main.ProTaskMeta.Text == "已完成 · 3 个成果", "Pro sidebar shows current task phase and result count without task history");
+            check(!main.MoreFunctionsMenu.Items.OfType<MenuItem>().Any(item => item.Header?.ToString() == "任务与成果") && !main.ProjectActionsMenu.Items.OfType<MenuItem>().Any(item => item.Header?.ToString() == "任务与成果"), "task and results entries are absent from both menus");
             var newTask = Descendants(main).OfType<Button>().Single(button => button.Content?.ToString() == "＋  新任务");
             newTask.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(100);
             check(main.ChatHistory.Count == 0 && main.Request.Text.Length == 0 && planner.BeginTaskCount == 1,
                 "left new-task action clears the previous transcript and requests a real new task");
-            check(main.ProConversationTitle.Text == "新任务" && main.ProTaskLabel.Text == "任务与成果" && main.ProTaskMeta.Text == "待开始",
+            check(main.ProConversationTitle.Text == "新任务",
                 "left new-task action opens an empty pending task surface");
             await main.RunRequestAsync("创建新的任务");
             check(planner.Requests.Last() == "创建新的任务" && planner.BeginTaskCount == 1,
@@ -226,7 +195,7 @@ internal static class WorkWindowProbe
             check(Directory.Exists(createdProject) && main.ProjectNameText.Text == "created-project" && !main.CreateProjectOverlay.IsVisible,
                 "confirming create-project creates the selected directory before updating the project UI");
             main.ProjectMore.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(100);
-            check(main.ProjectActionsMenu.IsOpen && main.ProjectActionsMenu.Items.OfType<MenuItem>().Count() == 5, "project more action opens real current-task commands");
+            check(main.ProjectActionsMenu.IsOpen && main.ProjectActionsMenu.Items.OfType<MenuItem>().Select(item => item.Header?.ToString()).SequenceEqual(new[] { "新任务", "暂停任务", "继续任务", "取消任务" }), "project more action retains only the four current-task commands");
             main.ProjectActionsMenu.IsOpen = false;
             main.Request.Focus();
             check(main.Request.AcceptsReturn && main.ProSend.Visibility == Visibility.Visible && main.ComposerToolbar.Height.Value == 36, "Pro uses multiline composer with send action");
