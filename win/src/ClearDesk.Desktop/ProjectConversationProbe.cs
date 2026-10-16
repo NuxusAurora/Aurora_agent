@@ -30,16 +30,23 @@ internal static class ProjectConversationProbe
         {
             main.BindAgentModes(data, _ => new WaitingPlanner());
             main.BindProWindowSize(new(data, "pro-chat")); main.BindWindowPin(new(data));
-            main.BindPersonalization(new(data), "jacky"); main.BindProjectConversations(hub);
+            var personalization = new PersonalizationPreferences(data);
+            main.BindPersonalization(personalization, "jacky"); main.BindProjectConversations(hub);
             main.Show(); layer.AttachStandalone(main, main.Left, main.Top, main.PresentedHeight);
             main.BindSurfaceResize((width, height, x, y) => layer.ResizeSurface(main, width, height, x, y));
             main.BindVariantHost(standalone => layer.SetStandalone(main, standalone));
             await Render(main);
             Check(main.LightAccountCompact.IsVisible, "compact Light exposes its account avatar at the right edge");
             main.SelectAgentVariant(AgentVariant.Pro, false); await Render(main);
-            Check(main.ProSend.Background is SolidColorBrush { Color: var sendBlue } && sendBlue == Color.FromRgb(44, 103, 197)
+            Check(main.ProSend.Background == main.UserBubbleBrush && main.ProSend.Foreground == main.UserBubbleInk
                 && main.ProSendArrow.IsVisible && !main.ProStopGlyph.IsVisible,
-                "idle send control matches the reference blue circle with a white upward arrow");
+                "idle send control follows the user's selected accent and readable icon color");
+            foreach (var color in new[] { "#22C55E", "#A78BFA", "#F0F2F5" })
+            {
+                personalization.Save("jacky", null, color); main.BindPersonalization(personalization, "jacky"); await Render(main);
+                Check(main.ProSend.Background is SolidColorBrush { Color: var accent } && accent == (Color)ColorConverter.ConvertFromString(color)
+                    && main.ProSend.Foreground == main.UserBubbleInk, "send control updates live for selected accent " + color);
+            }
             if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) && !SystemParameters.HighContrast)
             {
                 // Caption color is documented as set-only; inspect rendered native pixels, not an unsupported DWM getter.
@@ -207,7 +214,7 @@ internal static class ProjectConversationProbe
             var pending = main.RunRequestAsync("退出时停止当前会话"); await planners[sibling.Definition.Id].Started.Task;
             await Render(main);
             Check(main.ProStopGlyph.IsVisible && !main.ProSendArrow.IsVisible && System.Windows.Automation.AutomationProperties.GetName(main.ProSend) == "停止",
-                "running conversation switches the same blue control to its white stop square");
+                "running conversation switches the accent-colored control to its stop square");
             Capture(main.Composer, Path.Combine(output, "composer-stop-blue.png"));
             main.Request.Text = "停止后保留的草稿";
             main.ProSend.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await pending; await Render(main);

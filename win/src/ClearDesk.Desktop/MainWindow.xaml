@@ -259,21 +259,21 @@
     <Grid x:Name="ComposerGrid">
       <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition x:Name="ComposerToolbar" Height="0"/></Grid.RowDefinitions>
       <Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="*"/><ColumnDefinition x:Name="SendColumn" Width="0"/></Grid.ColumnDefinitions>
-      <Button x:Name="ProSend" Grid.Row="2" Grid.Column="2" Width="28" Height="28" VerticalAlignment="Center" HorizontalAlignment="Center" Background="#2C67C5" Foreground="White" Visibility="Collapsed" Click="ProSend_OnClick" AutomationProperties.Name="发送" ToolTip="发送">
+      <Button x:Name="ProSend" Grid.Row="2" Grid.Column="2" Width="28" Height="28" VerticalAlignment="Center" HorizontalAlignment="Center" Background="{DynamicResource AgentAccent}" Foreground="{Binding UserBubbleInk, RelativeSource={RelativeSource AncestorType=Window}}" Visibility="Collapsed" Click="ProSend_OnClick" AutomationProperties.Name="发送" ToolTip="发送">
         <Button.Template><ControlTemplate TargetType="Button">
           <Border x:Name="SendSurface" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="1" CornerRadius="14">
             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
           </Border>
           <ControlTemplate.Triggers>
-            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="SendSurface" Property="Background" Value="#3976D5"/></Trigger>
-            <Trigger Property="IsPressed" Value="True"><Setter TargetName="SendSurface" Property="Background" Value="#2355A8"/></Trigger>
-            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="SendSurface" Property="BorderBrush" Value="White"/></Trigger>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="SendSurface" Property="Opacity" Value="0.88"/></Trigger>
+            <Trigger Property="IsPressed" Value="True"><Setter TargetName="SendSurface" Property="Opacity" Value="0.72"/></Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="SendSurface" Property="BorderBrush" Value="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}"/></Trigger>
             <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate></Button.Template>
         <Grid Width="14" Height="14">
-          <Path x:Name="ProSendArrow" Data="M 7,13 L 7,1 M 2,6 L 7,1 L 12,6" Stroke="White" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
-          <Rectangle x:Name="ProStopGlyph" Width="9" Height="9" RadiusX="1.4" RadiusY="1.4" Fill="White" Visibility="Collapsed"/>
+          <Path x:Name="ProSendArrow" Data="M 7,13 L 7,1 M 2,6 L 7,1 L 12,6" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+          <Rectangle x:Name="ProStopGlyph" Width="9" Height="9" RadiusX="1.4" RadiusY="1.4" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Visibility="Collapsed"/>
         </Grid>
       </Button>
       <DockPanel Grid.Row="2" Grid.Column="1" LastChildFill="True">
