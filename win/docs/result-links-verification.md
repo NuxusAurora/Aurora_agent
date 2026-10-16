@@ -27,7 +27,9 @@ rtk dotnet run --project win/tests/Aurora.AgentLoopChecks -c Release --artifacts
 
 开发 Release 零警告/错误；45项链接专项检查及138项 AgentLoop 检查通过；聊天选择、复制、只读、滚动及开合回归通过。实际查看独立正文、深色右键菜单及 Light/Pro 历史渲染图。
 
-最终候选、main实际提交复验、推送和正式安装回执在交付后补入本节。
+实际 main 源码提交 `61103ec10d9db89cab7b21aaf5d3758436ef9d63` 从干净副本发布，正式候选的原生工具、连接、聊天及45项链接专项验收全部通过；同一提交的138项 AgentLoop 检查通过，源码已正常推送。候选为 `artifacts/result-links/candidate-61103ec/`，与产物摘要绑定的批准为该目录 `validated.json`；验收图和详细检查位于其引用的 `evidence/d19db5d5db3d4111a7810183161229f8/`。解耦结论与功能测试分别见本页对应章节。
+
+复用该候选安装至 `%LOCALAPPDATA%/Programs/Aurora/Aurora.exe`，版本 `2.0.8+61103ec`，正式 PID 43364，安装后及独立复查均响应且有窗口。载荷 SHA-256 为 `99A3CA3E8F552590775DDCF7F7B3F7EBB657BBACDA9FC4D90211EE4CC68909E2`。正常退出旧版、完整受限 ACL 程序/数据备份及替换前后数据摘要检查通过，备份首次成功；安装约81.87秒。备份根为 `%LOCALAPPDATA%/AuroraDeploymentBackups/client-install-22783e2c898a48a690d7730e5a0d4256/`，保留全部既有备份。安装回执为 `artifacts/result-links/local-install/local-install.json`，交付目录为 `artifacts/result-links/delivery-61103ec/`。
 
 ## 解耦复查
 
