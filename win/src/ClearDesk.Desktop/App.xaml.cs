@@ -54,6 +54,8 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (e.Args is ["--mode-introduction-smoke", var introductionOutput])
+        { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = ModeIntroductionProbe.RunAsync(Path.GetFullPath(introductionOutput)); return; }
         if (e.Args is ["--recovery-restart" or "--app-restart", var previous] && int.TryParse(previous, out var previousId))
         {
             try { using var process = System.Diagnostics.Process.GetProcessById(previousId); if (!process.WaitForExit(60000)) { Shutdown(1); return; } }
@@ -258,6 +260,8 @@ public partial class App : Application
             }
             window.StartStartup(width => desktop.Reveal(window, window.PresentedHeight, width));
             _looks.Start();
+            if (e.Args.Length == 0 || e.Args[0] is "--recovery-restart" or "--app-restart")
+                window.BindModeIntroduction(new ModeIntroductionPreferences(dataRoot));
             if (dockIconTest) _ = DockIconProbe.RunAsync(Path.GetFullPath(e.Args[1]), dock, _looks);
             if (connectionTest) _ = GatewayConnectionProbe.RunAsync(Path.GetFullPath(e.Args[1]), window, dataRoot);
             if (visibilityTest is null) _music.Start();

@@ -1,0 +1,37 @@
+<Window x:Class="ClearDesk.Desktop.ModeIntroductionWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="认识 Light 和 Pro" Width="480" Height="440" MinWidth="380" MinHeight="350"
+        WindowStartupLocation="CenterScreen" Background="#1D2026" Foreground="#F0F2F5"
+        FontFamily="Segoe UI Variable, Microsoft YaHei UI" FontSize="14" ResizeMode="CanResize">
+  <Window.Resources>
+    <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style>
+    <Style TargetType="Button">
+      <Setter Property="Background" Value="#292E37"/><Setter Property="Foreground" Value="#F0F2F5"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border x:Name="Surface" Background="{TemplateBinding Background}" BorderBrush="#505866" BorderThickness="1" CornerRadius="7" Padding="16,9">
+          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="#373C45"/></Trigger>
+          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="#F0F2F5"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+  </Window.Resources>
+  <Grid Margin="26">
+    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel>
+        <TextBlock Text="两种模式，按任务切换" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,24"/>
+        <TextBlock Text="Light · 日常与桌面" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8"/>
+        <TextBlock Text="日常问答、打开网页和软件、整理文件、桌面美化。使用紧凑聊天窗口。" Foreground="#C3C9D2"/>
+        <Border Height="1" Background="#373C45" Margin="0,20"/>
+        <TextBlock Text="Pro · 项目与工作" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8"/>
+        <TextBlock Text="编写代码、调试、测试和构建，制作文档、表格和演示文稿。使用项目侧栏和更大的工作窗口。" Foreground="#C3C9D2"/>
+        <TextBlock Text="展开聊天后可切换 Light / Pro。两种模式的聊天记录与记忆独立，账号和额度共用。" Foreground="#AFB7C3" Margin="0,22,0,10"/>
+      </StackPanel>
+    </ScrollViewer>
+    <Button x:Name="ContinueButton" Grid.Row="1" Content="开始使用" HorizontalAlignment="Right" Margin="0,16,0,0" IsDefault="True" IsCancel="True" Click="Continue_OnClick"/>
+  </Grid>
+</Window>

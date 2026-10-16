@@ -178,6 +178,7 @@
                 <MenuItem x:Name="RecoverySettings" Header="恢复" IsEnabled="False" Click="Recovery_OnClick"/>
                 <MenuItem x:Name="WorkResults" Header="任务与成果" IsEnabled="False" Click="WorkResults_OnClick"/>
                 <Separator/>
+                <MenuItem Header="Light / Pro 区别" Click="ModeIntroduction_OnClick"/>
                 <MenuItem x:Name="UpdateApplication" Header="更新" IsEnabled="False" Click="UpdateApplication_OnClick"/>
                 <MenuItem x:Name="RestartApplication" Header="重启" IsEnabled="False" Click="RestartApplication_OnClick"/>
                 <MenuItem x:Name="CloseApplication" Header="退出Aurora" Click="CloseApplication_OnClick"/>
