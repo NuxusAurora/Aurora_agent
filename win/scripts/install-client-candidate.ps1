@@ -2,6 +2,7 @@ param([Parameter(Mandatory)][string]$DeliveryDirectory,[Parameter(Mandatory)][st
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'candidate-common.ps1')
 . (Join-Path $PSScriptRoot 'backup-snapshot.ps1')
+. (Join-Path $PSScriptRoot 'backup-retention.ps1')
 $source=Join-Path $DeliveryDirectory 'Aurora.exe'
 $install=Join-Path $env:LOCALAPPDATA 'Programs/Aurora'
 $target=Join-Path $install 'Aurora.exe'
@@ -19,10 +20,7 @@ $receipt=Get-Content -LiteralPath (Join-Path $DeliveryDirectory 'candidate.json'
 $approved=Get-Content -LiteralPath (Join-Path $DeliveryDirectory 'validated.json') -Raw|ConvertFrom-Json
 if($receipt.schema -ne 1 -or (Get-Item -LiteralPath $source).Length -ne $receipt.size -or (Digest $source) -ne $receipt.sha256 -or $approved.sha256 -ne $receipt.sha256 -or $approved.input_sha256 -ne $receipt.input_sha256){throw 'Delivery is not the validated candidate.'}
 if(-not (Test-Path -LiteralPath $target)){throw 'Official Aurora installation missing.'}
-New-Item -ItemType Directory -Path $backup | Out-Null
 $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-& icacls $backup /inheritance:r /grant:r ('*'+$sid+':(OI)(CI)F') '*S-1-5-18:(OI)(CI)F' | Out-Null
-if($LASTEXITCODE){throw 'Backup ACL protection failed.'}
 Add-Type @'
 using System;using System.Runtime.InteropServices;
 public static class ProbeInstallWindow {
@@ -35,6 +33,10 @@ $old=@(Get-Process -Name Aurora -ErrorAction SilentlyContinue|Where-Object {$_.P
 $replaced=$false;$new=$null;$phase='normal-exit';$savedProgram=$null
 $dataExisted=Test-Path -LiteralPath $data
 try {
+    Assert-InstallBackupSpace -ProgramRoot $install -DataRoot $data -BackupRoot (Split-Path -Parent $backup)
+    New-Item -ItemType Directory -Path $backup | Out-Null
+    & icacls $backup /inheritance:r /grant:r ('*'+$sid+':(OI)(CI)F') '*S-1-5-18:(OI)(CI)F' | Out-Null
+    if($LASTEXITCODE){throw 'Backup ACL protection failed.'}
     foreach($process in $old){
         if($process.MainWindowHandle -eq 0 -or -not [ProbeInstallWindow]::PostMessage($process.MainWindowHandle,0x10,[IntPtr]::Zero,[IntPtr]::Zero)){throw 'Could not normally close the identified official Aurora.'}
         if(-not $process.WaitForExit(30000)){throw 'Official Aurora did not exit normally; replacement stopped.'}
@@ -66,6 +68,17 @@ try {
     $result=@{status='installed';source_commit=$receipt.source_commit;sha256=$receipt.sha256;version=$version;target=$target;pid=$new.Id;responding=$true;window_visible=$true;data_unchanged_before_start=$true;backup=$backup;program_backup=$programBackup.Path;data_backup=$dataBackup.Path;data_backup_attempts=$dataBackup.Attempts;normal_exit_seconds=$closedSeconds;webview_drain_seconds=$drainSeconds;backup_verify_seconds=$backupSeconds;total_seconds=$watch.Elapsed.TotalSeconds}
     New-Item -ItemType Directory -Path $EvidenceDirectory -Force|Out-Null
     [IO.File]::WriteAllText((Join-Path $EvidenceDirectory 'local-install.json'),($result|ConvertTo-Json),[Text.UTF8Encoding]::new($false))
+    # Retention failure must not roll back an already verified, running installation.
+    try {
+        Complete-InstallBackup -BackupRoot (Split-Path -Parent $backup) -Backup $backup -ProgramPath $programBackup.Path -DataPath $dataBackup.Path
+        $retention=Invoke-InstallBackupRetention -BackupRoot (Split-Path -Parent $backup)
+        Write-CandidateJson (Join-Path $EvidenceDirectory 'backup-retention.json') $retention
+    } catch {
+        Write-Warning ('Installation succeeded; backup retention needs attention: '+$_.Exception.Message)
+        $retentionError=$_.Exception.Message
+        try { Write-CandidateJson (Join-Path $EvidenceDirectory 'backup-retention.json') @{status='needs-attention';message=$retentionError;backup=$backup} }
+        catch { Write-Warning ('Could not save retention warning: '+$_.Exception.Message) }
+    }
     Write-Output ('Installed '+$version+'; process and visible window verified.')
 } catch {
     New-Item -ItemType Directory -Path $EvidenceDirectory -Force|Out-Null

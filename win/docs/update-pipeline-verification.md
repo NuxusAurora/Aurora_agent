@@ -57,3 +57,15 @@ rtk proxy powershell -NoProfile -File win/scripts/measure-release-step.ps1 -Stag
 解耦复查：通过，快照模块只拥有目录读取、稳定性判断和备份副本；安装模块负责已验证候选、精确进程退出、ACL、替换/程序回退和启动核验。客户端、WebView组件、账号和封存恢复源码不参与此次修改。已验证的114d3ff客户端可直接安装，无需因安装脚本修复重新编译。
 
 实际交付：安装工具修复`986b3f5`已在main复验14项并推送。复用`artifacts/native-probe/candidate-114d3ff`原EXE安装至`%LOCALAPPDATA%/Programs/Aurora/Aurora.exe`，版本`2.0.0+114d3ff`，SHA-256与原候选一致。完整程序与ClearDesk备份一次通过，备份ACL仅当前用户和SYSTEM可访问；替换前后、启动前的数据摘要一致。正式路径启动8秒后及再次独立检查均Responding=True、具有窗口句柄且安装检查窗口可见；安装包装总耗时44.52秒。回执为`artifacts/native-probe/evidence/local-install.json`及`summary.json`。保留所有旧备份和候选，未重新构建、未发布服务器。
+
+## 安装备份保留策略（2026-10-15）
+
+用户授权清理旧安装副本并仅保留最近两份可恢复备份，取代上文历史记录中的无限保留策略。`install-client-candidate.ps1` 在现有 `.candidate.lock` 独占句柄内调用 `backup-retention.ps1`；程序/数据完整备份、安装与可见窗口验证成功后，生成 `complete.json`（相对快照路径、UTC完成时间及程序/数据完整清单的SHA-256）。先校验最新两份的全部文件，再删除更旧的已完成安装备份。校验失败时不删除；未知/未完成副本保留并由空间门槛阻止持续填满磁盘。
+
+保留工具只管理指定 `AuroraDeploymentBackups` 根目录的直接子目录 `client-install-<32位十六进制>`；删除前核对绝对路径及全树重解析点。`ClearDesk`、其他备份类型、程序安装目录及客户端/账号/封存恢复源码不在删除范围。保留调用方必须持有同一安装锁，不能单独并发调用。完整目录备份最多三次尝试，安装前按程序+数据三份容量加1 GiB余量检查可用空间；不足即停止，不退出正在运行的Aurora。保留策略失败只输出警告和 `backup-retention.json`，不回滚已验证成功的安装。
+
+隔离回归：`rtk proxy powershell -NoProfile -File win/scripts/test-backup-retention.ps1 -TestDirectory <任务隔离目录>`，覆盖保留最近两份、WhatIf不删除、完整性损坏先失败、未知/未完成目录保留、越界和目录链接拒绝、空间不足拒绝。原 `BackupSnapshotChecks.ps1` 14项回归通过。此修改仅作用安装工具，无需重新构建或重装客户端。
+
+解耦复查：通过，安装器拥有成功完成时机、安装锁和警告；保留工具仅消费备份清单与文件系统，复用现有快照/摘要工具；不依赖客户端、账号领域或恢复内核，不写实际用户数据。句柄由安装器finally释放，删除前验证两份存活副本，未知副本不自动推断为完成。
+
+实际清理：删除19个旧client-install目录（包括一个未完成旧副本），保留最近两份22783e2c898a48a690d7730e5a0d4256、747c3d0ebd9b4fef87aa5454e1046d65。两份均有原安装成功/数据保持回执，本次完成全载荷稳定摘要与复核，并导入完成标记；未通过实际回退安装重新运行旧版。清理释放约34.62 GiB，C盘可用约35.77 GiB（系统同时运行，余量会变动）。账号、聊天及其他持久文件清理前后SHA-256清单摘要一致；不含正在占用的.lock、工作区及WebView缓存。未退出/替换现用客户端，未修改账号和聊天。实际删除计划/结果在artifacts/backup-retention-20261015/cleanup-{plan,result}.json；它们是本机证据，不提交备份内容。
