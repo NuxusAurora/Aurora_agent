@@ -22,3 +22,10 @@
 浏览器：Node执行 `check_browser.cjs <证据目录> [--live]`；使用现有Edge/Playwright，所有账号API均为fixture。1440px与390px画面已目检，通过分页、搜索转义、软件筛选、故障后清表、普通成员/游客拒绝及无页面异常检查。数据表局部横向滚动，手机页面无整体横向溢出；深色分隔线、系统正文/等宽统计、必要状态文案，无装饰动效。此为Web管理页，不使用iOS原生评分。
 
 部署脚本 `deploy_admin.py` 使用既有 `/var/lock/aurora-release.lock`，唯一备份 `/var/backups/nuxus-homepage/portal-admin-20261015`；先运行隔离测试，再原子写源码并只重启门户API，ready失败恢复原文件。Gateway、Nginx路由、现有文件下载和用户数据库不被替换。当前部署结果另见本文后续交付记录。
+
+## 2026-10-15 交付记录
+
+- 功能源码 `d32b6f2` 已在main实际提交上复验并正常推送；门户/提供者/注册/管理48项，加既有SSO/空间身份11项，共59项通过。部署从该提交导出干净文件，上传逐文件SHA256核对后执行，部署脚本再跑48项通过，返回verified及ready。
+- 正式入口 `https://nuxusaurora.cn/portal/manage.html` 已上线；备份及逐文件摘要回执 `/var/backups/nuxus-homepage/portal-admin-20261015/receipt.json`。仅重启门户API，未安装或重启本机Aurora，未调整Gateway或账号。
+- 线上实际管理静态资源通过Edge检查（所有账号API为fixture）：表格、搜索转义、分页、筛选、390px布局、故障清表及游客/member拒绝；真实主页资源另验证owner侧栏链接可见、member无入口，且无页面异常。线上三个管理API真实匿名请求均401、no-store。没有用站主真实凭据拉取名单，也没有下载生产安装包来制造统计。
+- 浏览器截图、导航验证脚本及服务器回执保存在 `win/artifacts/homepage/portal-admin-20261015/`，截图全部是示例账号数据。用户可用已有站主账号查看真实列表；真实文件传输完成及安装成功不在此统计能力内。直接调用链解耦复查通过，保留门户audit_log与session既有契约。
