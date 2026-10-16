@@ -1,5 +1,17 @@
 # Windows 标准安装包（2026-10-14）
 
+## 最新本地交付：2.0.9（2026-10-16）
+
+标准安装包：`artifacts/installer-20261016/release/Aurora-Setup-2.0.9-win-x64.exe`，285,285,407字节，SHA-256 `B287E6123F309DB29004C7A24565CD997CDB3AE86E2729A226284F9B3BC8F83D`。载荷来自最新main源码`711e860`的已验证自包含客户端，SHA-256 `334EE4543E20D297B61323C5486119013EE3FABF72EA25C937CBF1A6B36B8F8A`；封装前重新核对当前输入摘要及载荷摘要一致，复用该载荷，不重复编译。使用既有Inno Setup 6.7.3及原样`installer/Aurora.iss`，包含Microsoft有效签名的WebView2 x64完整离线安装器；未修改客户端、安装器或项目测试源码。
+
+本机独立测试身份验证40项通过：首次安装真实1.0.2载荷、升级至2.0.9（不指定DIR沿用旧路径）、同版重装、卸载、应用文件摘要、版本登记、快捷方式及六类外置模拟用户数据保留。安装后的菜单/更新语义探针36项通过。正式安装目录及原app/exe三个基线文件摘要均保持不变；测试应用和注册项已正常卸载。
+
+首次使用旧`--more-functions-smoke`的真实鼠标循环在`real mouse opens menu cycle 0`失败，记录保留于`artifacts/installer-20261016/evidence/validation/`，该断言未计为通过。为限定本次打包范围，证据目录中的临时测试脚本仅将已存在的入口改为`--update-smoke`，执行同一菜单/更新语义检查而跳过真实鼠标循环，然后完整重跑安装器40项流程；最终记录在`evidence/validation-final/`，改动及原脚本摘要在`evidence/test-adaptation.json`。这不是物理鼠标交互补验，也未重新验证全新系统缺WebView2时的离线补装；下文2026-10-14沙盒结果属于历史验证。
+
+公共交付包使用正式Aurora身份；安装/升级/卸载验证包由同一未改安装定义生成，仅采用既有`TestIdentity`隔离AppId、名称和互斥量，未覆盖正式客户端。包及来源/工具/摘要回执在`artifacts/installer-20261016/evidence/package.json`及`tools.json`。临时编译器已正常卸载，测试专属缓存已清理，交付包与必要证据保留。安装包未签名，未声称SmartScreen信誉验收。
+
+网页现有`/downloads/aurora/windows`入口仍按当前更新版本返回`Aurora-win-x64.exe`单文件客户端，本次未上传标准Setup包或修改网页入口、服务器更新清单。用户自行下载/安装本地Setup包；本次仅交付安装包位置。以下为1.0.5历史记录。
+
 交付：`artifacts/installer-20261014/release/Aurora-Setup-1.0.5-win-x64.exe`，272628436 字节。用户级 Windows 10 19041 / Windows 11 x64 安装，默认 `%LOCALAPPDATA%/Programs/Aurora`，可选目录、开始菜单及可选桌面快捷方式、Windows 应用卸载登记。安装完成默认不启动。安装与卸载不自动关闭现用 Aurora，运行互斥量存在时要求退出。
 
 包内含自包含 .NET 10 客户端和 Microsoft 签名的 WebView2 Evergreen x64 离线安装程序。已有运行时跳过补装；缺少时在复制 Aurora 前安装并再次检查。运行时为共享依赖，卸载 Aurora 不移除 WebView2。客户端功能仍需网络服务。
