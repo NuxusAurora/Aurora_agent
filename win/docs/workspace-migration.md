@@ -37,3 +37,17 @@ The user explicitly authorized deleting the C drive project copy and will manage
 - C free space rose from 38,757,564,416 to 59,561,979,904 bytes, a net increase of 20,804,415,488 bytes (about 19.38 GiB). Other running tasks/system activity can affect this net counter; the logical deleted size was about 19.31 GiB. No client build, installation or server deployment was part of this operation.
 
 Local evidence: `artifacts/workspace-migration-copy-recheck-20261016.json`, `artifacts/workspace-migration-deletion-readiness-20261016.json`, `artifacts/workspace-migration-removal-20261016.json`, and refreshed process/handle audits. Difference originals are preserved on D; historical absolute paths in old evidence were not rewritten. Old C-root chats/project entries cannot be resumed against the deleted directory; use D for all subsequent work.
+
+## D drive build and runtime verification (2026-10-16)
+
+Windows was verified from source commit `eb673ce` after the C copy had been removed. Git status/log/worktree inspection and `git fsck --connectivity-only --no-dangling` passed; `git ls-remote origin refs/heads/main` returned the expected commit. The repository has no `core.worktree` override or objects alternates referring to another checkout. Existing workbook/gateway-runbook edits were preserved.
+
+`win/scripts/publish.ps1` built a fresh self-contained Windows x64 single-file candidate using an empty, task-specific D drive artifacts cache, not migrated `obj` files. Seven projects restored from D drive project paths; publishing took 28.07 seconds (29.23 seconds total), with no reported warnings/errors. Candidate: `win/artifacts/migration-validation-20261016/candidate/Aurora.exe`, 216,884,911 bytes, SHA-256 `D70EAB1E2A18A404B8544701115D88A68AA5E40A98B06FBB3C168BA7D3503FF7`.
+
+The resulting executable ran successfully with isolated test data: native tools 29 checks, connection 54, message probe, mode introduction 12 and real project window 61. Introduction and project native-frame screenshots were inspected. Probe processes exited; no production user data, installation or server was changed. Real provider/account requests and Mac were not retested.
+
+One additional legacy `--startup-smoke` probe failed with a nullable-value exception. Its obsolete desktop-child-window assumption is already recorded in [mode introduction verification](mode-introduction-verification.md); the current first-open probe passed instead. The failed run and error remain in evidence, and no `validated.json` release approval was produced by the failed aggregate runner. No product source was modified to hide this failure.
+
+Exact-root searches found no old C project path in current Windows source, scripts, tools, installer or tests (excluding old generated obj/bin). A UTF-8/UTF-16 byte scan of 1,033 fresh build/runtime files found no old-root matches, excluding lock files and the scanner's own pattern definition. Fresh restore metadata was copied to evidence before task-cache cleanup. Existing historical build outputs/obj and archived receipts can still contain old paths; they are not dependencies of this verified build. Normal SDK, NuGet, user-data and Codex paths on C remain legitimate.
+
+Logs, screenshots, restore metadata, the failed legacy probe and `evidence/summary.json` are retained under `win/artifacts/migration-validation-20261016/`. Only this task's `build-cache` directory was removed after verification; the candidate and evidence remain available. No client rebuild/install is needed merely for the migration documentation commit.
