@@ -20,6 +20,9 @@ internal static class NativeToolsProbe
     {
         Directory.CreateDirectory(root);
         var input = new TextBox { Text = "original", Margin = new Thickness(0, 12, 0, 12), Padding = new Thickness(8), MinHeight = 36 };
+        // UIA owns this test field; physical typing must not contaminate its exact-value assertions.
+        input.PreviewTextInput += (_, e) => e.Handled = true;
+        input.PreviewKeyDown += (_, e) => e.Handled = true;
         AutomationProperties.SetAutomationId(input, "native-input"); AutomationProperties.SetName(input, "验收输入");
         var button = new Button { Content = "验收点击", MinHeight = 36 };
         AutomationProperties.SetAutomationId(button, "native-button");
