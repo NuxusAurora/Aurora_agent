@@ -12,17 +12,21 @@ public partial class MainWindow
     private Func<GatewaySettings, CancellationToken, Task>? _logoutConnection;
     private Func<GatewaySettings, CancellationToken, Task<TokenInfo>>? _inspectKey;
     private GatewayConnectionWindow? _connectionWindow;
+    private Action<GatewaySettings?>? _connectionPublished;
 
     internal void BindGatewayConnection(string dataRoot, Func<GatewaySettings?, IPlanner> createPlanner,
         Func<Uri, CancellationToken, Task<AccountLoginReply>>? login = null,
         Func<GatewaySettings, CancellationToken, Task>? logout = null,
-        Func<GatewaySettings, CancellationToken, Task<TokenInfo>>? inspectKey = null)
+        Func<GatewaySettings, CancellationToken, Task<TokenInfo>>? inspectKey = null,
+        Action<GatewaySettings?>? connectionPublished = null)
     {
         _gatewayDataRoot = dataRoot; _createConnectionPlanner = createPlanner; _loginConnection = login; _logoutConnection = logout; _inspectKey = inspectKey;
+        _connectionPublished = connectionPublished;
         Closed += (_, _) =>
         {
             _connectionWindow?.Close(); _connectionWindow = null;
             _createConnectionPlanner = null; _loginConnection = null; _logoutConnection = null; _inspectKey = null;
+            _connectionPublished = null;
         };
         RefreshGatewayConnection();
     }
@@ -62,6 +66,7 @@ public partial class MainWindow
         ApplyPersonalization(settings?.Username);
         ResetTokenReminder();
         ClearFeedback(); ShowConversationWarning();
+        _connectionPublished?.Invoke(settings);
     }
 }
 

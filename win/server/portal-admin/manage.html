@@ -4,10 +4,10 @@
 <meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow">
 <title>管理后台 · Aurora空间</title>
 <link rel="stylesheet" href="/portal/manage.css?v=20261015-admin1">
-<script type="module" src="/portal/manage.js?v=20261015-admin1"></script>
+<script type="module" src="/portal/manage.js?v=20261015-updates1"></script>
 <header><a href="/">Aurora空间</a><span>管理后台</span><a href="/#showcase">返回主页</a></header>
 <main>
- <div class="heading"><h1>注册与下载</h1><button id="refresh" type="button" disabled>刷新</button></div>
+ <div class="heading"><h1>注册、下载与更新</h1><button id="refresh" type="button" disabled>刷新</button></div>
  <p id="access" role="status">正在验证管理员身份…</p>
  <a id="login" href="/" hidden>返回主页登录</a>
  <div id="reports" hidden>
@@ -18,7 +18,7 @@
    <div><dt>下载请求</dt><dd id="requests">—</dd></div>
   </dl>
   <p id="since" class="note"></p>
-  <nav class="tabs" aria-label="选择记录"><button id="users-tab" type="button" aria-pressed="true">注册用户</button><button id="downloads-tab" type="button" aria-pressed="false">下载记录</button></nav>
+  <nav class="tabs" aria-label="选择记录"><button id="users-tab" type="button" aria-pressed="true">注册用户</button><button id="downloads-tab" type="button" aria-pressed="false">下载记录</button><button id="updates-tab" type="button" aria-pressed="false">Aurora 更新</button></nav>
   <form id="filters">
    <label class="search">邮箱或昵称<input id="search" type="search" maxlength="254" placeholder="搜索用户" autocomplete="off"></label>
    <label id="status-label">注册状态<select id="status"><option value="all">全部状态</option><option value="verified">已完成注册</option><option value="pending">待邮箱确认</option></select></label>

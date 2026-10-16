@@ -319,6 +319,19 @@ public sealed class AccountStore
             if (next.Zip(_accounts).Any(pair => pair.First.Sessions.Length != pair.Second.Sessions.Length)) Commit(next);
         }
     }
+    // Only accepts an already authenticated account/API-key access. Quotas are
+    // uniquely assigned to accounts; raw legacy quota tokens cannot claim identity.
+    internal string SpaceSubjectFor(LedgerAccess access)
+    {
+        if (access.CredentialKind is not ("account" or "api_key")) throw Unauthorized();
+        lock (_gate)
+        {
+            var account = _accounts.SingleOrDefault(a => a.Enabled && a.TokenId == access.Id);
+            if (account?.SpaceSubject is not { } subject) throw Unauthorized();
+            ValidateSpace(account);
+            return subject;
+        }
+    }
     public void VerifyRecoveryPassword(string credential, string password, string source)
     {
         if (!AccountProtocol.IsSession(credential)) throw Unauthorized();

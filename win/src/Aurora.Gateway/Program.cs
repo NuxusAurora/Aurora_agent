@@ -117,6 +117,8 @@ public static class Program
         app.MapPost("/v1/recovery/verify-password", (HttpContext context, RecoveryPasswordRequest request, AccountStore accounts) =>
         { accounts.VerifyRecoveryPassword(Bearer(context), request.Password, context.Connection.RemoteIpAddress?.ToString() ?? "unknown"); return Results.NoContent(); });
         app.MapGet("/v1/token", (HttpContext context, TokenLedger ledger, GatewayCredentials credentials) => Results.Json(ledger.Inspect(credentials.Resolve(Bearer(context))), JsonData.Options));
+        app.MapGet("/v1/client-identity", (HttpContext context, AccountStore accounts, GatewayCredentials credentials) =>
+            Results.Json(new { subject = accounts.SpaceSubjectFor(credentials.Resolve(Bearer(context))) }, JsonData.Options));
         app.MapGet("/v1/token-reminder", (HttpContext context, TokenLedger ledger, GatewayCredentials credentials) =>
         {
             var quota = ledger.Inspect(credentials.Resolve(Bearer(context)));

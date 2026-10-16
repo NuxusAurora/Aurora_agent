@@ -12,6 +12,7 @@ public partial class App : Application
     private MusicSource? _music;
     private DesktopLookService? _looks;
     private System.Net.Http.HttpClient? _gatewayHttp;
+    private readonly ClientVersionReporter _versionReporter = new(ClientUpdates.CurrentVersion);
     private BrowserTools? _browserTools;
     private readonly Dictionary<AgentVariant, Aurora.Tools.NativeToolRuntime> _modeTools = [];
     private ProjectConversationHub? _projectConversations;
@@ -209,14 +210,18 @@ public partial class App : Application
                 try { using var restarted = System.Diagnostics.Process.Start(start); }
                 finally { Shutdown(); }
             });
-            if (!connectionTest) window.BindGatewayConnection(dataRoot, CreatePlanner);
+            if (!connectionTest) window.BindGatewayConnection(dataRoot, CreatePlanner,
+                connectionPublished: settings => { if (settings is not null && _gatewayHttp is not null) _versionReporter.Observe(_gatewayHttp, settings); });
+            if (!messageTest && startupSettings is not null && _gatewayHttp is not null) _versionReporter.Observe(_gatewayHttp, startupSettings);
             if (!messageTest) window.BindTokenReminder(async cancellation =>
             {
                 var connection = GatewaySettings.Load(dataRoot);
                 if (connection is null) return null;
                 _gatewayHttp ??= new(new System.Net.Http.SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
                     { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
-                return await new ClearDesk.GatewayProtocol.GatewayClient(_gatewayHttp, connection.Endpoint, connection.Token).InspectTokenReminderAsync(cancellation);
+                var quota = await new ClearDesk.GatewayProtocol.GatewayClient(_gatewayHttp, connection.Endpoint, connection.Token).InspectTokenReminderAsync(cancellation);
+                if (GatewaySettings.Load(dataRoot) == connection) _versionReporter.Observe(_gatewayHttp, connection);
+                return quota;
             });
             if (window.SelectedVariant == AgentVariant.Light && (e.Args.Length == 0 || e.Args[0] is "--recovery-restart" or "--app-restart"))
                 window.PrepareStartup(new StartupGreetingPreferences(dataRoot), personalization.NameFor(startupSettings?.Username));
@@ -309,6 +314,6 @@ public partial class App : Application
     {
         _projectConversations?.Dispose();
         foreach (var tools in _modeTools.Values) tools.Dispose();
-        _tray?.Dispose(); _toolApproval?.Close(); _browserTools?.Dispose(); _gatewayHttp?.Dispose(); _looks?.Dispose(); _host?.Dispose(); _music?.Dispose(); _recovery?.Dispose(); _instance?.Dispose(); base.OnExit(e);
+        _versionReporter.Dispose(); _tray?.Dispose(); _toolApproval?.Close(); _browserTools?.Dispose(); _gatewayHttp?.Dispose(); _looks?.Dispose(); _host?.Dispose(); _music?.Dispose(); _recovery?.Dispose(); _instance?.Dispose(); base.OnExit(e);
     }
 }

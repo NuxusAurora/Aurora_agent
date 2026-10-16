@@ -53,10 +53,37 @@ internal static class SpaceIdentityChecks
             var exchange=await Post("v1/browser-login/exchange",new BrowserLoginExchange(request,query["code"]!,verifier));
             var bearer=exchange.GetProperty("access_token").GetString()!;
             check(exchange.GetProperty("username").GetString()==handler.Name,"HTTP space SSO completes desktop PKCE exchange");
+            using (var anonymous = await http.GetAsync("v1/client-identity"))
+                check(anonymous.StatusCode == HttpStatusCode.Unauthorized, "version identity rejects browser cookies and bridge-only requests");
+            using (var identityRequest = new HttpRequestMessage(HttpMethod.Get, "v1/client-identity"))
+            {
+                identityRequest.Headers.Authorization = new("Bearer", bearer);
+                using var identityResponse = await http.SendAsync(identityRequest);
+                var identityValue = await identityResponse.Content.ReadFromJsonAsync<JsonElement>();
+                check(identityResponse.IsSuccessStatusCode && identityValue.GetProperty("subject").GetString() == subject,
+                    "version identity is derived from authenticated desktop session, never client subject");
+            }
             using var verification=new HttpRequestMessage(HttpMethod.Post,"v1/recovery/verify-password") {Content=JsonContent.Create(new RecoveryPasswordRequest("Eight888"),options:JsonData.Options)};
+            var projected = app.Services.GetRequiredService<AccountStore>().EnsureSpace(subject);
+            var owner = new DesktopAccountIdentity(projected.Id, projected.Revision);
+            var apiKeys = app.Services.GetRequiredService<ApiKeyStore>();
+            var key = apiKeys.Create(owner, new("version fixture"));
+            using (var keyRequest = new HttpRequestMessage(HttpMethod.Get, "v1/client-identity"))
+            {
+                keyRequest.Headers.Authorization = new("Bearer", key.Key);
+                using var keyResponse = await http.SendAsync(keyRequest);
+                check(keyResponse.IsSuccessStatusCode && (await keyResponse.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("subject").GetString() == subject,
+                    "API key version identity uses its live owning space account");
+            }
             verification.Headers.Authorization=new("Bearer",bearer);
             using var verified=await http.SendAsync(verification);check(verified.StatusCode==HttpStatusCode.NoContent,"HTTP recovery adapter validates space password");
             handler.Version=new('c',64);
+            using (var expiredIdentity = new HttpRequestMessage(HttpMethod.Get, "v1/client-identity"))
+            {
+                expiredIdentity.Headers.Authorization = new("Bearer", bearer);
+                using var deniedIdentity = await http.SendAsync(expiredIdentity);
+                check(deniedIdentity.StatusCode == HttpStatusCode.Unauthorized, "version confirmation rejects a desktop session after password change");
+            }
             using var tokenRequest=new HttpRequestMessage(HttpMethod.Get,"v1/token");tokenRequest.Headers.Authorization=new("Bearer",bearer);
             using var revoked=await http.SendAsync(tokenRequest);check(revoked.StatusCode==HttpStatusCode.Unauthorized,"HTTP space password reset revokes old desktop token");
             handler.Admin=true;

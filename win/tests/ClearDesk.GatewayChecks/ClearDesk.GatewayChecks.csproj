@@ -10,6 +10,7 @@
     <Compile Include="../../src/ClearDesk.Desktop/MarkdownFile.cs" Link="MarkdownFile.cs" />
     <Compile Include="../../src/ClearDesk.Desktop/SoulStore.cs" Link="SoulStore.cs" />
     <Compile Include="../../src/ClearDesk.Desktop/GatewaySettings.cs" Link="GatewaySettings.cs" />
+    <Compile Include="../../src/ClearDesk.Desktop/ClientVersionReporter.cs" Link="ClientVersionReporter.cs" />
     <Compile Include="../../src/ClearDesk.Desktop/BrowserAccountLogin.cs" Link="BrowserAccountLogin.cs" />
     <Compile Include="../../src/ClearDesk.Desktop/AgentVariantPreferences.cs" Link="AgentVariantPreferences.cs" />
     <Compile Include="../../src/ClearDesk.Desktop/PlannerConversation.cs" Link="PlannerConversation.cs" />

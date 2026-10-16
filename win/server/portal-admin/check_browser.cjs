@@ -18,6 +18,7 @@ const {chromium}=require(process.env.AURORA_PLAYWRIGHT||'playwright');
     let json=base;
     if(p.endsWith('/users')){const offset=Number(url.searchParams.get('offset')||0),filtered=url.searchParams.get('q');json={total:filtered?1:28,users:[{id:'1',nickname:filtered?'<img src=x onerror=alert(1)>':'示例用户',email:'sample@example.test',created_at:1800000000,verified_at:1800000001,downloads:2,last_download:1800000002}]};}
     if(p.endsWith('/downloads'))json={total:1,downloads:[{nickname:'示例用户',email:'sample@example.test',path:'aurora/windows/1.0.9/Aurora-win-x64.exe',created_at:1800000000}]};
+    if(p.endsWith('/updates'))json={total:2,updates:[{nickname:'示例用户',email:'sample@example.test',version:'2.0.10',previousVersion:'2.0.9',status:'updated',created_at:1800000001},{nickname:'首次用户',email:'first@example.test',version:'2.0.9',previousVersion:null,status:'first',created_at:1800000000}]};
     return route.fulfill({json});
    }
    if(!live&&p.startsWith('/portal/manage.')){const file=path.join(__dirname,path.basename(p));return route.fulfill({path:file,contentType:p.endsWith('.html')?'text/html':p.endsWith('.css')?'text/css':'text/javascript'});}
@@ -29,6 +30,8 @@ const {chromium}=require(process.env.AURORA_PLAYWRIGHT||'playwright');
   await page.locator('#search').fill('%测试');await page.locator('#filters button').click();await page.locator('#rows').filter({hasText:'<img src=x onerror=alert(1)>'}).waitFor();assert.equal(await page.locator('#rows img').count(),0);
   await page.locator('#downloads-tab').click();await page.locator('#rows').filter({hasText:'Aurora-win-x64.exe'}).waitFor();
   await page.locator('#product').selectOption('aurora');await page.locator('#filters button').click();await page.waitForTimeout(200);assert(lastQuery.includes('product=aurora'));
+  await page.locator('#updates-tab').click();await page.locator('#rows').filter({hasText:'新版已运行'}).waitFor();assert(await page.locator('#rows').innerText().then(t=>t.includes('首次确认')&&t.includes('2.0.10')&&t.includes('2.0.9')));assert(await page.locator('#product-label').isHidden());
+  await page.screenshot({path:path.join(output,'updates-desktop.png'),fullPage:true});
   await page.setViewportSize({width:390,height:844});await page.screenshot({path:path.join(output,'admin-mobile.png'),fullPage:true});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   fail=true;await page.locator('#refresh').click();await page.locator('#message').filter({hasText:'加载失败'}).waitFor();assert.equal(await page.locator('#rows tr').count(),0);fail=false;
   mode='member';await page.reload();await page.locator('#access').filter({hasText:'仅站主'}).waitFor();assert(await page.locator('#reports').isHidden());

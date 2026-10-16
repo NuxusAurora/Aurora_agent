@@ -29,3 +29,17 @@
 - 正式入口 `https://nuxusaurora.cn/portal/manage.html` 已上线；备份及逐文件摘要回执 `/var/backups/nuxus-homepage/portal-admin-20261015/receipt.json`。仅重启门户API，未安装或重启本机Aurora，未调整Gateway或账号。
 - 线上实际管理静态资源通过Edge检查（所有账号API为fixture）：表格、搜索转义、分页、筛选、390px布局、故障清表及游客/member拒绝；真实主页资源另验证owner侧栏链接可见、member无入口，且无页面异常。线上三个管理API真实匿名请求均401、no-store。没有用站主真实凭据拉取名单，也没有下载生产安装包来制造统计。
 - 浏览器截图、导航验证脚本及服务器回执保存在 `win/artifacts/homepage/portal-admin-20261015/`，截图全部是示例账号数据。用户可用已有站主账号查看真实列表；真实文件传输完成及安装成功不在此统计能力内。直接调用链解耦复查通过，保留门户audit_log与session既有契约。
+
+## Aurora 更新记录（2026-10-15）
+
+管理页增加「Aurora 更新」，显示昵称、邮箱、Windows运行版本、此前最高确认版本、状态及服务端确认时间，可搜索和分页。首次观察显示「首次确认」，高于此前最高版本显示「新版已运行」，新出现的低版本显示「版本已运行」；同一账号同一版本仅记录一次，多个设备不作区分。它证明已认证客户端报告运行该版本，不是安装器成功回执或二进制远程证明；下载请求仍独立统计。旧客户端没有上报能力，历史不可补录。
+
+客户端从2.0.9开始，在启动、凭据原子保存并发布后，以及既有额度检查成功后尝试可选上报。失败不阻断登录/使用，下次检查可重试；退出取消请求，不持久化队列，不上传设备、文件路径、聊天内容。公开更新清单/完整包/差分下载保持无凭据。
+
+跨边界契约：`ClientVersionReporter` POST `/api/v1/aurora/client-version`，只提供自身程序集三段版本；门户固定回环调用Gateway GET `/v1/client-identity`，Gateway从有效桌面session或API key派生唯一空间UUID，旧裸额度令牌不能取得账号身份。门户再次检查已验证账号，在既有audit_log写`aurora.version_confirmed`；按用户行锁/SQLite事务去重，不新增表或改账号/角色/密码。`/api/v1/owner/updates`继续逐次检查owner在线会话，无秘密字段、no-store。版本号属于客户端声明，用户不能指定他人UUID。
+
+验证入口：`ClearDesk.GatewayChecks --version-report`覆盖最小载荷、目标来源、凭据、去重、故障重试和退出取消；`--space <新目录>`覆盖session/API key身份及密码变更撤销。`check_candidate.py`加入`test_portal_versions.py`，在服务器源码独立副本/临时SQLite验证，不操作生产账号。`check_browser.cjs <证据目录> [--live]`加入更新表、首次/升级状态及手机横向滚动，全部账号API为fixture。Windows候选还运行既有原生工具、登录、消息回归，登录探针检查保存失败不触发上报。
+
+部署入口`deploy_versions.py`仅修改API注册、独立版本模块、管理HTML/JS；持有现有发布锁，先跑隔离测试、备份原文件、原子替换、门户ready失败恢复源码，保留用户数据。Gateway需通过既有网关发布入口单独发布，客户端需经候选验证后发布/本机安装；仅上线页面不意味着旧客户端已能记录。
+
+解耦复查：通过；App组合层拥有可选上报生命周期，连接视图只在持久化发布后发出回调，报告失败不进入连接事务；Gateway只返回受认证身份，不持有门户审计；门户独占审计/查询，管理页只读。保留既有账号到额度唯一归属、回环HTTP和audit_log契约，不触及Core、工具、Mac及封存恢复内核。已通过门户53项、Gateway空间身份41项、客户端上报5项及桌面/390px浏览器检查；最终提交、部署和安装回执后续补入本节。

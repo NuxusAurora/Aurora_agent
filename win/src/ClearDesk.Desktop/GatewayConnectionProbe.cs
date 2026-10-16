@@ -48,7 +48,13 @@ internal static class GatewayConnectionProbe
             }
             Task Logout(GatewaySettings settings, CancellationToken cancellation) { logoutCalls++; return Task.CompletedTask; }
             IPlanner Create(GatewaySettings? settings) => new RoutePlanner(settings is null ? "default" : "route-" + ++route);
-            main.BindGatewayConnection(dataRoot, Create, Login, Logout); main.Request.Text = "保留草稿"; var count = main.ChatHistory.Count;
+            var publications = 0;
+            void Published(GatewaySettings? settings)
+            {
+                Check(GatewaySettings.Load(dataRoot) == settings, "optional version report observes only committed credentials");
+                publications++;
+            }
+            main.BindGatewayConnection(dataRoot, Create, Login, Logout, connectionPublished: Published); main.Request.Text = "保留草稿"; var count = main.ChatHistory.Count;
             main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(350); await Render(); Capture(main, "entry");
             main.MoreFunctions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Render();
             Check(main.MoreFunctions.IsVisible && main.TokenSettings.IsVisible && main.TokenSettings.IsEnabled, "expanded login entry is available in more functions");
@@ -80,6 +86,7 @@ internal static class GatewayConnectionProbe
             Check(dialog.FindName("EndpointInput") is null, "login exposes no server address control");
             await dialog.SaveAsync(); var saved = GatewaySettings.Load(dataRoot)!;
             Check(saved.Username == "jacky" && saved.Token == secret && dialog.ConnectionStatus.Text.Contains("已登录 jacky"), "browser result saves actual username and credential");
+            Check(publications == 1, "successful login publishes version observer once after save");
             var serialized = File.ReadAllText(Path.Combine(dataRoot, "gateway.json"));
             Check(!serialized.Contains(secret), "only DPAPI protected credential persists");
             Check(main.Request.Text == "保留草稿" && main.ChatHistory.Count == count, "account flow preserves draft and stays out of chat");
@@ -99,9 +106,10 @@ internal static class GatewayConnectionProbe
             var legacy = Path.Combine(output, "legacy"); var legacyToken = "aurora_" + new string('b', 43);
             GatewaySettings.Save(legacy, GatewaySettings.Create("https://legacy.invalid/", legacyToken));
             Check(GatewaySettings.Load(legacy)?.Token == legacyToken, "legacy encrypted profiles remain readable");
-            var blocked = Path.Combine(output, "blocked"); File.WriteAllText(blocked, "fixture"); main.BindGatewayConnection(blocked, Create, Login, Logout);
+            var blocked = Path.Combine(output, "blocked"); File.WriteAllText(blocked, "fixture"); main.BindGatewayConnection(blocked, Create, Login, Logout, connectionPublished: _ => publications++);
             dialog = main.OpenGatewayConnection(false)!; await dialog.SaveAsync();
             Check(dialog.ConnectionStatus.Text.Contains("原连接保留") && (await main.RunRequestAsync("保存失败")).Plan?.Reply == "route-1", "storage failure never publishes candidate planner");
+            Check(publications == 1, "failed credential save never starts optional version reporting");
             dialog.Close(); main.BindGatewayConnection(dataRoot, Create, Login, Logout); dialog = main.OpenGatewayConnection(false)!;
             await dialog.DisconnectAsync(); Check(logoutCalls == 1 && GatewaySettings.Load(dataRoot) is null, "logout revokes server session before clearing local profile");
             Check((await main.RunRequestAsync("退出后")).Plan?.Reply == "default", "logout publishes unconfigured planner"); dialog.Close();

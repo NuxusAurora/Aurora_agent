@@ -2,7 +2,7 @@
 
 - 2026-10-15 聊天结果增加文件/网址可点击链接及参考图中的深色右键菜单，源码、验证与交付状态见[结果链接](docs/result-links-verification.md)。
 
-- 2026-10-15 主页新增站主专用注册用户与下载记录管理页；入口、统计口径与交付状态见[主页管理](docs/portal-admin-verification.md)。
+- 2026-10-15 主页新增站主专用注册用户、下载及Aurora运行版本确认管理页；入口、统计口径与交付状态见[主页管理](docs/portal-admin-verification.md)。
 
 - 2026-10-15 按用户要求移除「任务与成果」界面功能，验证与交付状态见[移除记录](docs/remove-work-results-verification.md)。
 
