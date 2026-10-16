@@ -13,3 +13,5 @@
 限制：浏览器预览工具超时，视觉和已登录浏览器实际点击下载未验收；未测试MP3Cut本身的剪辑或录音功能。
 
 同日补充作品展示：工具分类数量改为2，增加MP3轻剪快速跳转、作品简介与「前往下载」按钮，复用既有分类、焦点和data-route导航，不增加后端状态。无演示素材，因此使用现有静态工具展示样式。补丁`win/scripts/server/add-mp3cut-showcase.py`，服务器备份`/var/backups/nuxus-homepage/mp3cut-showcase-20261015`；线上app模块已通过本机Node语法检查，入口资源版本更新。浏览器工具仍超时，实际视觉待验收。
+
+用户随后提供实际软件截图，已替换MP3轻剪占位区域：原始PNG源保存在`win/server/homepage-assets/mp3cut-interface-20261015.png`，1958×1523，109521字节，SHA256 `7b9fa2e1fca75228c22d220d56514ce9bcf56bdc6b24553035b522f547d37c1a`。页面按完整比例缩放，可点击打开原图，未裁剪或重绘。部署脚本`win/scripts/server/add-mp3cut-screenshot.py <PNG路径> <SHA256>`，备份`/var/backups/nuxus-homepage/mp3cut-screenshot-20261015`；线上`/assets/mp3cut-interface-20261015.png`完整HTTP读取摘要与原图一致，线上JS语法检查通过。仅替换静态展示，无下载或鉴权改动；视觉布局待浏览器验收。
