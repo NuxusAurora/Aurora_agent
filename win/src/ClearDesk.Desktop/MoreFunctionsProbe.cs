@@ -64,7 +64,7 @@ internal static class MoreFunctionsProbe
         internal Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> Reply = (_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellation) => Reply(request, cancellation);
     }
-    internal static async Task RunAsync(string output)
+    internal static async Task RunAsync(string output, bool nativeMouse = true)
     {
         Directory.CreateDirectory(output); var checks = new List<string>();
         MainWindow? main = null; WidgetHost? host = null;
@@ -114,7 +114,7 @@ internal static class MoreFunctionsProbe
             main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(400);
             main.MoreFunctions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await main.Dispatcher.InvokeAsync(main.UpdateLayout, DispatcherPriority.ApplicationIdle);
             Check(main.MoreFunctions.Content.ToString() == "更多功能" && main.MoreFunctions.IsVisible, "entry uses requested name and is visible");
-            Check(main.MoreFunctionsMenu.IsOpen && main.MoreFunctionsMenu.Items.OfType<MenuItem>().Select(item => item.Header.ToString()).SequenceEqual(new[] { "登录", "个性化", "窗口置顶", "恢复", "任务与成果", "更新", "重启", "退出Aurora" }) && main.OneClickApproval.IsVisible, "menu actions remain available and approval stays in composer");
+            Check(main.MoreFunctionsMenu.IsOpen && main.MoreFunctionsMenu.Items.OfType<MenuItem>().Select(item => item.Header.ToString()).SequenceEqual(new[] { "登录", "个性化", "窗口置顶", "恢复", "任务与成果", "Light / Pro 区别", "更新", "重启", "退出Aurora" }) && main.OneClickApproval.IsVisible, "menu actions remain available and approval stays in composer");
             Check(main.TokenSettings.IsEnabled && !main.RecoverySettings.IsEnabled && main.UpdateApplication.IsEnabled && main.RestartApplication.IsEnabled && main.CloseApplication.IsEnabled, "available and unavailable actions have accurate states");
             Capture(main.ChatSurface, "expanded"); Capture((FrameworkElement)VisualTreeHelper.GetChild(main.MoreFunctionsMenu, 0), "menu");
             foreach (var choice in new[] { main.LightVariant, main.ProVariant })
@@ -128,6 +128,8 @@ internal static class MoreFunctionsProbe
             Check(main.MoreFunctions.ActualWidth >= 68, "more functions retains its readable width");
             main.MoreFunctionsMenu.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, PresentationSource.FromVisual(main.MoreFunctionsMenu), 0, System.Windows.Input.Key.Escape) { RoutedEvent = System.Windows.Input.Keyboard.KeyDownEvent });
             Check(!main.MoreFunctionsMenu.IsOpen, "Escape dismisses native menu");
+            if (nativeMouse)
+            {
             main.Left = 40; main.Top = 40; main.Topmost = true; main.Activate();
             var mainHandle = new WindowInteropHelper(main).Handle;
             if (mainHandle == IntPtr.Zero ||
@@ -153,6 +155,7 @@ internal static class MoreFunctionsProbe
             await main.Dispatcher.InvokeAsync(main.UpdateLayout, DispatcherPriority.ApplicationIdle);
             Check(!main.MoreFunctionsMenu.IsOpen, "real outside click dismisses menu");
             Check(main.MoreGestureClean, "outside mouse dismissal leaves input guard clean");
+            }
             main.MoreFunctions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             main.MoreFunctions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Check(!main.MoreFunctionsMenu.IsOpen, "second click dismisses menu");
             main.MoreFunctions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(350);

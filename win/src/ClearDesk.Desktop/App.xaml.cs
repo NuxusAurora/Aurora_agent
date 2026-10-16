@@ -70,7 +70,7 @@ public partial class App : Application
         if (e.Args is ["--work-smoke", var workOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = WorkWindowProbe.RunAsync(Path.GetFullPath(workOutput)); return; }
         if (e.Args is ["--project-smoke", var projectOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = ProjectConversationProbe.RunAsync(Path.GetFullPath(projectOutput)); return; }
         if (e.Args is ["--idle-hints-smoke", var idleOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = IdleHintProbe.RunAsync(Path.GetFullPath(idleOutput)); return; }
-        if (e.Args is ["--more-functions-smoke", var moreOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = MoreFunctionsProbe.RunAsync(Path.GetFullPath(moreOutput)); return; }
+        if (e.Args is ["--more-functions-smoke" or "--update-smoke", var moreOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = MoreFunctionsProbe.RunAsync(Path.GetFullPath(moreOutput), e.Args[0] != "--update-smoke"); return; }
         if (e.Args is ["--approval-smoke", var approvalOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = ToolApprovalProbe.RunAsync(Path.GetFullPath(approvalOutput)); return; }
         if (e.Args is ["--streaming-steering-smoke", var streamingOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = StreamingSteeringProbe.RunAsync(Path.GetFullPath(streamingOutput)); return; }
         if (e.Args is ["--recovery-smoke", var recoveryOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = RecoveryProbe.RunAsync(Path.GetFullPath(recoveryOutput)); return; }
