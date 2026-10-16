@@ -1,5 +1,7 @@
 # 运行说明
 
+- 首次模式说明入口、`--mode-introduction-smoke` 及正式候选验证见[Light / Pro 说明](docs/mode-introduction-verification.md)。
+
 - 回答选项与自由输入的源码入口、模型呈现兼容及专项候选验收见[回答选项](docs/reply-choices-verification.md)。
 
 - Windows差分更新、补丁生成和自动完整包回退见[差分验收](docs/delta-update-verification.md)；候选专项入口为`scripts/validate-update-candidate.ps1`，发布打包使用`scripts/package-client-update.ps1`。

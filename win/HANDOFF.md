@@ -1,5 +1,7 @@
 # Handoff
 
+- 2026-10-15 首次打开增加 Light / Pro 区别说明，更多功能中可重复查看；源码、行为、验证及交付回执位置见[模式说明](docs/mode-introduction-verification.md)。
+
 - 2026-10-15 Windows已实现回答选项与自由输入并存，开发构建、131项逻辑检查及输入/项目UI验收通过；正式候选与本机交付结果集中见[回答选项](docs/reply-choices-verification.md)。
 
 - 2026-10-15 Windows 2.0.1差分更新已实现：精确基线匹配、临时重建和完整校验，差分失败自动完整回退，主动取消不回退；实际功能样本补丁约0.31%。验证、旧客户端首次完整升级限制及最终发布/安装回执见[差分更新](docs/delta-update-verification.md)。
