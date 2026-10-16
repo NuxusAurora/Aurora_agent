@@ -1,0 +1,13 @@
+# MP3 轻剪主页下载
+
+2026-10-15（America/Los_Angeles）已部署至 Aurora 空间下载页。来源只读目录为 `C:/Users/jacky/Documents/ChatGPT/New project 13/release/MP3Cut-portable/MP3Cut`，完整保留程序、运行依赖、使用说明及许可证，共289个文件。
+
+- 入口：`https://nuxusaurora.cn/#tools`，沿用现有登录要求。
+- 下载：`/downloads/mp3cut/20261015/MP3Cut-Windows-x64-portable.zip`。
+- 载荷：137147204字节；SHA256 `63b19c51361cd359eb614c0522687814377aecbeaee8a0f1cb640b1c0a204c72`。
+- 发布脚本：`win/scripts/server/add-mp3cut-download.py <上传目录> <SHA256>`，随后 `enable-mp3cut-download.py` 扩展门户既有白名单并重启门户API；均使用发布锁，首次执行使用，不重复运行。
+- 服务器备份及载荷回执：`/var/backups/nuxus-homepage/mp3cut-20261015`。
+
+验证：完整ZIP每个文件与来源摘要一致；服务器再次校验ZIP摘要及CRC。线上模块含新条目，入口及模块版本参数已更新。实际下载处理函数在模拟身份检查下返回完整包和attachment响应；真实匿名HTTP返回401，门户服务active。解耦复查通过：UI只链接下载，门户继续拥有身份检查及精确白名单，无新共享状态，不改账号数据或网关。
+
+限制：浏览器预览工具超时，视觉和已登录浏览器实际点击下载未验收；未测试MP3Cut本身的剪辑或录音功能。
