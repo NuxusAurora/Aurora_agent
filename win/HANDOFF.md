@@ -1,5 +1,7 @@
 # Handoff
 
+- 2026-10-15 主页新增站主专用注册用户与下载记录管理页；入口、统计口径与交付状态见[主页管理](docs/portal-admin-verification.md)。
+
 - 2026-10-15 按用户要求移除「任务与成果」界面功能，验证与交付状态见[移除记录](docs/remove-work-results-verification.md)。
 
 - 2026-10-15 项目开合增加可反向的200ms过渡，Pro由Windows/DWM处理最小化；实现、验证和交付状态见[项目动效](docs/project-motion-verification.md)。
