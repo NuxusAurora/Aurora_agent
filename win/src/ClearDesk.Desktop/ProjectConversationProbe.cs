@@ -37,6 +37,9 @@ internal static class ProjectConversationProbe
             await Render(main);
             Check(main.LightAccountCompact.IsVisible, "compact Light exposes its account avatar at the right edge");
             main.SelectAgentVariant(AgentVariant.Pro, false); await Render(main);
+            Check(main.ProSend.Background is SolidColorBrush { Color: var sendBlue } && sendBlue == Color.FromRgb(44, 103, 197)
+                && main.ProSendArrow.IsVisible && !main.ProStopGlyph.IsVisible,
+                "idle send control matches the reference blue circle with a white upward arrow");
             if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000) && !SystemParameters.HighContrast)
             {
                 // Caption color is documented as set-only; inspect rendered native pixels, not an unsupported DWM getter.
@@ -80,7 +83,7 @@ internal static class ProjectConversationProbe
             toggleProvider.Toggle();
             if (SystemParameters.ClientAreaAnimation)
             {
-                await Task.Delay(65); await Render(main);
+                await Task.Delay(65); await main.Dispatcher.InvokeAsync(main.UpdateLayout, DispatcherPriority.Render);
                 Check(reveal.HasAnimatedProperties && reveal.Height > 0 && reveal.Height < expandedHeight && !reveal.IsHitTestVisible,
                     "project collapse reveals intermediate heights and disables hidden row interaction");
                 var reversingHeight = reveal.Height;
@@ -202,6 +205,16 @@ internal static class ProjectConversationProbe
             Capture(main.WindowClientArea, Path.Combine(output, "projects-narrow.png"));
             hub.Select(sibling.Definition.Id); await Render(main);
             var pending = main.RunRequestAsync("退出时停止当前会话"); await planners[sibling.Definition.Id].Started.Task;
+            await Render(main);
+            Check(main.ProStopGlyph.IsVisible && !main.ProSendArrow.IsVisible && System.Windows.Automation.AutomationProperties.GetName(main.ProSend) == "停止",
+                "running conversation switches the same blue control to its white stop square");
+            Capture(main.Composer, Path.Combine(output, "composer-stop-blue.png"));
+            main.Request.Text = "停止后保留的草稿";
+            main.ProSend.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await pending; await Render(main);
+            Check(!sibling.IsBusy && main.Request.Text == "停止后保留的草稿" && main.ProSendArrow.IsVisible && !main.ProStopGlyph.IsVisible,
+                $"stop control cancels its selected conversation, retains the draft and restores the send arrow (busy={sibling.IsBusy}, draft={main.Request.Text}, arrow={main.ProSendArrow.IsVisible}, stop={main.ProStopGlyph.IsVisible})");
+            Capture(main.Composer, Path.Combine(output, "composer-send-blue.png"));
+            pending = main.RunRequestAsync("退出时停止当前会话"); await Render(main);
             var exitBlank = hub.NewChat(first.Project.Id); await Render(main);
             var closed = new TaskCompletionSource(); main.Closed += (_, _) => closed.TrySetResult(); main.Close();
             await closed.Task.WaitAsync(TimeSpan.FromSeconds(5)); await pending;

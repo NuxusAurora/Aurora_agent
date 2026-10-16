@@ -78,6 +78,7 @@ public partial class MainWindow
 
     private void RefreshAgentVariant()
     {
+        RefreshProSend();
         LightVariant.IsChecked = SelectedVariant == AgentVariant.Light;
         ProVariant.IsChecked = SelectedVariant == AgentVariant.Pro;
         LightVariant.IsEnabled = ProVariant.IsEnabled = !IsBusy && !AnyRequestRunning;

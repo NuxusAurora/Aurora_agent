@@ -6,4 +6,6 @@
 - 开发构建零警告/错误；`--project-smoke` 验证中间高度、快速反向、时钟释放、折叠状态重建及多项目会话隔离通过；展开/收起静态截图已目检，未做连续录屏主观动效验收。
 - 解耦复查通过：调用链限侧栏呈现、动画生命周期及原生主题；Core/Protocol/会话持久化未变。
 - 正式候选专项验证入口：`scripts/validate-project-motion-candidate.ps1`，包含基础 native-tools/connection/message 及 project/work 探针；使用 `scripts/deliver-candidate.ps1 -Action Validate`，验证回执绑定候选摘要。正式安装使用既有 `scripts/install-client-candidate.ps1`。
-- 当前候选、原生窗口探针及安装结果待本次最终交付回执补充。
+- 初次正式候选在 `3eb8ad9` 上基础三项、project/work 全部通过，已正常推送。原生最小化探针验证系统最小化及还原，且可见阶段没有窗口缩小为窄条；最大化、托盘恢复均通过。
+- 用户追加右下按钮参考图：背景取样为 `#2C67C5`，28px圆形、白色向上箭头，当前会话运行时为白色圆角方块；焦点/悬停/按下反馈保留。停止复用当前会话取消命令，保存并恢复未发送草稿，不停止其他对话；请求完成或切换会话刷新图标。
+- 最终蓝色按钮候选与本机安装回执待交付后补充。

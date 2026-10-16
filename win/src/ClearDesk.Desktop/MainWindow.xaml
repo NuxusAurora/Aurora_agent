@@ -259,8 +259,22 @@
     <Grid x:Name="ComposerGrid">
       <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition x:Name="ComposerToolbar" Height="0"/></Grid.RowDefinitions>
       <Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="*"/><ColumnDefinition x:Name="SendColumn" Width="0"/></Grid.ColumnDefinitions>
-      <Button x:Name="ProSend" Grid.Row="2" Grid.Column="2" Height="28" VerticalAlignment="Center" Style="{StaticResource MoreButton}" Visibility="Collapsed" Click="ProSend_OnClick" AutomationProperties.Name="发送">
-        <Path Width="12" Height="20" Data="M 6,20 L 6,0 M 1,5 L 6,0 L 11,5" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+      <Button x:Name="ProSend" Grid.Row="2" Grid.Column="2" Width="28" Height="28" VerticalAlignment="Center" HorizontalAlignment="Center" Background="#2C67C5" Foreground="White" Visibility="Collapsed" Click="ProSend_OnClick" AutomationProperties.Name="发送" ToolTip="发送">
+        <Button.Template><ControlTemplate TargetType="Button">
+          <Border x:Name="SendSurface" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="1" CornerRadius="14">
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="SendSurface" Property="Background" Value="#3976D5"/></Trigger>
+            <Trigger Property="IsPressed" Value="True"><Setter TargetName="SendSurface" Property="Background" Value="#2355A8"/></Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="SendSurface" Property="BorderBrush" Value="White"/></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate></Button.Template>
+        <Grid Width="14" Height="14">
+          <Path x:Name="ProSendArrow" Data="M 7,13 L 7,1 M 2,6 L 7,1 L 12,6" Stroke="White" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+          <Rectangle x:Name="ProStopGlyph" Width="9" Height="9" RadiusX="1.4" RadiusY="1.4" Fill="White" Visibility="Collapsed"/>
+        </Grid>
       </Button>
       <DockPanel Grid.Row="2" Grid.Column="1" LastChildFill="True">
         <Button x:Name="OneClickApproval" Content="一键批准：关" IsEnabled="False" DockPanel.Dock="Left" Height="28" Padding="10,0" Margin="0,0,10,0" Style="{StaticResource MoreButton}" Click="OneClickApproval_OnClick" AutomationProperties.Name="一键批准">

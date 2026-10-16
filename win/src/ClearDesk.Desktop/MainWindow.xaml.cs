@@ -143,7 +143,7 @@ public partial class MainWindow : Window
             try { if (!_closeAfterRequest && !_exitToLightAfterRequest && !quitting) await SettleMarkAsync(); }
             finally
             {
-                ResetMark(); _request = null; EndActivity(); QueueMessageRefresh();
+                ResetMark(); _request = null; RefreshProSend(); EndActivity(); QueueMessageRefresh();
                 if (_exitToLightAfterRequest)
                 {
                     var animateExit = _exitToLightAnimate;

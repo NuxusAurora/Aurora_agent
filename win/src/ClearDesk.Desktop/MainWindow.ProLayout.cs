@@ -63,7 +63,24 @@ public partial class MainWindow
         ChatSurface.Background = (Brush)FindResource(pro ? "ProSurface" : "InputSurface");
         if (_proProjectHub is not null) RefreshProjectLayout(pro);
     }
-    private async void ProSend_OnClick(object sender, RoutedEventArgs e) => await RunRequestAsync(Request.Text);
+    private bool ProRequestRunning => _projectHub?.Active.IsBusy ?? (_request is not null);
+    private void RefreshProSend()
+    {
+        var running = ProRequestRunning;
+        ProSendArrow.Visibility = running ? Visibility.Collapsed : Visibility.Visible;
+        ProStopGlyph.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
+        ProSend.ToolTip = running ? "停止" : "发送";
+        System.Windows.Automation.AutomationProperties.SetName(ProSend, running ? "停止" : "发送");
+    }
+    private async void ProSend_OnClick(object sender, RoutedEventArgs e)
+    {
+        if (!ProRequestRunning) { await RunRequestAsync(Request.Text); return; }
+        var draft = Request.Text;
+        var session = _projectHub?.Active;
+        await RunRequestAsync("取消");
+        if (session is not null) { session.Draft = draft; ProjectUi(session.SaveDraft); }
+        Request.Text = draft;
+    }
     private void ProExit_OnClick(object sender, RoutedEventArgs e) => ExitProToLight(SystemParameters.ClientAreaAnimation);
     private void ProNewTask_OnClick(object sender, RoutedEventArgs e)
         => BeginNewTask();
