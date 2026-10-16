@@ -11,6 +11,7 @@ public partial class ProjectSidebarView : UserControl
 {
     private readonly Dictionary<string, (Button Row, TextBlock Title, ShapePath Spinner, RotateTransform Rotation)> _rows = [];
     private readonly HashSet<string> _collapsed = [];
+    private readonly List<ProjectFolderMotion> _folderMotions = [];
     private string _structure = "";
     internal event Action? AddProjectRequested;
     internal event Action<string?>? NewChatRequested;
@@ -28,6 +29,8 @@ public partial class ProjectSidebarView : UserControl
         if (_structure != structure)
         {
             foreach (var row in _rows.Values) row.Rotation.BeginAnimation(RotateTransform.AngleProperty, null);
+            foreach (var motion in _folderMotions) motion.Stop();
+            _folderMotions.Clear();
             _structure = structure; _rows.Clear(); FolderItems.Children.Clear();
             foreach (var project in hub.Store.Projects)
             {
@@ -75,6 +78,7 @@ public partial class ProjectSidebarView : UserControl
                     HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new(2, 3, 0, 0) };
                 label.MouseLeftButtonUp += (_, e) => { folder.IsExpanded = !folder.IsExpanded; e.Handled = true; };
                 folder.Expanded += (_, _) => _collapsed.Remove(project.Id); folder.Collapsed += (_, _) => _collapsed.Add(project.Id);
+                _folderMotions.Add(new ProjectFolderMotion(folder));
                 FolderItems.Children.Add(folder);
             }
         }
@@ -99,6 +103,7 @@ public partial class ProjectSidebarView : UserControl
     internal void CloseMenu() => Account.CloseMenu();
     internal void StopMotion()
     {
+        foreach (var motion in _folderMotions) motion.Stop();
         CloseMenu(); foreach (var row in _rows.Values) row.Rotation.BeginAnimation(RotateTransform.AngleProperty, null);
     }
     private void NewChat_OnClick(object sender, RoutedEventArgs e) => NewChatRequested?.Invoke(null);

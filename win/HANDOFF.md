@@ -1,5 +1,7 @@
 # Handoff
 
+- 2026-10-15 项目开合增加可反向的200ms过渡，Pro由Windows/DWM处理最小化；实现、验证和交付状态见[项目动效](docs/project-motion-verification.md)。
+
 - 2026-10-15 首次打开增加 Light / Pro 区别说明，更多功能中可重复查看；源码、行为、验证及交付回执位置见[模式说明](docs/mode-introduction-verification.md)。
 
 - 2026-10-15 Windows已实现回答选项与自由输入并存，开发构建、131项逻辑检查及输入/项目UI验收通过；正式候选与本机交付结果集中见[回答选项](docs/reply-choices-verification.md)。

@@ -40,9 +40,10 @@
       </ToggleButton>
       <ContentPresenter Grid.Column="1" ContentSource="Header" VerticalAlignment="Center" HorizontalAlignment="Stretch"/>
      </Grid>
-     <ContentPresenter x:Name="Contents" Grid.Row="1" ContentSource="Content" Visibility="Collapsed"/>
+     <Border x:Name="Contents" Grid.Row="1" Visibility="Collapsed" ClipToBounds="True">
+      <ContentPresenter ContentSource="Content" VerticalAlignment="Top"/>
+     </Border>
     </Grid>
-    <ControlTemplate.Triggers><Trigger Property="IsExpanded" Value="True"><Setter TargetName="Contents" Property="Visibility" Value="Visible"/></Trigger></ControlTemplate.Triggers>
    </ControlTemplate></Setter.Value></Setter>
   </Style>
  </UserControl.Resources>

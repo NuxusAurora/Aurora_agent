@@ -1,5 +1,7 @@
 # 运行说明
 
+- 项目展开/收起动画与Pro系统最小化的源码、专项候选验证入口见[项目动效](docs/project-motion-verification.md)。
+
 - 首次模式说明入口、`--mode-introduction-smoke` 及正式候选验证见[Light / Pro 说明](docs/mode-introduction-verification.md)。
 
 - 回答选项与自由输入的源码入口、模型呈现兼容及专项候选验收见[回答选项](docs/reply-choices-verification.md)。

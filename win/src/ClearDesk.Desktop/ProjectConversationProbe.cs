@@ -75,7 +75,23 @@ internal static class ProjectConversationProbe
             var focusSurface = (Border)expandToggle.Template.FindName("ChevronSurface", expandToggle);
             Check(expandToggle.IsKeyboardFocused && focusSurface.BorderBrush is SolidColorBrush { Color: var focusColor } && focusColor == Color.FromRgb(165, 165, 165), "project disclosure keeps visible keyboard focus feedback");
             var toggleProvider = (System.Windows.Automation.Provider.IToggleProvider)new System.Windows.Automation.Peers.ToggleButtonAutomationPeer(expandToggle).GetPattern(System.Windows.Automation.Peers.PatternInterface.Toggle);
-            toggleProvider.Toggle(); await Render(main);
+            var reveal = (Border)folder.Template.FindName("Contents", folder);
+            var expandedHeight = reveal.ActualHeight;
+            toggleProvider.Toggle();
+            if (SystemParameters.ClientAreaAnimation)
+            {
+                await Task.Delay(65); await Render(main);
+                Check(reveal.HasAnimatedProperties && reveal.Height > 0 && reveal.Height < expandedHeight && !reveal.IsHitTestVisible,
+                    "project collapse reveals intermediate heights and disables hidden row interaction");
+                var reversingHeight = reveal.Height;
+                toggleProvider.Toggle();
+                Check(Math.Abs(reveal.Height - reversingHeight) < 1, "project reversal continues from the current animated height");
+                await Task.Delay(260); await Render(main);
+                Check(folder.IsExpanded && double.IsNaN(reveal.Height) && !reveal.HasAnimatedProperties,
+                    "project expansion releases its clock and restores automatic content sizing");
+                toggleProvider.Toggle();
+            }
+            await Task.Delay(260); await Render(main);
             Check(!folder.IsExpanded && !((FrameworkElement)folder.Content).IsVisible && chevron.RenderTransform is RotateTransform { Angle: 0 }
                 && System.Windows.Automation.AutomationProperties.GetName(expandToggle) == "展开项目", "project disclosure collapses its content and points right with the expand label");
             Capture(main.ProjectBrowser, Path.Combine(output, "sidebar-collapsed.png"));
@@ -85,6 +101,7 @@ internal static class ProjectConversationProbe
             expandToggle = (System.Windows.Controls.Primitives.ToggleButton)folder.Template.FindName("ExpandToggle", folder);
             ((System.Windows.Automation.Provider.IToggleProvider)new System.Windows.Automation.Peers.ToggleButtonAutomationPeer(expandToggle).GetPattern(System.Windows.Automation.Peers.PatternInterface.Toggle)).Toggle(); await Render(main);
             Check(folder.IsExpanded && ((FrameworkElement)folder.Content).IsVisible, "project disclosure expands again through its original two-way binding");
+            await Task.Delay(260); await Render(main);
             Capture(main.ProjectBrowser, Path.Combine(output, "sidebar-expanded.png"));
             var attachment = Path.Combine(first.Project.Directory, "bubble_sort.py"); File.WriteAllText(attachment, "# fixture");
             first.AddAttachment(attachment); await Render(main);
