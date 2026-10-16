@@ -38,7 +38,7 @@ internal static class GatewayConnectionProbe
             }
             var secret = AccountProtocol.SessionPrefix + new string('a', 43); var loginCalls = 0; var logoutCalls = 0; var route = 0; var offline = false;
             TaskCompletionSource<AccountLoginReply>? delayed = null; CancellationToken lastCancellation = default;
-            AccountLoginReply Reply() => new(secret, "jacky", DateTimeOffset.UtcNow.AddDays(30), new("fixture", "test", DateTimeOffset.UtcNow.AddDays(90), ["light", "pro"], 100000, 123, 0, false));
+            AccountLoginReply Reply() => new(secret, "小白 Aurora", DateTimeOffset.UtcNow.AddDays(30), new("fixture", "test", DateTimeOffset.UtcNow.AddDays(90), ["light", "pro"], 100000, 123, 0, false));
             Task<AccountLoginReply> Login(Uri endpoint, CancellationToken cancellation)
             {
                 Check(endpoint == GatewaySettings.PublishedEndpoint, "login always uses published HTTPS endpoint without an address field");
@@ -85,7 +85,7 @@ internal static class GatewayConnectionProbe
             Check(!dialog.ApiKeyInput.IsVisible, "account mode contains no visible password field");
             Check(dialog.FindName("EndpointInput") is null, "login exposes no server address control");
             await dialog.SaveAsync(); var saved = GatewaySettings.Load(dataRoot)!;
-            Check(saved.Username == "jacky" && saved.Token == secret && dialog.ConnectionStatus.Text.Contains("已登录 jacky"), "browser result saves actual username and credential");
+            Check(saved.Username == "小白 Aurora" && saved.Token == secret && dialog.ConnectionStatus.Text.Contains("已登录 小白 Aurora"), "browser result saves Chinese nickname with original casing and credential");
             Check(publications == 1, "successful login publishes version observer once after save");
             var serialized = File.ReadAllText(Path.Combine(dataRoot, "gateway.json"));
             Check(!serialized.Contains(secret), "only DPAPI protected credential persists");
@@ -115,7 +115,7 @@ internal static class GatewayConnectionProbe
             Check((await main.RunRequestAsync("退出后")).Plan?.Reply == "default", "logout publishes unconfigured planner"); dialog.Close();
             File.WriteAllText(Path.Combine(dataRoot, "gateway.json"), "{invalid"); dialog = main.OpenGatewayConnection(false)!;
             Check(dialog.Disconnect.IsEnabled && dialog.ConnectionStatus.Text.Contains("重新连接"), "malformed profile remains repairable");
-            await dialog.SaveAsync(); Check(GatewaySettings.Load(dataRoot)?.Username == "jacky", "browser login repairs malformed profile"); dialog.Close();
+            await dialog.SaveAsync(); Check(GatewaySettings.Load(dataRoot)?.Username == "小白 Aurora", "browser login repairs malformed profile"); dialog.Close();
             var expired = GatewaySettings.Create("https://example.invalid/", secret, "jacky", DateTimeOffset.UtcNow.AddMinutes(-1)); GatewaySettings.Save(dataRoot, expired);
             dialog = main.OpenGatewayConnection(false)!; Check(dialog.ConnectionStatus.Text.Contains("已到期"), "expired profile is clearly identified"); dialog.Close();
             var key = ApiKeyProtocol.Prefix + new string('k',43); var inspectCalls = 0; var keyOffline = false;

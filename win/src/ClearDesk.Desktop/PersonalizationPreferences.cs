@@ -32,7 +32,7 @@ public sealed class PersonalizationPreferences
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
         { Warning = "个性化设置无法读取；原文件保留。"; }
     }
-    private static string Key(string? login) => login is null ? "@api-key" : AccountProtocol.Username(login);
+    private static string Key(string? login) => login is null ? "@api-key" : AccountProtocol.DisplayName(login).ToLowerInvariant();
     public Personalization For(string? login) => _profiles.GetValueOrDefault(Key(login)) ?? new();
     public string NameFor(string? login) => For(login).Nickname ?? login ?? "用户";
     public void Save(string? login, string? nickname, string color)

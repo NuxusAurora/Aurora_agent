@@ -17,6 +17,25 @@ internal static class LoginRetentionChecks
         }
         var token = AccountProtocol.SessionPrefix + new string('a', 43);
         var expiry = DateTimeOffset.UtcNow.AddDays(20);
+        foreach (var nickname in new[] { "小白", "中", "Aurora 用户", new string('中', 40) })
+        {
+            var quota = new TokenInfo("nickname-fixture", "fixture", expiry, ["light", "pro"], 10000, 0, 0, false);
+            AccountProtocol.ValidateReply(new(token, nickname, expiry, quota));
+            var path = Path.Combine(root, "nickname-" + checks.Count);
+            GatewaySettings.Save(path, GatewaySettings.Create("https://nuxusaurora.cn/", token, nickname, expiry));
+            Check(GatewaySettings.Load(path)!.Username == nickname, "space nickname survives login validation and encrypted restart: " + nickname.Length);
+        }
+        foreach (var nickname in new[] { "", new string('中', 41), "用户\n", "用\0户" })
+        {
+            var rejected = false;
+            try { GatewaySettings.Create("https://nuxusaurora.cn/", token, nickname, expiry); }
+            catch (ArgumentException) { rejected = true; }
+            Check(rejected, "invalid space nickname rejected before persistence: " + nickname.Length);
+            rejected = false;
+            try { AccountProtocol.ValidateReply(new(token, nickname, expiry, new("fixture", "fixture", expiry, ["light", "pro"], 10000, 0, 0, false))); }
+            catch (ArgumentException) { rejected = true; }
+            Check(rejected, "invalid space nickname rejected in login reply: " + nickname.Length);
+        }
         foreach (var address in new[] { "http://127.0.0.1:5284/", "http://localhost:5284/", "http://[::1]:5284/", "https://111.229.103.70/", "https://nuxusaurora.cn/" })
         {
             var path = Path.Combine(root, "profile-" + checks.Count);

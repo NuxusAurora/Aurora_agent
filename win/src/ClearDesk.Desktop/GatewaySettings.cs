@@ -27,7 +27,7 @@ public sealed record GatewaySettings(Uri Endpoint, string Token, string? Usernam
     {
         token = token.Trim();
         if (!AccountProtocol.IsLegacyToken(token) && !AccountProtocol.IsSession(token) && !ApiKeyProtocol.IsKey(token)) throw new ArgumentException("登录凭据或 API key无效。");
-        if (username is not null) username = AccountProtocol.Username(username);
+        if (username is not null) username = AccountProtocol.DisplayName(username);
         if (AccountProtocol.IsSession(token) && (username is null || expiresAt is null)) throw new ArgumentException("账号登录信息不完整。");
         return new(GatewayValidation.Endpoint(endpoint.Trim()), token, username, expiresAt);
     }

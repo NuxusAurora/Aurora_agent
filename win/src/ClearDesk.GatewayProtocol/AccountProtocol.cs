@@ -15,6 +15,13 @@ public sealed record AccountInfo(string Id, string Username, string? TokenId, bo
 public static partial class AccountProtocol
 {
     public const string SessionPrefix = "aurora_session_";
+    // Space nicknames are display text, not legacy normalized account identifiers.
+    public static string DisplayName(string value)
+    {
+        if (value is not { Length: >= 1 and <= 40 } || value.Any(char.IsControl))
+            throw new ArgumentException("账号昵称需为1至40个字符，且不能包含控制字符。");
+        return value;
+    }
     public static string Username(string value)
     {
         value = value?.Trim() ?? "";
@@ -51,7 +58,7 @@ public static partial class AccountProtocol
     }
     public static void ValidateReply([System.Diagnostics.CodeAnalysis.NotNull] AccountLoginReply? result)
     {
-        if (result is null || !IsSession(result.AccessToken) || result.Username != Username(result.Username) || result.ExpiresAt <= DateTimeOffset.UtcNow ||
+        if (result is null || !IsSession(result.AccessToken) || result.Username != DisplayName(result.Username) || result.ExpiresAt <= DateTimeOffset.UtcNow ||
             result.ExpiresAt > DateTimeOffset.UtcNow.AddDays(31) || result.Quota is null || result.Quota.Revoked || result.Quota.TokenLimit < 0 ||
             result.Quota.UsedTokens < 0 || result.Quota.ReservedTokens < 0 || result.Quota.ExpiresAt < result.ExpiresAt ||
             result.Quota.Variants is not { Length: > 0 and <= 2 } || result.Quota.Variants.Any(v => v is not ("light" or "pro")))

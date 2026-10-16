@@ -56,3 +56,10 @@ GatewayPlanner仅在调用网关PlanAsync的边界识别异常链中的SocketErr
 更新后无需因旧官方地址重新登录：兼容规则、凭据保留与验证入口见[登录保留验证](login-retention-verification.md)。
 
 Pro在模型返回较长代码后提示网关未完成，与登录无关；原因、能力兼容及验证见[代码输出失败修复](large-code-verification.md)。
+
+### 中文空间昵称登录（2026-10-16）
+桌面端曾将空间昵称当作旧英文账号标识：BrowserLoginProtocol.ExchangeAsync经AccountProtocol.ValidateReply拒绝中文；GatewaySettings保存/恢复以及PersonalizationPreferences读取也沿用同一英文限制。现在回复及本机保存统一采用DisplayName契约（1至40字符、禁止控制字符、保留文字及大小写），个性化键继续小写以兼容已有英文设置。旧独立账号标识、身份UUID、令牌、权限、额度与恢复内核不改。
+
+修复前中文回复校验稳定失败；修复后38项登录保存/恢复检查、41项统一身份检查通过。完整单文件候选通过native-tools、connection、message检查；connection共54项，使用“小白 Aurora”验证成功登录、DPAPI保存、个性化应用、取消/失败保留和退出清理，saved.png已目检。证据位于artifacts/chinese-login-20261016/。复验使用GatewayChecks的--login-retention及--space，完整候选按scripts/deliver-candidate.ps1验证，再通过scripts/install-client-candidate.ps1交付；安装回执与真实版本以该目录的install-evidence为准。真实生产账号授权仍由用户操作。
+
+解耦复查通过：仅Protocol拥有昵称输入契约，Desktop保存和偏好消费；没有新增领域状态、订阅或反向依赖。个性化仍沿用公开昵称索引，昵称变化后的偏好迁移属于既有架构限制，不作身份凭据使用。
