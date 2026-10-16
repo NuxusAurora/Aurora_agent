@@ -15,10 +15,9 @@ def patch_api(text):
 def patch_sso(text):
     text = once(text, 'from .security import password_valid\n',
                 'from .security import password_valid\nfrom .portal_admin import record_download\n')
-    text = once(text, "            return FileResponse(file, filename='Aurora-win-x64.exe')",
-                "            if not file.is_file():\n                raise Problem(503, 'DOWNLOAD_UNAVAILABLE', '下载暂不可用。')\n"
-                "            record_download(db, session, request, f'aurora/windows/{version}/Aurora-win-x64.exe', clock)\n"
-                "            return FileResponse(file, filename='Aurora-win-x64.exe')")
+    text = once(text, "            return FileResponse(file, filename=file.name)",
+                "            record_download(db, session, request, f'aurora/windows/{version}/{file.name}', clock)\n"
+                "            return FileResponse(file, filename=file.name)")
     text = once(text, '        return FileResponse(file, filename=allowed[path])',
                 "        if not file.is_file():\n            raise Problem(503, 'DOWNLOAD_UNAVAILABLE', '下载暂不可用。')\n"
                 '        record_download(db, session, request, path, clock)\n'

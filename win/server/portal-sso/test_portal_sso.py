@@ -56,6 +56,27 @@ class SsoTests(unittest.TestCase):
         self.assertEqual(self.client.get('/auth/desktop?request='+'R'*43,follow_redirects=False).headers['location'],'/?aurora_target=client&aurora_request='+'R'*43)
         self.assertEqual(len(self.seen),0)
 
+    def test_windows_download_is_standard_installer(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        self.signin()
+        with tempfile.TemporaryDirectory() as root:
+            base = Path(root)
+            (base/'latest.json').write_text(json.dumps({'tag_name':'v2.0.10'}))
+            (base/'2.0.10').mkdir()
+            installer = base/'2.0.10'/'Aurora-Setup-2.0.10-win-x64.exe'
+            installer.write_bytes(b'installer-fixture')
+            with patch('portal.aurora_sso.Path', return_value=base):
+                response = self.client.get('/downloads/aurora/windows')
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.content, b'installer-fixture')
+                self.assertIn(installer.name, response.headers['content-disposition'])
+                installer.unlink()
+                self.assertEqual(self.client.get('/downloads/aurora/windows').status_code, 503)
+                (base/'latest.json').write_text(json.dumps({'tag_name':'v../../invalid'}))
+                self.assertEqual(self.client.get('/downloads/aurora/windows').status_code, 503)
+
     def test_verified_space_identity_and_no_binding(self):
         self.signin()
         self.assertEqual(self.post('/aurora/bind',{'username':'x','password':'secret','subject':'spoof'}).status_code,422)

@@ -211,8 +211,10 @@ def install(app, settings, db, session, rate, Problem, *, clock):
             version = metadata['tag_name'].removeprefix('v')
             if not re.fullmatch(r'\d+\.\d+\.\d+', version):
                 raise Problem(503, 'DOWNLOAD_UNAVAILABLE', '下载暂不可用。')
-            file = base/version/'Aurora-win-x64.exe'
-            return FileResponse(file, filename='Aurora-win-x64.exe')
+            file = base/version/f'Aurora-Setup-{version}-win-x64.exe'
+            if not file.is_file():
+                raise Problem(503, 'DOWNLOAD_UNAVAILABLE', '下载暂不可用。')
+            return FileResponse(file, filename=file.name)
         if path not in allowed:
             raise Problem(404, 'NOT_FOUND', '文件不存在。')
         base = Path('/var/www/nuxus-homepage/cn-current').resolve()

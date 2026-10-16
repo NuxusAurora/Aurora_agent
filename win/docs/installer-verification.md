@@ -61,3 +61,12 @@ rtk proxy pwsh -NoProfile -File win/scripts/build-installer.ps1 -Compiler <ISCC.
 分别为真实旧版/新版载荷加 `-TestIdentity` 构建验证包。`tests/InstallerChecks.ps1` 参数包括旧/新验证包、旧/新载荷、任务专属 TestRoot、EvidenceDirectory、Baseline JSON（Path、Sha256、Version）。测试目录限定 `codex-work/aurora-installer-20261014/` 下；发现已有测试卸载登记拒绝覆盖，先调查/正常卸载。安装包及载荷属于本地生成物，不进 Git。
 
 工具依据：[Inno Setup 用户级安装](https://jrsoftware.org/ishelp/topic_setup_privilegesrequired.htm)、[应用互斥量](https://jrsoftware.org/ishelp/topic_setup_appmutex.htm)、[Microsoft WebView2 分发](https://learn.microsoft.com/microsoft-edge/webview2/concepts/distribution)。
+
+## 中文登录修复版服务器交付（2026-10-16）
+2.0.10包含7ce3bc0中文空间昵称修复；客户端在线更新继续使用Aurora-win-x64.exe，门户/downloads/aurora/windows改为同一latest版本目录下的Aurora-Setup-<版本>-win-x64.exe标准安装器。登录要求、下载统计及其他下载入口保持；缺安装器返回503，拒绝无效版本路径。patch_admin同步当前下载返回值，避免后续重建丢失统计。
+
+新增server/portal-sso/deploy_windows_installer.py：在隔离门户源码/迁移/临时数据库中验证后，持有既有服务器发布锁，核对原线上源码摘要与已发布客户端版本，验证Setup摘要并复制，定点修改下载端点，重启门户并检查ready和匿名401。保留受限程序源码备份；失败恢复源码和移除本任务Setup，不还原或覆盖账号业务数据。它保留服务器现有管理统计扩展，不用旧模块覆盖线上文件。
+
+源代码/包/验证/发布回执统一保存在artifacts/chinese-login-release-20261016/；标准安装器位于release/，在线更新上传包位于upload/，服务器结果以release-receipt.log与installer-deploy.log为准。部署前75项门户隔离回归通过；安装器及最终main候选验收以evidence/对应回执为准。此次只更新服务器，不替换或重启本机正式客户端。
+
+解耦复查：网页标准安装器与客户端更新EXE各走原有独立入口，未修改更新解析器或身份权限；服务器只定点修改下载映射，采用已有发布锁及备份回滚。实际生产账号授权下载由用户操作，不将匿名401或夹具下载当作生产账号下载验收。
