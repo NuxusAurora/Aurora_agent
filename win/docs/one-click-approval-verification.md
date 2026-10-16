@@ -12,6 +12,12 @@ App为Light/Pro及项目独立会话注入同一客户端策略的只读查询�
 
 正式目录已安装并启动`2.0.6+9a7f9e3`，PID37392响应且窗口可见，程序摘要与候选一致，启动前数据摘要不变；旧程序和ClearDesk数据已验证备份到受限ACL的`%LOCALAPPDATA%/AuroraDeploymentBackups/client-install-d47f6aaa5d394d859cf3040baf7b9d0a`。未部署服务器。现有workbook记录同一origin/main此前TLS推送失败且等待明确重试，本次未自动重试该远端；本地提交保留。后续仅在用户明确要求重试后同步远端。
 
+### 后续服务器交付（2026-10-15）
+
+用户明确要求更新服务器后，源码正常推送至origin/main成功；复用同一已验证2.0.6候选，无重复构建或替换本机。上传至111.229.103.70并仅执行一次固定Windows发布入口。PowerShell因Nginx成功的syntax-ok标准错误输出中断本地回执采集，未重复部署；只读核查确认正式latest为v2.0.6、216839855字节、SHA256 `8673643874e770c448257ed82a05fe1149f30214e4711eb1b34e38e988742c04`，受保护cleanup.json状态verified，保留2.0.1/2.0.6并删除2.0.0，nginx/aurora-gateway均active。清理回执只能在发布前全部摘要/健康验收通过后生成，确认服务器已完成此次发布。
+
+发布证据：`win/artifacts/client-updates/2-0-6-approval-20261015`；服务器备份`/var/backups/aurora-updates/aurora-client-update-2-0-6-approval-20261015`。完整下载入口`https://nuxusaurora.cn/updates/windows/2.0.6/Aurora-win-x64.exe`；未生成差分，旧客户端使用完整包。未重启或安装本机客户端，未修改网关业务和Mac。
+
 ## 行为与入口
 
 展开聊天→更多功能→「一键批准：已关闭」，一次点击开启，再点关闭。默认关闭，只有本次程序运行有效；关闭主窗口时清除。不持久化、不增加模型工具或协议字段。
