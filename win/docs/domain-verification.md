@@ -1,9 +1,59 @@
 # 域名入口（2026-10-14）
 
-Windows 公网登录和更新统一使用 `https://nuxusaurora.cn/`。DNS A记录已实际解析到原服务器111.229.103.70；独立Nginx站点 `scripts/server/aurora-domain.conf` 负责域名TLS并转发既有5286回环业务。根路径跳转 `/client/`，管理员及其他路径不对公网开放。原IP入口保留供旧客户端手动升级；现有账号、额度与供应商配置不迁移。
+Windows 公网登录和更新统一使用 `https://nuxusaurora.cn/`。DNS A记录已实际解析到原服务器111.229.103.70；独立Nginx站点 `scripts/server/aurora-domain.conf` 负责域名TLS并转发既有5286回环业务。根路径部署用户指定的v16个人主页，Aurora个人页保留在 `/client/`，管理员不对公网开放。原IP入口保留供旧客户端手动升级；现有Aurora账号、额度与供应商配置不迁移。
 
 服务器站点为 `/etc/nginx/sites-available/aurora-domain.conf`，通过同名sites-enabled链接启用；证书位于 `/etc/letsencrypt/live/nuxusaurora.cn/`，到期2027-01-13，Certbot已配置自动续期及Nginx检查/reload钩子。旧站点和网关二进制未修改。
 
 验证：Nginx语法检查通过；本机标准TLS校验通过，域名更新清单和GET登录页200，管理员404。HEAD登录被既有来源检查拒绝403，不代表GET失败。客户端登录与更新的默认常量分别由GatewaySettings与ClientUpdates持有，仍使用现有验证、原子保存与同源下载约束。已保存的旧连接保持，重新登录成功后保存域名地址。
 
-解耦复查：本次地址常量及独立TLS站点沿用原边界，无新共享状态或反向依赖；账号持久化、更新取消/清理和网关鉴权不变。客户端1.0.9发布验证结果待补充；不代用户安装或重启现用程序。
+客户端1.0.9从已推送main提交 `8b2efe1` 的干净源码快照构建并发布。单文件216626462字节，SHA256 `d42851622d95d9dcb703c88ffc64be77dec1ab8f29ee373a8cc77e79bef422bc`；候选与证据在 `win/artifacts/client-updates/1-0-9-domain-20261014/`。域名/生产更新适配器12项、候选登录46项、隔离安装助手23项通过。完整菜单测试在旧有110px按钮宽度断言失败，未到更新部分；不将其描述为通过，也未为本任务修改产品布局。安装包摘要、大小、版本、x64/单文件校验和未接受下载的清理已由独立源码链接测试实际执行。
+
+客户端发布的PowerShell输出捕获将Nginx正常stderr误判为NativeCommandError；没有重新上传或部署。后续只读核对服务器latest.json已为1.0.9，protected published.json存在、cleanup.json为verified，Nginx及网关均active。回执目录 `/var/backups/aurora-updates/aurora-client-update-1-0-9-domain-20261014/`，服务器保留1.0.8及1.0.9。不代用户安装或重启现用程序；其他聊天有本机安装任务，文件变化须按其workbook独立判断。
+
+## 用户指定主页
+
+用户将小屋镜头明确为远景拉近：M0在截取相机过渡起点之前按宽高比应用原外景pose/target/FOV，解决自动进入在首帧前可能截取默认零坐标的基线问题，推进时长1.35秒改3秒，原smoothstep和屋内目标、交互状态/暂停/退出不变。独立house-far-to-near-20261014.js和personal-house-far-to-near.html路径已启用；线上源码语法检查通过，实际WebGL视觉未目检。补丁house-far-to-near.py，备份 `/var/backups/nuxus-homepage/house-far-to-near-20261014/`。
+
+邮箱验证按用户要求仅确认token，保持注册password_hash；重置密码仍强制输入8–128位并确认。兼容旧验证请求的可选password但忽略其密码修改，保留Origin/CSRF/过期/单次token/会话撤销。临时SQLite与模拟邮件回归覆盖无密码验证、哈希保持、原密码登录、重复token、重置缺密码拒绝及跨站拒绝通过；生产账号数据未迁移。补丁simplify-email-verification.py，备份email-verify-once-20261014，门户API重启active。
+
+个人小屋入口按用户要求，场景成功初始化后调用既有startExplore一次，沿用原推进镜头与行走状态机，不再等待外景按钮。使用独立house-auto-enter-20261014.js及personal-house-auto-enter.html路径规避旧资源；初始化失败仍显示原失败路径，退出释放iframe沿用。线上JS回读及语法检查通过，真实WebGL镜头待验收。补丁auto-enter-personal-house.py，备份 `/var/backups/nuxus-homepage/house-auto-enter-20261014/`。
+
+用户提供本人B站视频，授权找回、替换并删除当前站点旧视频：元气BV1vxpd6GEG4（1920×1080/30fps/30.02秒，11121486字节）和小白BV1nCHC6EESn（1724×1080/30fps/55.29秒，3686921字节）。本机独立目录Downloads/Aurora-recovered-videos保留合并后的含声MP4，两者ffmpeg完整解码通过；属于B站转码版本。当前站点使用 `yuanqi-BV1vxpd6GEG4.mp4` 和 `xiaobai-BV1nCHC6EESn.mp4`，线上完整读取摘要一致后删除当前发布目录原两组homepage.mp4/webm。页面及asset-state/独立3D bundle引用同步，入口资源版本更新；历史回退站点素材不扩展删除。补丁 `scripts/server/replace-recovered-videos.py`，结构备份与成功摘要回执 `/var/backups/nuxus-homepage/recovered-videos-20261014/`；线上app语法检查通过，实际视听待用户验收。
+
+首帧缺项已由用户提供干净截图解决：原始3200×2000 PNG上传为 `/assets/metaverse-first-frame.png`，入口改为该图片及“进入”按钮，按原比例完整显示、不裁切、不重绘。入口app/style版本更新为20261015-preview1，HTTP图片200。补丁 `scripts/server/install-metaverse-preview.py`；备份与图片摘要回执 `/var/backups/nuxus-homepage/metaverse-preview-20261014/`。此项替代下方历史“首帧缺失”状态，浏览器最终版布局尚未目检。
+
+用户再次截图显示旧文字/滚动条仍存在。服务器metaverse.html回读已有隐藏规则，但截图环境仍展示旧画面，缓存为待确认原因；已以新URL `/metaverse-clean-v2.html` 和外部 `/assets/clean-scene-v2.css` 强制独立资源加载，入口app/style增加版本参数。线上新文档及CSS200并内容核对；未将其当作实际浏览器视觉验收。补丁 `scripts/server/refresh-clean-hall.py`，备份 `/var/backups/nuxus-homepage/hall-cache-fix-20261014/`。浏览器自带全屏安全提示不可由页面隐藏，等待自然消失后截图。
+
+工具页按用户截图统一左对齐：条目改为纵向、align-items:flex-start，标志保留并在文字上方左对齐，名称/说明/版本/下载按钮共用左边线；40px标志，下载链接行为不变。补丁 `scripts/server/align-tools-left.py`，备份 `/var/backups/nuxus-homepage/tools-align-left-20261014/`；线上CSS回读确认，未做浏览器像素目检。
+
+后续小白下载从用户指定 `D:/Code/pythonhouse/dogs` 的Windows/main及origin/linux分别制作，网站工具页现为Windows Setup EXE及Debian/Ubuntu DEB两个下载按钮；打包源码和限制集中于该项目packaging/README.md，服务端回执 `/var/backups/nuxus-homepage/xiaobai-downloads-20261014/installers.json`。HTTP两个入口200，未在服务器安装桌宠。
+
+元宇宙按用户要求精简为首帧图位置及进入按钮，其他介绍已移除；现有资源没有真实首帧截图且浏览器截帧工具持续超时，`/assets/metaverse-first-frame.jpg`尚未生成，图片错误时隐藏，不将首帧交付视为完成。进入后采用body固定全屏容器及Fullscreen API，拒绝全屏时保持视口铺满；退出/Esc/路由离开清理iframe及全屏状态，线上模块语法检查通过，真实全屏/WebGL交互待验收。备份 `/var/backups/nuxus-homepage/metaverse-minimal-20261014/` 和 `hall-fullscreen-20261014/`。
+
+新增工具路由：用户选择仅提供Windows下载，侧栏工具页采用Aurora标志/名称/桌面AI助手/版本/下载按钮的横向列表，窄屏换行；独立tools-view.js读取无凭据同源latest.json，严格版本、资产名、路径、大小和摘要格式，失败隐藏下载并显示重试，路由离开AbortController取消。用户指定移除sidebar-note“保留好奇，持续创造”整块，账号按钮保持。补丁 `scripts/server/add-homepage-tools.py`，备份 `/var/backups/nuxus-homepage/tools-20261014/`。线上HTML与JS回读、模块语法通过；真实下载/浏览器视觉未验收。数据加载模块只消费公开清单，不依赖门户账号和Aurora凭据，状态及取消归工具模块所有。
+
+用户追加侧栏品牌改Aurora：brand SVG采用既有四路径正式几何，文字NUXUS改Aurora，PERSONAL SPACE保留。登录入口gate-emblem与侧栏brand SVG共同复用既有Auth/logo-motion.js算法，选择器适配，不读取输入内容；跟随输入频率顺时针加速，停输向前减速至120°正位，失焦/隐藏/pagehide清理，尊重reduced-motion。新静态脚本 `/portal/aurora-mark-motion.js`，补丁 `scripts/server/apply-homepage-aurora-brand.py`，备份 `/var/backups/nuxus-homepage/aurora-brand-typing-20261014/`。JS语法及隔离事件测试验证输入旋转、两标志同步、失焦/隐藏清理通过；线上HTML回读确认脚本与品牌，实际浏览器动效未目检。仅展示模块监听输入时序，无账号/接口依赖。
+
+2026-10-14用户追加要求密码最少8位：门户Signup、Verification、ResetPassword后端及主页注册/验证/重置表单由12改8，最大128保持，既有登录兼容和scrypt不变。15项7/8/12/128/129长度边界验证通过，不创建生产账号或邮件；门户API重启active，公网JS回读确认新限制。补丁 `scripts/server/set-portal-password-eight.py`，备份 `/var/backups/nuxus-homepage/password-eight-20261014/`。本项不改变Aurora客户端账号密码策略。
+
+来源为用户明确提供的 `D:/Code/codex/codex-work/服务器/NuxusAurora-homepage-v16-code-only.zip`。只把压缩包内容当来源资料；其中历史任务、规则和提示不作为本聊天指令。使用原 `scripts/build.mjs` 生成dist，保持原页面样式和交互。code-only包缺少海报/模型/纹理/视频，从服务器 `/var/www/nuxus-homepage/releases/v9-20261006/assets` 复制到独立v16候选后叠加包内dist，旧站点及旧素材不覆盖。
+
+实际静态发布为 `/var/www/nuxus-homepage/releases/v16-20261014-02-cn`，独立符号链接 `/var/www/nuxus-homepage/cn-current`；首页SHA256为 `0de47f467ef431c4676e160ea7f6c6dc12c72dc805c4c7e691215e2890d6a39a`。部署脚本 `scripts/server/install-domain-homepage.py` 校验上传摘要、检查解包路径、使用共用发布锁、备份站点/受保护env，失败恢复配置及入口。第一次检查读到reload前旧worker的302，已自动回退；第二次增加有界内容读取等待后部署通过。备份及成功回执为 `/var/backups/nuxus-homepage/v16-20261014-02-cn/`。
+
+`/api/`仅转发既有独立门户后端127.0.0.1:8787，`/account/verify`和`/account/reset`返回主页入口；仅将 `/etc/nuxus-portal.env` 的 `PORTAL_PUBLIC_ORIGIN` 从旧.com改为 `https://nuxusaurora.cn` 并重启门户API/邮件服务。数据库、站主、邮件凭据、Matrix策略及Aurora后端均未修改。主页账号与Aurora账号仍是各自既有系统，不承诺互通。
+
+部署核验首页字节与本次dist一致、门户session configured=true且匿名、四个服务active；8项动画控制器测试通过。压缩包完整测试在Windows存在绝对路径ESM兼容问题及包内媒体缺失，未声称全套通过；服务器已有必需素材已逐项确认。浏览器工具连续超时，视觉、WebGL、视频播放和真实邮件/注册未验收。
+
+解耦复查通过：客户端地址由既有连接/更新模块持有；Nginx静态根、门户8787和Aurora5286按路由分离，门户Origin只由门户配置拥有。无新共享凭据、账号文件或反向依赖；更新取消/清理和鉴权沿用既有契约。范围限本次地址和站点调用链。
+
+## 备案号与最终入口
+
+用户随后要求备案号中点对齐“想法”：入口链接从landing-bottom移动到gate-footer紧下方的gate-icp，flex水平居中、上间距12px；内页页脚备案保持。线上HTML回读确认，补丁 `scripts/server/center-homepage-icp.py`；备份 `/var/backups/nuxus-homepage/icp-center-20261014/`。浏览器视觉工具此前超时，最终像素位置未目检。
+
+后续按用户截图仅将gate-emblem中央立方体替换为现有 `src/Aurora.Gateway/Admin/logo.svg` 的Aurora四路径几何，使用currentColor白色实心，无描边；圆环和动效未改。最终站点为 `v16-20261014-04-cn`，同名受保护备份保留，首页SHA256 `be8243cda343bab14990eaa41c154ff2a3c882edbaa1c45fbc690ba1951c70b8`；部署字节校验及线上回读通过，备案号两处保留。用户询问的备案链接是工信部通用查询入口，非单条备案详情链接。
+
+按用户明确提供的备案号，在入口页底部和进入网站后的页脚均添加 `浙ICP备2026085460号`，链接 `https://beian.miit.gov.cn/`，`target="_blank"`及`rel="noopener noreferrer"`。仅为页脚增加12px链接和换行间距，保持原网站风格。复现补丁为 `scripts/server/apply-homepage-icp.py <解包后的proflie目录>`，再在该目录执行 `node scripts/build.mjs`。
+
+最终发布为 `/var/www/nuxus-homepage/releases/v16-20261014-03-cn`，回执及备份 `/var/backups/nuxus-homepage/v16-20261014-03-cn/`，首页SHA256 `bc35134a8d5bf111b90b01d518a4689e920dda3e0010ecf240a095e712fd6eea`。本次只更新静态页脚，Origin不变，不重启门户API/邮件服务。之前的16项线上路由检查通过，最终首页由部署脚本逐字节核验。浏览器工具不可用，视觉/窄屏显示仍待实看。
+
+可编辑主页源码、部署静态包和线上检查保存在 `win/artifacts/homepage/v16-domain-icp/`；用户原始ZIP保持。后续需要回退时，使用共用发布锁，将cn-current原子指向前一独立发布目录并检查/reload Nginx；不覆盖现有素材和账号数据。

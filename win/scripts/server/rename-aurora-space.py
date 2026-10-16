@@ -1,0 +1,16 @@
+from pathlib import Path
+import fcntl
+lock=open('/var/lock/aurora-release.lock','a');fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+root=Path('/var/www/nuxus-homepage/cn-current').resolve()
+backup=Path('/var/backups/nuxus-homepage/aurora-space-name-20261014');backup.mkdir(mode=0o700)
+index=root/'index.html';text=index.read_text();(backup/'index.html').write_text(text)
+text=text.replace('NuxusAurora 的个人空间：','Aurora空间：').replace('<title>NUXUS · 个人空间</title>','<title>Aurora空间</title>')
+text=text.replace('<div class="landing-brand">NUXUS<span>PERSONAL SPACE</span></div>','<div class="landing-brand">Aurora空间<span>AURORA SPACE</span></div>')
+text=text.replace('id="gate-title">NUXUSAURORA</h1><p>欢迎来到我的个人空间</p>','id="gate-title">Aurora空间</h1><p>欢迎来到Aurora空间</p>')
+text=text.replace('aria-label="个人主页"','aria-label="Aurora空间"').replace('<span>Aurora<small>PERSONAL SPACE</small></span>','<span>Aurora空间<small>AURORA SPACE</small></span>')
+text=text.replace('20261015-no-chat1','20261015-aurora-space1')
+index.write_text(text)
+app=root/'portal/app.js';text=app.read_text();(backup/'app.js').write_text(text)
+text=text.replace("?'个人空间':'私人预览'","?'Aurora空间':'游客浏览'").replace('${pageTitles[page]} · NUXUS','${pageTitles[page]} · Aurora空间')
+app.write_text(text)
+print('Site identity renamed to Aurora空间; owner copyright and product names retained')

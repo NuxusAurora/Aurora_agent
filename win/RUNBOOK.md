@@ -32,7 +32,7 @@ Pro完整任务/Word、Excel、PPT成果及「更多功能→个性化」的入�
 
 标准 Windows 安装包入口与复建、数据保留及验证证据见[安装包验证](docs/installer-verification.md)。
 
-公网更新与默认登录入口为 `https://111.229.103.70/`；1.0.5不依赖用户SSH隧道，登录不显示地址，仅「更多功能→更新」检查安装。静态片段、代理契约、部署脚本及验证状态见[公网连接验证](docs/public-https-verification.md)。现用旧版安装前仍沿用旧入口。
+公网更新与默认登录入口为 `https://nuxusaurora.cn/`，配置及验证见[域名入口](docs/domain-verification.md)。不依赖用户SSH隧道，登录不显示地址，仅「更多功能→更新」检查安装。旧IP入口保留供旧客户端升级，代理契约见[公网连接验证](docs/public-https-verification.md)。
 
 <!-- aurora-thinking-forward-stop:start -->
 AI回复结束后，角块沿原方向停到前方120°/60°对称正位。服务器修复版为1.0.3，本机保留旧版，手动「更多功能→更新→安装并重启」生效。源码为MainWindow.xaml.cs的SettleMarkAsync；`--typing-smoke <独立目录>`检查收尾和打字行为。兼容发布、逐帧证据及安装待验收见[请求同向归位](docs/thinking-forward-stop-verification.md)。
@@ -137,7 +137,17 @@ Windows桌面输入条的Aurora标志随打字节奏旋转，停输后持续同�
 
 登录/注册、个人页与管理页的Aurora标志随输入节奏旋转，快输入加速，停输后在持续同向减速中直接停到正三角形；切换输入框连续衔接，减少动画时静止。独立源码为`src/Aurora.Gateway/Auth/logo-motion.js`，通过`/auth/logo-motion.js`加载。专项命令、浏览器证据和部署状态集中见[网页输入动效验证](docs/logo-motion-verification.md)。
 
+<!-- aurora-agent-loop:start -->
+## 持续任务、网页与视觉操作
+
+聊天可使用`任务状态`、`暂停任务`、`继续任务`、`取消任务`。任务检查点独立保存在`ClearDesk/tasks/`，重启后不重放未知操作；网页在Aurora独立浏览器中操作，密码手动输入，上传/下载及窗口输入继续按次确认。操作后必须取得实际读回或新的视觉证据。
+
+源码入口：`TaskJournal.cs`、`GatewayPlanner.cs`、`BrowserTools.cs`/`BrowserScripts.cs`、`VisualDesktopTools.cs`/`IsolatedDesktopTools.cs`、Tools的`InteractionVerification.cs`和Protocol的`InteractionToolCatalog.cs`。独立Windows候选在`artifacts/agent-loop/app/`，单文件在`artifacts/agent-loop/exe/`；配套网关在`artifacts/agent-loop/gateway/`。当前生产入口没有由本任务启用新协议。验收、重建命令和限制集中见[持续任务验收](docs/agent-loop-verification.md)。
+<!-- aurora-agent-loop:end -->
+
 客户端控制台：`/client/`保留「用量信息 / API keys / 充值 / 账单」四栏，深蓝灰星点背景带轻微鼠标视差；未接入功能简短标注。用量读取当前账号账本最近500条记录，支持时间/档位筛选及CSV导出。消费额度以Token按天/实际模型堆叠，右上角切换模型/API Key，Key模式标记未接入；三张图可悬停查看日期和数值，无请求明细表。当前预览、图表源码和复验命令见[客户端图表验收](docs/client-charts-verification.md)，初版认证与背景证据见[客户端控制台验收](docs/client-console-verification.md)；该网页改版尚未部署生产。
+
+2026-10-13 旧构建清理后，当前输出和保留范围以[清理记录](docs/cleanup-20261013.md)为准；历史 browser-login/client-entry 候选包及旧 backups 已移除。正式启动仍使用 `启动Aurora.cmd` → `artifacts/app/Aurora.exe`，单文件仍为 `artifacts/exe/Aurora.exe`。
 
 ## 自编小组件、壁纸和看图
 
@@ -147,15 +157,14 @@ Aurora现在可自行编写有交互的离线HTML/CSS/JavaScript组件，组件�
 
 完整发布入口仍为 `artifacts/app/Aurora.exe`，自包含单文件为 `artifacts/exe/Aurora.exe`；生产网关已更新，本机/服务器账号及额度保持。当前供应商已配置，真实light/low与pro/max均通过图片识别和组件编写/交互验收；max思考最长等待300秒，完整自动壁纸构图仍需实桌验收。代码、实测结果和复现命令集中见[自制桌面验证](docs/desktop-create-verification.md)。
 
-2026-10-13 旧构建清理后，当前输出和保留范围以[清理记录](docs/cleanup-20261013.md)为准；历史 browser-login/client-entry 候选包及旧 backups 已移除。正式启动仍使用 `启动Aurora.cmd` → `artifacts/app/Aurora.exe`，单文件仍为 `artifacts/exe/Aurora.exe`。
 
 程序：Aurora，嵌入本机 Windows 11 桌面的 Agent，使用紧凑深色对话入口。对话入口、歌词、小猫由本程序原生容器挂载在 Explorer 桌面内；Win+D 后保留，普通软件显示在上方。本机的不可见/黑块问题已经修复，用户确认实际桌面显示和输入正常，详见 [桌面显示修复](docs/desktop-visibility-fix.md)。第一单元范围见 [实施计划](docs/plans/desktop-agent-v01.md)。
 
 ## 给使用者
 
 Windows恢复：聊天顶部「恢复」或标志右键「恢复 Aurora 的修改…」，输入当前客户端账号密码验证后逆序恢复，冲突/不可撤销操作逐项报告；结果关闭后重载。候选 `artifacts/recovery-app/Aurora.exe`，旧线上网关尚需更新密码接口；未替换现用包或部署生产。源码入口、日志位置、保护边界与复验集中见[恢复验证](docs/recovery-verification.md)；内核 `src/Aurora.Recovery/` 已封存，未来修改需用户明确授权。
-
 系统任务栏出现和收起时，Aurora输入条、底栏图标与命中层跟随Shell实际边界同帧移动，提前预留12个逻辑像素间距；位置事件立即更新，约60Hz采样补充，无独立追赶动画。按Win打开菜单时直接按任务栏类名查找，避免顶层枚举遗漏导致收起时跳高。底栏重绘沿用当前偏移，聊天记录照常展开。入口为 `DesktopLayer.Taskbar.cs` / `WindowsTaskbar.cs`，App和DockHost显式启用；复验使用 `--taskbar-smoke <独立目录>`，设置 `AURORA_TASKBAR_LIVE_CHECK=1` 可做3000次被动实机采样，出现live-ready.json后由用户用Win键开合。当前发布、3054项实机/53项单文件检查及视觉边界见[任务栏避让验证](docs/taskbar-avoidance-verification.md)。
+
 
 新壁纸：`artifacts/wallpapers/aurora-mist-blue-v1.png`，雾蓝山景、上部留白，实际1586×992。打开PNG右键“设置为桌面背景”，适配建议“填充”；本次仅生成，当前桌面叠放效果尚待观察。用户要求的旧构建输出已清理，现用`artifacts/app`、最新`artifacts/exe`及browser-login活动输出保留；历史证据不代表当前外观。详情及清单见[壁纸与清理记录](docs/wallpaper.md)。
 
@@ -405,14 +414,6 @@ Get-Content -LiteralPath (Join-Path $taskSmoke 'smoke.json') -Encoding UTF8
 后续标志按参考图改为固定中心、独立角块，原先匀速版本及用户回执见 [角块动画验证](docs/mark-motion-verification.md)。当前加入周期缩放与变速，动画入口仍为 MainWindow。`--input-smoke` 采样 160 个实际渲染帧和实际经过时间，检查中心位置/方向固定、四个图形同步局部缩放、轨道不缩小、至少两轮缩放、空隙扩大、收缩时快于展开时、结束不跳角/大小、恢复与再发送，并输出 quit-motion.json 验证退出清理。`--close-smoke` 检查真实 AI 取消和所有旋转/缩放时钟清理。当前证据和动态预览见 [周期动画验证](docs/mark-breath-verification.md)；历史用户回执不代表此轮桌面像素验收。
 
 AI 接入采用 [Codex 官方非交互模式](https://learn.chatgpt.com/docs/non-interactive-mode) 的结构化输出；WPF 逐像素透明已关闭，圆角使用原生区域，现代桌面容器采用 [SetLayeredWindowAttributes](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setlayeredwindowattributes)。仅底栏容器使用颜色键移除背景，主输入框与其他组件保留不透明合成；[透明区域的命中行为](https://learn.microsoft.com/en-us/windows/win32/winmsg/window-features#layered-windows) 由 Windows 管理。桌面子窗口挂载遵守 [SetParent 的样式与 DPI 约束](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setparent)。
-
-<!-- aurora-agent-loop:start -->
-## 持续任务、网页与视觉操作
-
-聊天可使用`任务状态`、`暂停任务`、`继续任务`、`取消任务`。任务检查点独立保存在`ClearDesk/tasks/`，重启后不重放未知操作；网页在Aurora独立浏览器中操作，密码手动输入，上传/下载及窗口输入继续按次确认。操作后必须取得实际读回或新的视觉证据。
-
-源码入口：`TaskJournal.cs`、`GatewayPlanner.cs`、`BrowserTools.cs`/`BrowserScripts.cs`、`VisualDesktopTools.cs`/`IsolatedDesktopTools.cs`、Tools的`InteractionVerification.cs`和Protocol的`InteractionToolCatalog.cs`。独立Windows候选在`artifacts/agent-loop/app/`，单文件在`artifacts/agent-loop/exe/`；配套网关在`artifacts/agent-loop/gateway/`。当前生产入口没有由本任务启用新协议。验收、重建命令和限制集中见[持续任务验收](docs/agent-loop-verification.md)。
-<!-- aurora-agent-loop:end -->
 
 ## 一键批准
 
