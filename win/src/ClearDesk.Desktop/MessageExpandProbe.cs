@@ -219,11 +219,12 @@ internal static class MessageExpandProbe
             Require(!main.MessageOverflow && !main.MessageExpanded && main.MarkToggle.IsEnabled && main.MessageMotionClean, "短句错误启动展开提示。");
             Click(); await Render();
             Require(main.HistoryExpanded && main.PresentedHeight > compactHeight && !main.MessageExpanded && main.ChatHistory.Single().Text == "请稍后再试。", "短句时不能查看聊天记录。");
-            var messageBody = Descendants(main.HistoryItems).OfType<TextBox>().SingleOrDefault();
+            var messageBody = Descendants(main.HistoryItems).OfType<ResultMessageView>().SingleOrDefault();
             Require(messageBody is { IsReadOnly: true } && messageBody.IsVisible, "聊天正文不能选中或不是只读文字。");
             messageBody!.Focus();
-            messageBody.Select(1, 3);
-            Require(messageBody.SelectedText == "稍后再", "聊天正文不能部分选择。");
+            var textStart = messageBody.Document.ContentStart.GetNextInsertionPosition(System.Windows.Documents.LogicalDirection.Forward)!;
+            messageBody.Selection.Select(textStart.GetPositionAtOffset(1)!, textStart.GetPositionAtOffset(4)!);
+            Require(messageBody.Selection.Text == "稍后再", "聊天正文不能部分选择。");
             await Render("text-selected");
             Require(ApplicationCommands.Copy.CanExecute(null, messageBody) && !ApplicationCommands.Paste.CanExecute(null, messageBody) && !ApplicationCommands.Cut.CanExecute(null, messageBody), "文字复制或只读命令状态错误。");
             var clipboard = Clipboard.GetDataObject();
@@ -234,8 +235,8 @@ internal static class MessageExpandProbe
             }
             finally { if (clipboard is null) Clipboard.Clear(); else Clipboard.SetDataObject(clipboard, true); }
             ApplicationCommands.SelectAll.Execute(null, messageBody);
-            Require(messageBody.SelectedText == main.ChatHistory.Single().Text && main.ChatHistory.Single().Text == "请稍后再试。", "全选改变了聊天记录或缺失文字。");
-            messageBody.Select(0, 0);
+            Require(messageBody.Selection.Text.TrimEnd('\r', '\n') == main.ChatHistory.Single().Text && main.ChatHistory.Single().Text == "请稍后再试。", "全选改变了聊天记录或缺失文字。");
+            messageBody.Selection.Select(textStart, textStart);
             main.Request.Focus();
             Click(); await Task.Delay(400); await Render();
             const string sentence = "可以把时钟放到左上角，歌词放到右侧，再在底栏里保留 Codex、Bilibili、Word 和 VS Code。你也可以继续告诉我每个组件的位置、大小和颜色，我会按你的要求逐项调整，并保留这段完整说明。";
@@ -291,7 +292,7 @@ internal static class MessageExpandProbe
             Require(main.HistoryScroll.VerticalOffset > 0, "超长记录不可滚动查看末尾。");
             Require(main.HistoryScroll.ScrollableHeight > 0, "超长聊天记录不能滚动。");
             main.HistoryScroll.ScrollToTop(); await Render();
-            var longBody = Descendants(main.HistoryItems).OfType<TextBox>().Single(value => value.Text == enormous);
+            var longBody = Descendants(main.HistoryItems).OfType<ResultMessageView>().Single(value => value.Text == enormous);
             longBody.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, -120) { RoutedEvent = Mouse.PreviewMouseWheelEvent });
             await Render();
             Require(main.HistoryScroll.VerticalOffset > 0, "在聊天文字上滚轮不能滚动整份记录。");

@@ -1,5 +1,7 @@
 # 运行说明
 
+- 结果文件/网页链接、右键打开和另存为，以及 `--result-links-smoke` 入口见[结果链接](docs/result-links-verification.md)。
+
 - 主页站主管理入口为 `/portal/manage.html`，源码、隔离测试及备份部署流程见[注册与下载管理](docs/portal-admin-verification.md)。
 
 - 「任务与成果」菜单、侧栏卡片和独立窗口已移除，当前入口及验证见[移除记录](docs/remove-work-results-verification.md)。

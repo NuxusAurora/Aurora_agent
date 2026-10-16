@@ -16,6 +16,8 @@ internal static class ApprovalContextChecks
             var planner = new GatewayPlanner(new(http, new("https://fixture.invalid/"), "fixture"),
                 Path.Combine(root, "approval-" + variant), () => variant, tools: new Runtime(), approvalEnabled: () => enabled);
             await planner.PlanAsync("读取文件并完成", DesktopState.Initial, new(0, 0, 1600, 1000), default);
+            check(handler.Contexts.All(context => context.Contains("客户端结果链接呈现") && context.Contains("Windows绝对路径") && context.Contains("不编造地址")),
+                variant + " result links and verified destinations reach model on every tool round");
             check(handler.Contexts[0].Contains("一键批准已开启") && handler.Contexts[0].Contains("不要在聊天中") &&
                 handler.Contexts[0].Contains("高风险") && handler.Contexts[0].Contains("缺少完成任务必需的信息"),
                 variant + " approval-on reaches model with direct execution, high-risk and clarification boundaries");

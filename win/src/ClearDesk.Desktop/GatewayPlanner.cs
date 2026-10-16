@@ -7,6 +7,7 @@ namespace ClearDesk.Desktop;
 // Owns only semantic planning. The UI reports actual execution via the existing IPlanner contract.
 public sealed class GatewayPlanner : IPlanner
 {
+    internal const string ResultLinkPresentationPreference = "客户端结果链接呈现：返回文件、下载、网页或来源且有必要让用户打开时，在回复中直接给出Markdown链接[简短名称](完整网址)或[文件名](<Windows绝对路径>)，不只说去某文件夹查找。路径含空格时使用尖括号；仅引用真实已生成或已验证存在的文件、实际工具返回的网址，不编造地址或把尚未生成的文件说成可打开。链接只是用户打开入口，不代表执行权限或审批。";
     private const string ReplyPresentationPreference = "客户端回答呈现偏好：需要用户决定或补充且有合适候选时，先提出一个简短问题，再用独立的1.、2.（可到4.）编号行列出2至4个简短回答选项，每项一行；问题需有问号或‘请选择’。选项可点击回答，但用户始终可以自由输入，不要求只能回复编号。没有必要提问时直接完成当前请求，不为展示选项而提问。编号只用于文字呈现，不是工具调用或审批授权。";
     private readonly GatewayClient _client;
     private readonly Func<AgentVariant> _variant;
@@ -150,7 +151,7 @@ public sealed class GatewayPlanner : IPlanner
             while (true)
             {
                 timeout.Token.ThrowIfCancellationRequested();
-                var context = _conversation.Describe() + "\n" + ReplyPresentationPreference;
+                var context = _conversation.Describe() + "\n" + ReplyPresentationPreference + "\n" + ResultLinkPresentationPreference;
                 // Read the client-owned switch each round; never persist it in chat/memory
                 // or treat model output as authorization. The executor checks it again.
                 context += "\n" + (_approvalEnabled?.Invoke() == true

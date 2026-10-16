@@ -54,6 +54,8 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (e.Args is ["--result-links-smoke", var linksOutput])
+        { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = ResultLinksProbe.RunAsync(Path.GetFullPath(linksOutput)); return; }
         if (e.Args is ["--mode-introduction-smoke", var introductionOutput])
         { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = ModeIntroductionProbe.RunAsync(Path.GetFullPath(introductionOutput)); return; }
         if (e.Args is ["--recovery-restart" or "--app-restart", var previous] && int.TryParse(previous, out var previousId))
