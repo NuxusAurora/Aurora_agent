@@ -169,7 +169,14 @@
         </Grid>
         </Grid>
       </Border>
-      <local:ThinkingThrottle x:Name="Throttle" Grid.Column="2" Margin="14,4,0,2" VerticalAlignment="Stretch" Visibility="Collapsed"/>
+      <Grid x:Name="ThrottleRail" Grid.Column="2" Margin="14,4,0,2" Visibility="Collapsed">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="6"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <Button x:Name="ThrottleToggle" Width="24" Height="28" VerticalAlignment="Top" Margin="0,7,0,0" Padding="0"
+          Style="{StaticResource MoreButton}" Click="ThrottleToggle_OnClick" AutomationProperties.Name="收起思考强度" ToolTip="收起思考强度">
+          <Path x:Name="ThrottleToggleGlyph" Width="9" Height="16" Data="M 2,3 L 7,8 2,13" Stroke="#C3BAA6" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+        </Button>
+        <local:ThinkingThrottle x:Name="Throttle" Grid.Column="2" VerticalAlignment="Stretch"/>
+      </Grid>
       <Grid Grid.Column="1">
       <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition x:Name="InputRow" Height="36"/></Grid.RowDefinitions>
       <Border x:Name="HistoryPane" Visibility="Collapsed" BorderBrush="{StaticResource InputStroke}" BorderThickness="0,0,0,1" Margin="0,0,0,8" Padding="0,9,0,10">

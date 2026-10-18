@@ -55,6 +55,16 @@ internal static class ThinkingThrottleProbe
             Check(clientBounds.Top >= 0 && clientBounds.Bottom <= main.WindowClientArea.ActualHeight, "all four detents fit inside the actual window client area");
             Check(Math.Abs(main.Throttle.Position - 2) < .01 && prefs.Gear == 2, "idle lever remains in the selected forward gear");
             Check(main.Throttle.SoundReady && main.Throttle.EngagementCount == 0 && main.Throttle.SoundPlayCount == 0, "loading and restoring a gear preload audio without playing it");
+            var expandedRailWidth = main.WorkspaceLayout.ColumnDefinitions[2].ActualWidth;
+            var toggleBounds = main.ThrottleToggle.TransformToAncestor(main.WorkspaceLayout).TransformBounds(new Rect(main.ThrottleToggle.RenderSize));
+            Check(main.ThrottleToggle.IsVisible && toggleBounds.Right < bounds.Left, "a small disclosure button sits to the left of the throttle");
+            main.ThrottleToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(100); main.UpdateLayout();
+            Check(!main.Throttle.IsVisible && main.ThrottleToggle.IsVisible && !main.Throttle.SoundReady && prefs.Gear == 2
+                && main.WorkspaceLayout.ColumnDefinitions[2].ActualWidth < expandedRailWidth - 95, "collapsing releases the full rail width and audio while retaining the gear and reveal button");
+            Capture(main.ChatSurface, "pro-throttle-collapsed");
+            main.ThrottleToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(100); main.UpdateLayout();
+            Check(main.Throttle.IsVisible && main.Throttle.SoundReady && main.Throttle.SelectedGear == 2
+                && Math.Abs(main.WorkspaceLayout.ColumnDefinitions[2].ActualWidth - expandedRailWidth) < .1, "reopening restores the same held gear and rail width without playing a click");
             string[] displayNames = ["low", "medium", "high", "ultra"];
             var sceneRegions = new HashSet<Rect>(); var fillColors = new HashSet<Color>();
             var independentThrottle = new ThinkingThrottle();
@@ -103,12 +113,12 @@ internal static class ThinkingThrottleProbe
             main.Throttle.BeginLeverDrag(main.Throttle.DetentY(4)); main.Throttle.EndLeverDrag(main.Throttle.DetentY(4));
             Check(prefs.Gear == 1, "tapping a distant gear label cannot bypass the mechanical gate");
             var clicksBeforePush = main.Throttle.SoundPlayCount;
-            var startY = main.Throttle.DetentY(1); var pitch = main.Throttle.DetentSpacing; var pastTooth = startY - pitch * 1.06;
-            main.Throttle.BeginLeverDrag(startY); main.Throttle.DragLeverTo(startY - pitch * .8);
+            var startY = main.Throttle.DetentY(1); var pitch = main.Throttle.DetentSpacing; var pastTooth = startY - pitch * .51;
+            main.Throttle.BeginLeverDrag(startY); main.Throttle.DragLeverTo(startY - pitch * .49);
             Check(main.Throttle.TrackFill.Height > (main.Throttle.TrackBottom - main.Throttle.TrackTop) / 4
                 && main.Throttle.TrackFill.Height < (main.Throttle.TrackBottom - main.Throttle.TrackTop) / 2,
                 "while pushing against a tooth the lower color follows physical travel before the next gear latches");
-            Check(prefs.Gear == 1 && main.Throttle.Position is > 1 and <= 1.10 && main.Throttle.SoundPlayCount == clicksBeforePush, "most of the full rail detent travel remains loaded against the stiff tooth and silent");
+            Check(prefs.Gear == 1 && main.Throttle.Position is > 1 and <= 1.10 && main.Throttle.SoundPlayCount == clicksBeforePush, "travel below the midpoint retains the current detent and stays silent");
             main.Throttle.DragLeverTo(pastTooth);
             Check(prefs.Gear == 2 && (!SystemParameters.ClientAreaAnimation || main.Throttle.Position < 1.2), "crossing the tooth publishes the next gear with a short seating stroke");
             Check(!SystemParameters.ClientAreaAnimation || main.Throttle.SoundPlayCount == clicksBeforePush, "publishing the preference cannot trigger the click ahead of the visual impact");

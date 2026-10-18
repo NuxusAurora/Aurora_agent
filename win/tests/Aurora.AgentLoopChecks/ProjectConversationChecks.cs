@@ -26,9 +26,13 @@ internal static class ProjectConversationChecks
 
         using var first = Session(a1, a, store.SessionDirectory(a1.Id));
         using var second = Session(b1, b, store.SessionDirectory(b1.Id));
-        var p1 = new WaitingPlanner(); var p2 = new WaitingPlanner();
+        var p1 = new WaitingPlanner(() => first.Thinking.Effort); var p2 = new WaitingPlanner(() => second.Thinking.Effort);
         first.Bind(new(p1)); second.Bind(new(p2));
         check(first.CanDiscard, "an untouched idle conversation is eligible for unregistering");
+        first.Thinking.Select(1); second.Thinking.Select(4);
+        check(first.Thinking.Effort == "low" && second.Thinking.Effort == "max"
+            && new ThinkingPreferences(data).Gear == 3, "each conversation owns its effort without modifying another conversation or the Light default");
+        check(!first.CanDiscard, "a conversation with a customized thinking gear is retained when switching away");
         first.Draft = "Alpha draft"; first.SaveDraft(); second.Draft = "Beta draft"; second.SaveDraft();
         check(!first.CanDiscard && !second.CanDiscard, "unsent drafts are retained instead of silently discarded");
         var attachment = Path.Combine(a.Directory, "sample.txt"); File.WriteAllText(attachment, "attachment fixture");
@@ -38,6 +42,9 @@ internal static class ProjectConversationChecks
             "attachments and actual working-directory context stay inside the owning conversation");
         var run1 = first.RunAsync("第一条运行", "用户"); var run2 = second.RunAsync("第二条运行", "用户");
         await Task.WhenAll(p1.Started.Task, p2.Started.Task).WaitAsync(TimeSpan.FromSeconds(3));
+        check(p1.RequestedEffort == "low" && p2.RequestedEffort == "max", "concurrent planners read their owning conversation's effort");
+        first.Thinking.Select(2);
+        check(second.Thinking.Gear == 4 && second.Thinking.Effort == "max", "editing the selected conversation cannot change the background conversation's strength");
         var later = Path.Combine(a.Directory, "next-turn.txt"); File.WriteAllText(later, "next turn"); first.AddAttachment(later);
         check(!first.DescribeContext().Contains("next-turn.txt"), "attachment edits during execution do not mutate the already submitted request context");
         store.Select(a1.Id); store.Select(b1.Id);
@@ -51,6 +58,8 @@ internal static class ProjectConversationChecks
             "conversation cancellation does not cancel or rewrite another conversation");
         first.Draft = "保存中的草稿"; first.SaveDraft();
         using var reloaded = Session(a1, a, store.SessionDirectory(a1.Id));
+        check(reloaded.Thinking.Gear == 2 && new ThinkingPreferences(second.DataRoot).Gear == 4,
+            "conversation thinking selections reload from separate durable preferences");
         check(!reloaded.IsBusy && reloaded.Draft == "保存中的草稿" && reloaded.Attachments.Count == 2 && reloaded.Attachments[0].Path == attachment &&
             reloaded.History.Any(message => message.Text == "第一条运行") && !reloaded.History.Any(message => message.Text == "第二条运行"),
             "restart restores per-conversation draft, attachments and history without replaying execution");
@@ -81,14 +90,16 @@ internal static class ProjectConversationChecks
     private static ConversationSession Session(ProjectChat chat, ProjectFolder project, string root) =>
         new(chat, project, root, new(0, 0, 1600, 1000), () => DesktopState.Initial,
             (_, _, _, _, _) => throw new InvalidOperationException("No actions are allowed in this concurrency fixture."));
-    private sealed class WaitingPlanner : IPlanner
+    private sealed class WaitingPlanner(Func<string>? effort = null) : IPlanner
     {
         internal TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal TaskCompletionSource<string> Complete { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal int Cancelled;
+        internal string? RequestedEffort;
         public void CancelTask() => Cancelled++;
         public async Task<ActionPlan> PlanAsync(string text, DesktopState state, ScreenArea screen, CancellationToken cancellation)
         {
+            RequestedEffort = effort?.Invoke();
             Started.TrySetResult(); return new(await Complete.Task.WaitAsync(cancellation), []);
         }
     }

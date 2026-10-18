@@ -8,6 +8,8 @@ namespace ClearDesk.Desktop;
 public partial class MainWindow
 {
     private ThinkingPreferences _thinkingPreferences = new();
+    private ThinkingPreferences ActiveThinkingPreferences => _projectHub?.Active.Thinking ?? _thinkingPreferences;
+    private bool _throttleCollapsed;
     private bool _gearSpinAttached;
     private long _gearSpinFrame;
     private double _gearSpinSpeed;
@@ -15,15 +17,16 @@ public partial class MainWindow
     private double _gearSpinTarget;
     internal double ThinkingSpinSpeed => _gearSpinSpeed;
     internal void BindThinkingPreferences(ThinkingPreferences preferences)
-    { _thinkingPreferences = preferences; Throttle.Synchronize(preferences.Gear, ProRequestRunning); }
+    { _thinkingPreferences = preferences; Throttle.Synchronize(ActiveThinkingPreferences.Gear, ProRequestRunning); }
     private void InitializeThinkingThrottle()
     {
         Throttle.GearSelected += gear =>
         {
-            try { _thinkingPreferences.Select(gear); }
+            var preferences = ActiveThinkingPreferences;
+            try { preferences.Select(gear); }
             catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException)
             { ShowExternalError("思考档位未保存：" + error.Message); }
-            finally { Throttle.Synchronize(_thinkingPreferences.Gear, ProRequestRunning); }
+            finally { Throttle.Synchronize(preferences.Gear, ProRequestRunning); }
         };
         Throttle.GearEngaged += GearEngaged;
         Throttle.IsVisibleChanged += (_, _) => { if (!Throttle.IsVisible) StopGearFeedback(false); };
@@ -34,7 +37,7 @@ public partial class MainWindow
         StopGearSpin();
         ThinkingRotation.BeginAnimation(RotateTransform.AngleProperty, null); ThinkingRotation.Angle = angle;
         if (!SystemParameters.ClientAreaAnimation) { AgentMark.Opacity = .55; return; }
-        _gearSpinTarget = ThinkingThrottle.DegreesPerSecond(_thinkingPreferences.Gear);
+        _gearSpinTarget = ThinkingThrottle.DegreesPerSecond(ActiveThinkingPreferences.Gear);
         _gearSpinSpeed = initialSpeed; _gearSpinPhase = 0; _gearSpinFrame = Stopwatch.GetTimestamp();
         _gearSpinAttached = true; CompositionTarget.Rendering += GearSpinFrame;
     }
@@ -51,4 +54,9 @@ public partial class MainWindow
     }
     private void StopGearSpin()
     { if (_gearSpinAttached) { CompositionTarget.Rendering -= GearSpinFrame; _gearSpinAttached = false; } _gearSpinSpeed = 0; }
+    private void ThrottleToggle_OnClick(object sender, RoutedEventArgs e)
+    {
+        _throttleCollapsed = !_throttleCollapsed;
+        RefreshProLayout(); QueueMessageRefresh();
+    }
 }

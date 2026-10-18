@@ -271,7 +271,7 @@ public partial class App : Application
                             () => AgentVariant.Pro, tools: tools, displayName: () => personalization.NameFor(connection.Username),
                             approvalEnabled: () => _toolApprovalPolicy?.Enabled == true,
                             permissionMode: () => _toolApprovalPolicy?.Mode ?? ClearDesk.GatewayProtocol.ToolPermissionMode.Manual,
-                            reasoningEffort: () => thinking.Effort);
+                            reasoningEffort: () => session.Thinking.Effort);
                         conversationPlanner.BindProjectContext(session.DescribeContext, memory, soul);
                         return new(conversationPlanner, files, tools.ExportFromWindowAsync, tools.Dispose);
                     }

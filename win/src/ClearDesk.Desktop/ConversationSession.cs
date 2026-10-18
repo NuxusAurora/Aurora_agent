@@ -34,6 +34,7 @@ internal sealed class ConversationSession : IDisposable
     public ProjectChat Definition { get; private set; }
     public ProjectFolder Project { get; }
     public string DataRoot { get; }
+    public ThinkingPreferences Thinking { get; }
     public string Draft { get; set; }
     public string Status { get; private set; } = "";
     public bool IsBusy => _request is not null;
@@ -43,7 +44,7 @@ internal sealed class ConversationSession : IDisposable
     public IPlanner Planner => _services?.Planner ?? throw new InvalidOperationException("对话尚未连接。");
     public string StorageWarning => string.Join("\n", new[] { _historyStore.Warning, _draftStore.Warning }.Where(value => value.Length > 0));
     internal bool CanDiscard => !IsBusy && _history.Count == 0 && string.IsNullOrWhiteSpace(Draft) && _attachments.Count == 0 &&
-        Work?.Snapshot is null && !_preserveLoadedRecords && StorageWarning.Length == 0;
+        Work?.Snapshot is null && Thinking.Gear == 3 && !_preserveLoadedRecords && StorageWarning.Length == 0;
     public WorkWorkspace? Work => _services?.Work;
     public Func<string, string, CancellationToken, Task>? Export => _services?.Export;
     public event Action<ConversationSession, SessionChange>? Changed;
@@ -53,6 +54,7 @@ internal sealed class ConversationSession : IDisposable
         Func<ActionPlan, int, CancellationToken, string, Action<string>, Task<ExecutionReport>> execute)
     {
         Definition = definition; Project = project; DataRoot = dataRoot; _screen = screen; _snapshot = snapshot; _execute = execute;
+        Thinking = new(dataRoot);
         _historyStore = new(dataRoot); _history = [.. _historyStore.Load()];
         _draftStore = new(Path.Combine(dataRoot, "draft.json"), "对话草稿", long.MaxValue,
             draft => draft.Text is not null && draft.Attachments is not null && draft.Attachments.All(file => file is not null &&

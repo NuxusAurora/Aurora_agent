@@ -64,6 +64,24 @@ internal static class ProjectConversationProbe
             hub.NewChat(second.Project.Id).Draft = "Beta spare"; hub.Select(first.Definition.Id); await Render(main);
             Check(main.Request.Text == "Alpha 草稿" && hub.Store.Projects.Count == 2 && hub.Store.Chats.Count == 4,
                 "two real projects and four conversations render with selected draft restored");
+            main.Throttle.SelectGear(1); await Task.Delay(400); await Render(main);
+            Check(first.Thinking.Gear == 1 && sibling.Thinking.Gear == 3 && second.Thinking.Gear == 3,
+                "editing a conversation's throttle changes only its own preference");
+            hub.Select(second.Definition.Id); await Render(main);
+            Check(main.Throttle.SelectedGear == 3, "selecting another conversation restores its independent default gear");
+            main.Throttle.SelectGear(4); await Task.Delay(400); await Render(main);
+            hub.Select(first.Definition.Id); await Render(main);
+            Check(main.Throttle.SelectedGear == 1 && main.Throttle.CurrentGearLabel.Text == "low"
+                && new ThinkingPreferences(second.DataRoot).Gear == 4, "switching back restores low while the other conversation keeps ultra on disk");
+            main.ThrottleToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Render(main);
+            hub.Select(second.Definition.Id); await Render(main);
+            Check(!main.Throttle.IsVisible && main.ThrottleToggle.IsVisible && second.Thinking.Gear == 4,
+                "changing conversations while collapsed keeps the reveal button and does not change either gear");
+            main.ThrottleToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Render(main);
+            Check(main.Throttle.IsVisible && main.Throttle.SelectedGear == 4 && main.Throttle.CurrentGearLabel.Text == "ultra",
+                "reopening reveals the newly selected conversation's own gear");
+            hub.Select(first.Definition.Id); first.Thinking.Select(3); await Render(main);
+            // Return the mark tests below to their original default-speed fixture.
             Check(hub.Store.Projects.Select(project => project.Name).SequenceEqual(new[] { "Alpha", "Beta" }), "project rows take their names directly from selected folders");
             var blank = hub.NewChat(first.Project.Id); hub.Select(first.Definition.Id); await Render(main);
             Check(hub.Store.Chats.Count == 4 && !hub.Store.Chats.Any(chat => chat.Id == blank.Definition.Id) && Directory.Exists(first.Project.Directory), "leaving a truly empty new chat removes only its registration and leaves the project directory intact");
@@ -126,7 +144,7 @@ internal static class ProjectConversationProbe
             if (SystemParameters.ClientAreaAnimation)
             {
                 var firstAngle = main.ThinkingRotation.Angle; await Task.Delay(300);
-                Check(main.IsThinking && main.ThinkingRotation.HasAnimatedProperties && Math.Abs(main.ThinkingRotation.Angle - firstAngle) > 0.5,
+                Check(main.IsThinking && main.ThinkingSpinSpeed > 0 && Math.Abs(main.ThinkingRotation.Angle - firstAngle) > 0.5,
                     "visible Pro mark actually rotates while the selected conversation is running");
             }
             Capture(main.Composer, Path.Combine(output, "pro-rotating-mark.png"));

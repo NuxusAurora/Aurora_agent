@@ -9,7 +9,7 @@ internal sealed class MechanicalThrottle(int initialGear = 3)
     private int _direction, _stepDirection;
     private bool _dragging, _impacted;
     internal event Action<int>? Engaged;
-    internal const double Breakover = .92;
+    internal const double Breakover = .5;
     internal int Gear => _gear;
     internal double Position => _position;
     internal bool IsMoving { get; private set; }
@@ -30,9 +30,9 @@ internal sealed class MechanicalThrottle(int initialGear = 3)
         if (Math.Abs(pointer - _lastPointer) >= .035)
         { _direction = Math.Sign(pointer - _lastPointer); _lastPointer = pointer; }
         var next = _gear;
-        // Reverse travel has a dead band: crossing a tooth cannot chatter at its midpoint.
-        while (next < 4 && pointer >= next + Breakover) next++;
-        while (next > 1 && pointer <= next - Breakover) next--;
+        // The exact midpoint keeps the current detent; crossing it selects the nearer one.
+        while (next < 4 && pointer > next + Breakover) next++;
+        while (next > 1 && pointer < next - Breakover) next--;
         if (next != _gear) { Select(next, animate); return true; }
         var travel = pointer - _gear;
         var pressure = Math.Min(Math.Abs(travel) / Breakover, 1);

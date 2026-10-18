@@ -17,7 +17,8 @@ public partial class MainWindow
     {
         var pro = HasProSizing && _historyExpanded;
         var width = WindowClientArea.ActualWidth > 0 ? WindowClientArea.ActualWidth : Width;
-        var sidebar = pro && width >= 834; // Preserve chat width beside the 114px throttle rail.
+        var railWidth = 14 + ThrottleToggle.Width + (_throttleCollapsed ? 0 : 6 + Throttle.Width);
+        var sidebar = pro && width >= 720 + railWidth;
         SidebarColumn.Width = new(sidebar ? 284 : 0);
         ProSidebar.Visibility = sidebar ? Visibility.Visible : Visibility.Collapsed;
         VariantPicker.Width = pro ? 380 : double.NaN;
@@ -34,7 +35,13 @@ public partial class MainWindow
         Composer.BorderThickness = pro ? new Thickness(1) : new Thickness(0);
         Composer.Padding = pro ? new Thickness(12, 10, 10, 7) : new Thickness(0);
         ComposerToolbar.Height = new(pro ? 36 : 0);
-        Throttle.Visibility = pro ? Visibility.Visible : Visibility.Collapsed;
+        ThrottleRail.Visibility = pro ? Visibility.Visible : Visibility.Collapsed;
+        Throttle.Visibility = _throttleCollapsed ? Visibility.Collapsed : Visibility.Visible;
+        ThrottleRail.ColumnDefinitions[1].Width = new(_throttleCollapsed ? 0 : 6);
+        var toggleName = _throttleCollapsed ? "展开思考强度" : "收起思考强度";
+        ThrottleToggle.ToolTip = toggleName;
+        System.Windows.Automation.AutomationProperties.SetName(ThrottleToggle, toggleName);
+        ThrottleToggleGlyph.Data = Geometry.Parse(_throttleCollapsed ? "M 7,3 L 2,8 7,13" : "M 2,3 L 7,8 2,13");
         SendColumn.Width = new(pro ? 36 : (_historyExpanded ? 106 : 0));
         var approvalBar = (FrameworkElement)OneClickApproval.Parent;
         Grid.SetRow(approvalBar, pro ? ComposerGrid.RowDefinitions.Count - 1 : 0);
@@ -62,7 +69,7 @@ public partial class MainWindow
     private void RefreshProSend()
     {
         var running = ProRequestRunning;
-        Throttle.Synchronize(_thinkingPreferences.Gear, running);
+        Throttle.Synchronize(ActiveThinkingPreferences.Gear, running);
         ProSendArrow.Visibility = running ? Visibility.Collapsed : Visibility.Visible;
         ProStopGlyph.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
         ProSend.ToolTip = running ? "停止" : "发送";

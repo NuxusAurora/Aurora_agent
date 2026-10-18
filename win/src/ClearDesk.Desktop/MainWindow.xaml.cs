@@ -194,13 +194,13 @@ public partial class MainWindow : Window
         StopMessageMotion();
         RefreshAgentVariant();
         IsThinking = true; ++_markGeneration;
-        Throttle.Synchronize(_thinkingPreferences.Gear, true);
+        Throttle.Synchronize(ActiveThinkingPreferences.Gear, true);
         StartGearSpin(ThinkingRotation.Angle + typingAngle, typingSpeed);
     }
     private Task SettleMarkAsync()
     {
         ++_markGeneration;
-        StopGearSpin(); StopGearFeedback(false); Throttle.Synchronize(_thinkingPreferences.Gear, false);
+        StopGearSpin(); StopGearFeedback(false); Throttle.Synchronize(ActiveThinkingPreferences.Gear, false);
         if (!SystemParameters.ClientAreaAnimation) return Task.CompletedTask;
         var from = ThinkingRotation.Angle;
         // Keep moving forwards to the next equivalent pose; the nearest pose can reverse.

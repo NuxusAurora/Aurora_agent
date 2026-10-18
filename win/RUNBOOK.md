@@ -1,6 +1,6 @@
 # 运行说明
 
-- Pro右侧四档黑金拉杆（low/medium/high/ultra，顶部读数、档位风景背景、从底部填色至握把；Light隐藏）、机械卡点/声音、停止状态与复验入口见[四档机械拉杆](docs/throttle-detents-verification.md)。
+- Pro右侧四档黑金拉杆支持过半换档、左侧按钮收起/展开，每个对话独立保存强度。顶部读数、档位风景背景、下方填色、Light隐藏及逻辑/WPF/候选复验入口见[四档机械拉杆](docs/throttle-detents-verification.md)。
 
 - 完全访问权限、输入框右侧五档思考舰船拉杆和标志转速联动的行为、源码、配套网关契约与专项候选验证入口见[权限与拉杆](docs/permission-throttle-verification.md)。
 
