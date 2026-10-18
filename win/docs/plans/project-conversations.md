@@ -108,3 +108,9 @@ rtk proxy dotnet <独立缓存>/build/bin/ClearDesk.Desktop/release/Aurora.dll -
 ```
 
 `--project-smoke`只使用指定输出目录及受控planner，不使用账号、不连接模型、不修改桌面状态；项目检查JSON和截图在输出目录。代码入口为Desktop/ProjectConversationStore.cs、ConversationSession.cs、ProjectConversationHub.cs、ProjectSidebarView、MainWindow.ProjectConversations.cs及App.xaml.cs。
+
+### 侧栏加号居中（2026-10-18）
+
+“添加项目”和项目行内“新建对话”的加号复用 `SidebarAddButton`：保留原按钮尺寸、悬停/焦点和点击事件，用居中的14×14矢量图形替代继承列表拉伸对齐的字体字符。150%渲染复现原加号偏左12像素、偏下3像素；修复后图形与高亮中心的横纵偏差均为0，已目检修复图及真实客户端项目截图。
+
+独立自包含候选通过基础native-tools/connection/message检查、61项项目WPF及68项工作区WPF检查。复验使用 `scripts/validate-project-motion-candidate.ps1`；本机证据在 `artifacts/plus-center-20261018/`。解耦复查通过，范围仅为ProjectSidebarView的样式与两处按钮调用；未修改会话、附件命令、数据格式、事件订阅或资源生命周期。

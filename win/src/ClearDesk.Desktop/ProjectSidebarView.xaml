@@ -16,6 +16,13 @@
     </ControlTemplate.Triggers>
    </ControlTemplate></Setter.Value></Setter>
   </Style>
+  <Style x:Key="SidebarAddButton" TargetType="Button" BasedOn="{StaticResource SidebarRow}">
+   <Setter Property="Padding" Value="0"/>
+   <Setter Property="HorizontalContentAlignment" Value="Center"/>
+   <Setter Property="ContentTemplate"><Setter.Value><DataTemplate>
+    <Path Width="14" Height="14" Data="M 1,7 L 13,7 M 7,1 L 7,13" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5"/>
+   </DataTemplate></Setter.Value></Setter>
+  </Style>
   <Style x:Key="ProjectFolder" TargetType="Expander">
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Expander">
     <Grid>
@@ -60,7 +67,7 @@
    <Grid DockPanel.Dock="Top" Height="30" Margin="0,0,0,4">
     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="30"/></Grid.ColumnDefinitions>
     <TextBlock Text="项目" Foreground="#ABABAB" FontSize="12" VerticalAlignment="Center" Margin="8,0,0,0"/>
-    <Button x:Name="AddProjectButton" Grid.Column="1" Content="+" FontSize="18" Padding="0" Style="{StaticResource SidebarRow}" Click="AddProject_OnClick" AutomationProperties.Name="创建项目文件夹"/>
+    <Button x:Name="AddProjectButton" Grid.Column="1" Content="+" Style="{StaticResource SidebarAddButton}" Click="AddProject_OnClick" AutomationProperties.Name="创建项目文件夹"/>
    </Grid>
    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel x:Name="FolderItems"/>

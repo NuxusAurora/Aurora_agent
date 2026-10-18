@@ -39,7 +39,7 @@ public partial class ProjectSidebarView : UserControl
                     StrokeThickness = 1.2, Width = 18, Height = 18, VerticalAlignment = VerticalAlignment.Center });
                 var label = new TextBlock { Text = project.Name, ToolTip = project.Directory, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
                 Grid.SetColumn(label, 1); header.Children.Add(label);
-                var add = RowButton("+", "在“" + project.Name + "”中新建对话"); add.Padding = new(0); add.FontSize = 17;
+                var add = RowButton("+", "在“" + project.Name + "”中新建对话"); add.Style = (Style)FindResource("SidebarAddButton");
                 Grid.SetColumn(add, 2); add.Click += (_, e) => { e.Handled = true; NewChatRequested?.Invoke(project.Id); }; header.Children.Add(add);
                 var contents = new StackPanel { Margin = new(12, 2, 0, 8) };
                 foreach (var chat in hub.Store.Chats.Where(chat => chat.ProjectId == project.Id))
