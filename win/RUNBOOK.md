@@ -1,5 +1,7 @@
 # 运行说明
 
+- 头像右侧下载图标、静默版本检查与`--quick-update-smoke`入口见[快捷更新](docs/more-functions-verification.md#头像右侧快捷更新2026-10-18)；更新专项统一使用`scripts/validate-update-candidate.ps1`。
+
 - 结果文件/网页链接、右键打开和另存为，以及 `--result-links-smoke` 入口见[结果链接](docs/result-links-verification.md)。
 
 - 主页站主管理入口为 `/portal/manage.html`，源码、隔离测试及备份部署流程见[注册、下载与更新管理](docs/portal-admin-verification.md)。
@@ -32,7 +34,7 @@ Pro完整任务/Word、Excel、PPT成果及「更多功能→个性化」的入�
 
 标准 Windows 安装包入口与复建、数据保留及验证证据见[安装包验证](docs/installer-verification.md)。
 
-公网更新与默认登录入口为 `https://nuxusaurora.cn/`，配置及验证见[域名入口](docs/domain-verification.md)。不依赖用户SSH隧道，登录不显示地址，仅「更多功能→更新」检查安装。旧IP入口保留供旧客户端升级，代理契约见[公网连接验证](docs/public-https-verification.md)。
+公网更新与默认登录入口为 `https://nuxusaurora.cn/`，配置及验证见[域名入口](docs/domain-verification.md)。不依赖用户SSH隧道，登录不显示地址；静默检查版本，用户点击头像右侧下载或「更多功能→更新」才下载安装。旧IP入口保留供旧客户端升级，代理契约见[公网连接验证](docs/public-https-verification.md)。
 
 <!-- aurora-thinking-forward-stop:start -->
 AI回复结束后，角块沿原方向停到前方120°/60°对称正位。服务器修复版为1.0.3，本机保留旧版，手动「更多功能→更新→安装并重启」生效。源码为MainWindow.xaml.cs的SettleMarkAsync；`--typing-smoke <独立目录>`检查收尾和打字行为。兼容发布、逐帧证据及安装待验收见[请求同向归位](docs/thinking-forward-stop-verification.md)。
@@ -46,7 +48,7 @@ AI回复结束后，角块沿原方向停到前方120°/60°对称正位。服�
 <!-- aurora-more-functions:start -->
 ## 更多功能与更新
 
-展开聊天→右上角「更多功能」：登录、恢复、更新、重启、关闭。只有点击更新才检查自有服务器的新版本；发现新版后可「安装并重启」，下载可取消。登录时不自动检查或下载。入口、1.0.2产物、服务器部署、验证与回退见[更多功能验证](docs/more-functions-verification.md)。
+头像→设置保留更新入口；启动后及每30分钟静默检查公开版本，发现新版时头像右侧显示下载按钮，点击一次下载并安装重启，下载可取消。登录时不自动下载或安装。入口、验证与回退见[更多功能验证](docs/more-functions-verification.md)。
 <!-- aurora-more-functions:end -->
 <!-- aurora-server-release-workflow:start -->
 

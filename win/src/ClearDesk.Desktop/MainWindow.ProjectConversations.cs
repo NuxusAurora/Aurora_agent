@@ -128,8 +128,8 @@ public partial class MainWindow
             {
                 AttachFiles.Visibility = AttachmentItems.Visibility = Visibility.Collapsed;
                 MarkToggle.Visibility = Visibility.Visible; MoreFunctions.Visibility = Visibility.Collapsed;
-                VariantPicker.ColumnDefinitions[2].Width = new(0); VariantPicker.ColumnDefinitions[3].Width = new(36);
-                SendColumn.Width = new(_historyExpanded ? 130 : 36);
+                VariantPicker.ColumnDefinitions[2].Width = new(0); VariantPicker.ColumnDefinitions[3].Width = new(AccountActionsWidth);
+                SendColumn.Width = new(_historyExpanded ? 130 : AccountActionsWidth);
                 MoreFunctions.Content = "设置";
                 RefreshProjectAccount();
             }
@@ -143,8 +143,8 @@ public partial class MainWindow
         MoreFunctions.Content = "设置";
         MoreFunctions.Visibility = Visibility.Collapsed;
         VariantPicker.ColumnDefinitions[2].Width = new(0);
-        VariantPicker.ColumnDefinitions[3].Width = new(36);
-        VariantPicker.Width = pro ? 316 : double.NaN;
+        VariantPicker.ColumnDefinitions[3].Width = new(AccountActionsWidth);
+        VariantPicker.Width = pro ? 316 + AccountActionsWidth - 36 : double.NaN;
         ProConversationTitle.Text = session.Definition.Title;
         ProTaskStatus.Text = session.Status;
     }

@@ -12,6 +12,8 @@ public partial class UpdateWindow : Window
     private CancellationTokenSource? _operation;
     private ClientRelease? _release;
     private bool _closed;
+    private bool _quickInstall;
+    internal event Action<ClientRelease?>? ReleaseChecked;
     internal bool OperationClean => _operation is null;
     internal UpdateWindow(Action<PreparedClientUpdate> install, ClientUpdates? updates = null)
         : this((update, _) => { install(update); return Task.CompletedTask; }, updates) { }
@@ -26,12 +28,19 @@ public partial class UpdateWindow : Window
         else _updates = updates;
         var version = ClientUpdates.CurrentVersion;
         VersionText.Text = $"当前版本 {version.Major}.{version.Minor}.{version.Build}";
-        Loaded += async (_, _) => await CheckAsync();
+        Loaded += async (_, _) => { if (_quickInstall) await InstallAsync(); else await CheckAsync(); };
         Closed += (_, _) => { _closed = true; _operation?.Cancel(); _ownedHttp?.Dispose(); };
     }
     private void Dismiss_OnClick(object sender, RoutedEventArgs e) => Close();
     private async void Check_OnClick(object sender, RoutedEventArgs e) => await CheckAsync();
     private async void Install_OnClick(object sender, RoutedEventArgs e) => await InstallAsync();
+    internal void PrepareQuickInstall(ClientRelease release)
+    {
+        if (IsLoaded || _closed) throw new InvalidOperationException("更新窗口已打开");
+        _release = release; _quickInstall = true;
+        CheckUpdate.Visibility = Visibility.Collapsed;
+        InstallUpdate.Visibility = Visibility.Visible;
+    }
     internal async Task CheckAsync()
     {
         if (_closed || _operation is not null) return;
@@ -43,6 +52,7 @@ public partial class UpdateWindow : Window
             var release = await _updates.CheckAsync(deadline.Token);
             if (_closed || deadline.IsCancellationRequested) return;
             _release = release;
+            ReleaseChecked?.Invoke(release);
             UpdateStatus.Text = release is null ? "已是最新版本" : $"发现新版本 {release.Version}";
             InstallUpdate.Visibility = release is null ? Visibility.Collapsed : Visibility.Visible;
             CheckUpdate.Visibility = release is null ? Visibility.Visible : Visibility.Collapsed;

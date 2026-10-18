@@ -12,6 +12,7 @@ public partial class App : Application
     private MusicSource? _music;
     private DesktopLookService? _looks;
     private System.Net.Http.HttpClient? _gatewayHttp;
+    private System.Net.Http.HttpClient? _updateHttp;
     private readonly ClientVersionReporter _versionReporter = new(ClientUpdates.CurrentVersion);
     private BrowserTools? _browserTools;
     private readonly Dictionary<AgentVariant, Aurora.Tools.NativeToolRuntime> _modeTools = [];
@@ -55,6 +56,8 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (e.Args is ["--quick-update-smoke", var quickUpdateOutput])
+        { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = QuickUpdateProbe.RunAsync(Path.GetFullPath(quickUpdateOutput)); return; }
         if (e.Args is ["--result-links-smoke", var linksOutput])
         { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = ResultLinksProbe.RunAsync(Path.GetFullPath(linksOutput)); return; }
         if (e.Args is ["--mode-introduction-smoke", var introductionOutput])
@@ -203,6 +206,13 @@ public partial class App : Application
                 cancellation.ThrowIfCancellationRequested();
                 _ = Dispatcher.BeginInvoke(new Action(window.Close));
             }));
+            if (e.Args.Length == 0 || e.Args[0] is "--recovery-restart" or "--app-restart")
+            {
+                _updateHttp = new(new System.Net.Http.SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
+                    { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
+                var updates = new ClientUpdates(_updateHttp);
+                window.BindUpdateAvailability(updates.CheckAsync);
+            }
             window.BindRecovery(_recovery, dataRoot, () =>
             {
                 var start = new System.Diagnostics.ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "Aurora.exe")) { UseShellExecute = false, CreateNoWindow = true };
@@ -314,6 +324,6 @@ public partial class App : Application
     {
         _projectConversations?.Dispose();
         foreach (var tools in _modeTools.Values) tools.Dispose();
-        _versionReporter.Dispose(); _tray?.Dispose(); _toolApproval?.Close(); _browserTools?.Dispose(); _gatewayHttp?.Dispose(); _looks?.Dispose(); _host?.Dispose(); _music?.Dispose(); _recovery?.Dispose(); _instance?.Dispose(); base.OnExit(e);
+        _versionReporter.Dispose(); _tray?.Dispose(); _toolApproval?.Close(); _browserTools?.Dispose(); _gatewayHttp?.Dispose(); _updateHttp?.Dispose(); _looks?.Dispose(); _host?.Dispose(); _music?.Dispose(); _recovery?.Dispose(); _instance?.Dispose(); base.OnExit(e);
     }
 }

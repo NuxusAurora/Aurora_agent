@@ -40,6 +40,7 @@ public partial class MainWindow : Window
         InitializeMessageExpansion();
         InitializeTypingMotion();
         InitializeIdleHints();
+        InitializeUpdateAvailability();
         ShowConversationWarning();
         Loaded += (_, _) => Request.Focus();
         Closed += (_, _) => { CloseMessageExpansion(); ResetMark(); };

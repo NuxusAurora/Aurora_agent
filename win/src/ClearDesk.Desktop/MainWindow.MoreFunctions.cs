@@ -86,6 +86,7 @@ public partial class MainWindow
         RecoverySettings.IsEnabled = RecoveryMenu.IsEnabled = _recovery is not null && !IsBusy && !AnyRequestRunning && _connectionWindow is null;
         RestartApplication.IsEnabled = _restartApplication is not null && !_recoveryOpen && _updateWindow is null && !_applicationActionPending;
         UpdateApplication.IsEnabled = _createUpdateWindow is not null && !IsBusy && !AnyRequestRunning && _connectionWindow is null;
+        RefreshQuickUpdate();
     }
     private void MoreFunctions_OnClick(object sender, RoutedEventArgs e)
     {
@@ -108,16 +109,26 @@ public partial class MainWindow
         catch (Exception error) { _applicationActionPending = false; ShowExternalError("无法重启：" + error.Message); RefreshMoreFunctions(); }
     }
     private void UpdateApplication_OnClick(object sender, RoutedEventArgs e)
+        => OpenUpdateWindow(null);
+    private void OpenUpdateWindow(ClientRelease? quickRelease)
     {
-        if (IsBusy || AnyRequestRunning || _connectionWindow is not null || _createUpdateWindow is null) return;
+        if (IsBusy || AnyRequestRunning || _connectionWindow is not null || _personalizationWindow is not null || _applicationActionPending || _createUpdateWindow is null || _messageClosed) return;
         if (_updateWindow is not null) { _updateWindow.Activate(); return; }
+        UpdateWindow? opened = null;
         try
         {
-            _updateWindow = _createUpdateWindow();
+            _updateWindow = opened = _createUpdateWindow();
+            _updateWindow.ReleaseChecked += PublishUpdateAvailability;
+            if (quickRelease is not null) _updateWindow.PrepareQuickInstall(quickRelease);
             _updateWindow.Owner = this;
+            RefreshMoreFunctions();
             _updateWindow.ShowDialog();
         }
         catch (Exception error) { ShowExternalError("无法检查更新：" + error.Message); }
-        finally { _updateWindow = null; RefreshMoreFunctions(); }
+        finally
+        {
+            if (opened is not null) opened.ReleaseChecked -= PublishUpdateAvailability;
+            _updateWindow = null; RefreshMoreFunctions();
+        }
     }
 }

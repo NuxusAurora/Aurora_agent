@@ -17,8 +17,14 @@
   </Style>
  </UserControl.Resources>
  <Grid>
+  <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
   <Button x:Name="AvatarButton" Style="{StaticResource AccountRow}" Padding="0" Click="Avatar_OnClick" AutomationProperties.Name="账号菜单">
    <Border Background="#168F7F" CornerRadius="14" Width="28" Height="28"><TextBlock x:Name="AvatarLetters" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="10" Text="A"/></Border>
+  </Button>
+  <Button x:Name="QuickUpdateButton" Grid.Column="1" Width="34" Margin="4,0,0,0" Padding="0" Visibility="Collapsed"
+   Style="{StaticResource AccountRow}" Click="QuickUpdate_OnClick" AutomationProperties.Name="下载更新并重启" ToolTipService.ShowOnDisabled="True">
+   <Path Width="16" Height="16" Stretch="Uniform" Data="M 8,1 L 8,11 M 4,7 L 8,11 L 12,7 M 2,11 L 2,15 L 14,15 L 14,11"
+    Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
   </Button>
   <Popup x:Name="AccountPopup" PlacementTarget="{Binding ElementName=AvatarButton}" Placement="Right" HorizontalOffset="8" VerticalOffset="-240" StaysOpen="False" AllowsTransparency="True">
    <Border Background="#292929" BorderBrush="#454545" BorderThickness="1" CornerRadius="14" Padding="12" Width="280">
