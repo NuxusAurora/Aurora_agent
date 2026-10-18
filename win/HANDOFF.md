@@ -1,5 +1,7 @@
 # Handoff
 
+- 2026-10-18 修复Format-Table/Format-List等普通输出命令的磁盘重大风险误报，危险操作保留单次确认；Windows 2.0.13验证与本机交付见[Format误报修复](docs/one-click-approval-verification.md#2026-10-18-format输出命令误报修复)。
+
 - 2026-10-18 修复模型/工具状态反复跳“正在连接模型”：Windows 2.0.12按真实事件显示等待、思考、生成、检查及具体工具操作，兼容旧网关；验证与本机交付见[实际活动状态](docs/streaming-steering-verification.md#实际活动状态修复2026-10-18)。
 
 - 2026-10-18 安装备份保留的跨PowerShell摘要兼容已修复；根因、回归及正式清理状态集中见[备份摘要兼容](docs/update-pipeline-verification.md#跨powershell备份摘要兼容2026-10-18)。仅安装工具，无需重装客户端。

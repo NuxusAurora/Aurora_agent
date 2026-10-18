@@ -48,7 +48,9 @@ public sealed class ToolApprovalPolicy(Func<ToolApproval, CancellationToken, Tas
         {
             var script = arguments.GetProperty("script").GetString()!;
             var text = script.Replace("`", "");
-            if (Matches(text, @"\b(format(-volume)?|diskpart|clear-disk|initialize-disk|remove-partition|bcdedit|bcdboot|bootrec|cipher\s+/w|vssadmin|wbadmin|manage-bde)\b"))
+            // A hyphen continues a PowerShell command name: Format-Table/List
+            // are output formatters, not the disk command format/Format-Volume.
+            if (Matches(text, @"\b(format(-volume)?(?![\w-])|diskpart|clear-disk|initialize-disk|remove-partition|bcdedit|bcdboot|bootrec|cipher\s+/w|vssadmin|wbadmin|manage-bde)\b"))
                 return "可能破坏磁盘、分区、启动配置或备份，造成大量数据丢失或系统无法启动。";
             if ((Matches(text, @"\b(remove-item|del|erase|rd|rmdir|rm|ri)\b") &&
                 Matches(text, @"(-r(ec(urse)?)?\b|/s\b|\*|\$env:(userprofile|homedrive)|\$home\b|[a-z]:\\['""\s;]*(?:$|;))")) || Matches(text, @"\b(Delete(File|Directory)?|DeleteSubKey(Tree)?)\s*\("))
