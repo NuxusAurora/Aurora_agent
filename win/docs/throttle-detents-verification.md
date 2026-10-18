@@ -8,7 +8,13 @@
 
 源码入口为ThinkingThrottle.xaml/.cs、ThinkingThrottleProbe.cs和MainWindow.ProLayout.cs，素材为src/ClearDesk.Desktop/Assets/Throttle/。复验仍用--thinking-throttle-smoke或scripts/validate-permission-throttle-candidate.ps1。工作分支构建零警告错误，178项逻辑、79项真实WPF拉杆检查通过；截图已目检，含半蓝/全红、四套背景、顶部文字及短窗口。
 
-直接调用链解耦复查通过：视图拥有显示名、裁图和颜色，机械模型/偏好/网关保持原职责；每实例独立笔刷，背景只有本地打包资源，不新增存储、网络、计时器或订阅。原有渲染和音效清理继续覆盖隐藏/卸载。main复验、正式候选和本机安装证据写入win/artifacts/throttle-colors-20261018，交付后补充实际回执。
+直接调用链解耦复查通过：视图拥有显示名、裁图和颜色，机械模型/偏好/网关保持原职责；每实例独立笔刷，背景只有本地打包资源，不新增存储、网络、计时器或订阅。原有渲染和音效清理继续覆盖隐藏/卸载。
+
+源码ea4a03c已通过队列合入main，main实际提交构建零警告错误、178项逻辑和79项WPF拉杆检查通过。独立单文件候选八组验收99.64秒通过：native-tools、connection、message、approval、control-api、thinking-throttle、typing、input，拉杆79项。四档背景、半蓝/全红和短窗口握把比例均已目检。第一次验收的typing/pro-stop在52ms时窗口失焦，focused=false、速度立即清零而被自然减速断言拒绝；保留该失败证据。同一候选未修改，重跑八组全通过，没有放宽断言或修改停止逻辑。
+
+同一候选已Stage并通过install-client-candidate.ps1安装到C:/Users/jacky/AppData/Local/Programs/Aurora/Aurora.exe，正式版本2.0.21+ea4a03c，PID36284，窗口可见、进程响应通过。完整程序/数据备份和替换前后数据摘要一致；安装40.24秒。仅保留最近两份完整备份client-install-f3fac5bb19bb4669baf2c4090427c37f与client-install-824747c9b84247dd82a9480ca6a16e35，按既有策略删除较旧3a2001f7fe7b4aec8f0513c269ec88a5。未改网关/Mac或执行服务器发布。
+
+证据根win/artifacts/throttle-colors-20261018：main-verification.json、main-ui/、candidate/validated.json及evidence/772109dc521b4cfcbd5d40cfed74dbf8、local-install/local-install.json和backup-retention.json；初次失焦记录为evidence/80b4d7318cb54122a39eef99264098c0/typing/pro-stop-frames.json。最终SHA-256为39268D71E32396A4A620E6D25E637B85825BD9C1848D29328D747FA1BDCD011B。工作区/缓存清理和源码同步状态以同目录completion.json与cleanup.json为准。机械手感和硬件音色仍由本人实际体验判断。
 
 ## 2.0.20交付历史
 
