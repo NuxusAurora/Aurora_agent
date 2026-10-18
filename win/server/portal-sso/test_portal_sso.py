@@ -98,6 +98,40 @@ class SsoTests(unittest.TestCase):
         self.signin();self.time[0]+=901
         self.assertEqual(self.post('/aurora/bind',{'username':'x','password':'secret'}).status_code,410)
 
+    def test_admin_entry_uses_live_portal_session_without_login_age_limit(self):
+        self.signin(owner=True);self.admin=True
+        authenticated_at=self.time[0]
+        for age in (899,900,901,1800,2700,3600):
+            with self.subTest(login_age=age):
+                self.time[0]=authenticated_at+age
+                response=self.post('/aurora/enter',{'target':'admin'})
+                self.assertEqual(response.status_code,200,response.text)
+                self.assertEqual(response.json()['redirect'],'/aurora/sso?code='+'C'*43)
+                import json
+                self.assertEqual(json.loads(self.seen[-1].content)['target'],'admin')
+
+    def test_old_portal_session_still_requires_current_admin_role_and_csrf(self):
+        self.signin(owner=True);self.time[0]+=901
+        response=self.post('/aurora/enter',{'target':'admin'})
+        self.assertEqual(response.status_code,403)
+        self.assertEqual(response.json()['error']['code'],'portal_admin')
+        self.admin=True
+        response=self.client.post('/api/v1/aurora/enter',json={'target':'admin'},
+            headers={'Origin':self.settings.public_origin,'X-CSRF-Token':'invalid'})
+        self.assertEqual(response.status_code,403)
+        self.assertEqual(response.json()['error']['code'],'CSRF_REJECTED')
+        self.assertFalse(any(request.url.path.endswith('/ticket') for request in self.seen))
+
+    def test_admin_entry_rejects_expired_and_logged_out_portal_sessions(self):
+        self.signin(owner=True);self.admin=True;self.time[0]+=901
+        self.assertEqual(self.post('/aurora/enter',{'target':'admin'}).status_code,200)
+        self.assertEqual(self.post('/auth/logout',{}).status_code,200)
+        self.assertEqual(self.post('/aurora/enter',{'target':'admin'}).status_code,401)
+        self.assertEqual(self.login().status_code,200)
+        with self.db.transaction() as c:
+            c.execute('UPDATE sessions SET expires_at=?',(self.time[0]-1,))
+        self.assertEqual(self.post('/aurora/enter',{'target':'admin'}).status_code,401)
+
     def test_sso_cookie_csp_and_wrong_cookie_identity(self):
         self.signin();self.bound=True
         result=self.post('/aurora/enter',{'target':'client','request':'R'*43})

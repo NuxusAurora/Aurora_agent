@@ -53,11 +53,9 @@ def install(app, settings, db, session, rate, Problem, *, clock):
             ('aurora-version:' + user['password_hash'] + ':' + str(administrator)).encode(), hashlib.sha256).hexdigest()
         return {'subject':user['id'], 'version':version, 'username':user['nickname'], 'administrator':administrator}
 
-    def identity(request, csrf=False, verified=True, recent=False):
+    def identity(request, csrf=False, verified=True):
         with db.transaction() as c:
-            row, user = session(request, c, csrf=csrf, required=True, verified=verified)
-        if recent and (row['authenticated_at'] or 0) + 900 <= clock():
-            raise Problem(403, 'RECENT_LOGIN_REQUIRED', '请重新登录后继续。')
+            _, user = session(request, c, csrf=csrf, required=True, verified=verified)
         raw = request.cookies.get('__Host-portal', '')
         digest = hmac.new(settings.app_secret.encode(), ('aurora-sso:' + raw).encode(), hashlib.sha256).digest()
         return {'subject': user['id'], 'session': base64.urlsafe_b64encode(digest).decode().rstrip('=')}
@@ -84,8 +82,8 @@ def install(app, settings, db, session, rate, Problem, *, clock):
                 code, messages.get(code, 'Aurora请求未完成，请稍后重试。'))
         return response
 
-    async def status_for(request, csrf=False, recent=False):
-        current = identity(request, csrf=csrf, recent=recent)
+    async def status_for(request, csrf=False):
+        current = identity(request, csrf=csrf)
         response = await bridge('status', current)
         return current, response.json()
 
@@ -101,7 +99,7 @@ def install(app, settings, db, session, rate, Problem, *, clock):
 
     @app.post('/api/v1/aurora/enter')
     async def enter(value: EnterInput, request: Request):
-        current, state = await status_for(request, csrf=True, recent=value.target == 'admin')
+        current, state = await status_for(request, csrf=True)
         if not state.get('bound'):
             raise Problem(409, 'portal_binding', '请先绑定 Aurora 账号。')
         if value.target == 'admin' and not state.get('administrator'):
