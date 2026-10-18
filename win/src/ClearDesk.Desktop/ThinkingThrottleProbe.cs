@@ -55,6 +55,37 @@ internal static class ThinkingThrottleProbe
             Check(clientBounds.Top >= 0 && clientBounds.Bottom <= main.WindowClientArea.ActualHeight, "all four detents fit inside the actual window client area");
             Check(Math.Abs(main.Throttle.Position - 2) < .01 && prefs.Gear == 2, "idle lever remains in the selected forward gear");
             Check(main.Throttle.SoundReady && main.Throttle.EngagementCount == 0 && main.Throttle.SoundPlayCount == 0, "loading and restoring a gear preload audio without playing it");
+            string[] displayNames = ["low", "medium", "high", "ultra"];
+            var sceneRegions = new HashSet<Rect>(); var fillColors = new HashSet<Color>();
+            var independentThrottle = new ThinkingThrottle();
+            for (var gear = 1; gear <= 4; gear++)
+            {
+                main.Throttle.SelectGear(gear); await Task.Delay(350); main.UpdateLayout();
+                var label = main.Throttle.CurrentGearLabel;
+                var labelBounds = label.TransformToAncestor(main.Throttle).TransformBounds(new Rect(label.RenderSize));
+                var gateBounds = main.Throttle.Gate.TransformToAncestor(main.Throttle).TransformBounds(new Rect(main.Throttle.Gate.RenderSize));
+                Check(label.Text == displayNames[gear - 1] && labelBounds.Top >= 0 && labelBounds.Bottom < gateBounds.Top,
+                    "the " + displayNames[gear - 1] + " readout stays above the full lever travel");
+                var accent = ((SolidColorBrush)label.Foreground).Color;
+                Check(accent == ((SolidColorBrush)main.Throttle.Gem.Fill).Color && accent == ((LinearGradientBrush)main.Throttle.TrackFill.Fill).GradientStops[1].Color,
+                    "the " + displayNames[gear - 1] + " readout, fill and gemstone share one color");
+                sceneRegions.Add(((ImageBrush)main.Throttle.LandscapeBackdrop.Background).Viewbox); fillColors.Add(accent);
+                var fillTop = Canvas.GetTop(main.Throttle.TrackFill);
+                Check(Math.Abs(main.Throttle.TrackFill.Height / (main.Throttle.TrackBottom - main.Throttle.TrackTop) - gear / 4d) < .001
+                    && Math.Abs(fillTop + main.Throttle.TrackFill.Height - main.Throttle.TrackBottom) < .01,
+                    "the " + displayNames[gear - 1] + " fill rises from the bottom and leaves the upper rail empty");
+                Check(Math.Abs(fillTop - main.Throttle.LeverTravel.Y - main.Throttle.Lever.Height * .272) < .01,
+                    "the " + displayNames[gear - 1] + " fill stops at the moving gemstone");
+                Capture(main.Throttle, "level-" + displayNames[gear - 1]);
+            }
+            Check(sceneRegions.Count == 4 && fillColors.Count == 4 && main.Throttle.FindName("Plate1") is null,
+                "four distinct landscape backgrounds replace the left picture cards and use four gear colors");
+            Check(main.Throttle.CurrentGearLabel.Text == "ultra" && ThinkingPreferences.EffortFor(prefs.Gear) == "max",
+                "ultra remains the maximum effort contract with a full red rail");
+            Check(independentThrottle.CurrentGearLabel.Text == "high"
+                && ((ImageBrush)independentThrottle.LandscapeBackdrop.Background).Viewbox != ((ImageBrush)main.Throttle.LandscapeBackdrop.Background).Viewbox,
+                "changing one throttle cannot change another instance's background");
+            prefs.Select(2); main.Throttle.Synchronize(2, false); await Task.Delay(900);
             var engagementEvents = new List<object>();
             main.Throttle.GearEngaged += gear =>
             {
@@ -74,6 +105,9 @@ internal static class ThinkingThrottleProbe
             var clicksBeforePush = main.Throttle.SoundPlayCount;
             var startY = main.Throttle.DetentY(1); var pitch = main.Throttle.DetentSpacing; var pastTooth = startY - pitch * 1.06;
             main.Throttle.BeginLeverDrag(startY); main.Throttle.DragLeverTo(startY - pitch * .8);
+            Check(main.Throttle.TrackFill.Height > (main.Throttle.TrackBottom - main.Throttle.TrackTop) / 4
+                && main.Throttle.TrackFill.Height < (main.Throttle.TrackBottom - main.Throttle.TrackTop) / 2,
+                "while pushing against a tooth the lower color follows physical travel before the next gear latches");
             Check(prefs.Gear == 1 && main.Throttle.Position is > 1 and <= 1.10 && main.Throttle.SoundPlayCount == clicksBeforePush, "most of the full rail detent travel remains loaded against the stiff tooth and silent");
             main.Throttle.DragLeverTo(pastTooth);
             Check(prefs.Gear == 2 && (!SystemParameters.ClientAreaAnimation || main.Throttle.Position < 1.2), "crossing the tooth publishes the next gear with a short seating stroke");
@@ -122,6 +156,9 @@ internal static class ThinkingThrottleProbe
             bounds = main.Throttle.TransformToAncestor(main.WorkspaceLayout).TransformBounds(new Rect(main.Throttle.RenderSize));
             Check(main.Throttle.IsVisible && main.Throttle.SoundReady && bounds.Right <= main.WorkspaceLayout.ActualWidth && bounds.Bottom <= main.WorkspaceLayout.ActualHeight
                 && Math.Abs(main.Throttle.ActualHeight - main.WorkspaceLayout.ActualHeight + 6) < 1 && prefs.Gear == 3, "small Pro window restores the full-height rail, audio and held gear without clipping");
+            var compactReadout = main.Throttle.CurrentGearLabel.TransformToAncestor(main.Throttle).TransformBounds(new Rect(main.Throttle.CurrentGearLabel.RenderSize));
+            Check(compactReadout.Top >= 0 && compactReadout.Bottom < main.Throttle.Gate.TranslatePoint(new Point(), main.Throttle).Y
+                && compactReadout.Right <= main.Throttle.ActualWidth, "the top readout stays legible inside a short Pro window");
             Capture(main.ChatSurface, "pro-small");
             main.Throttle.SelectGear(1); await Task.Delay(350);
             var hitsBeforeClose = main.Throttle.EngagementCount;
