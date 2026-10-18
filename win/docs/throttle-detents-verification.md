@@ -12,7 +12,11 @@ MechanicalThrottle在45ms咬合边界只发一次Engaged事件，由ThinkingThro
 
 直接调用链解耦复查通过：机械模型不依赖WPF/音频/存储，音频不依赖任务/档位，窗口仅消费咬合通知。原行为的近整档推进行程先出现预期失败；修改后178项逻辑检查通过，含强卡点、声音事件时序/次数、逐档及反向咬合、回退/卸载静音、PCM头/起音/时长/余量。真实WPF专项58项通过，已验证Pro全高、Light隐藏、窄窗口及同回调转速/原生播放成功计数。逐帧证据显示越槽帧同时增加播放计数并切换转速。技术证据确认触发与系统播放命令成功，硬件出声时延、本人主观手感/音色以实际体验为准。
 
-main复验、完整单文件候选及正式本机安装尚待完成，完成后补写回执。证据目标win/artifacts/throttle-click-20261018；此次仅Windows客户端，无服务器变更。
+源码71ac629及后续参考样式/端点修订1c7dba8均已按main队列合入并正常推送origin/main。71ac629的main实际提交178项逻辑通过；机械/音频纯模型此后未变。最终1c7dba8的main实际WPF构建无警告/错误、58项专项通过。独立单文件candidate-final八组验收96.67秒全部通过：native-tools、connection、message、approval（27）、control-api（27）、thinking-throttle（58）、typing、input，含逐帧运动、输入160帧与关闭清理。最终金属长柄/轴承/齿槽、横灯刻度、Light隐藏及窄Pro截图已目检。
+
+同一已验证载荷Stage后经install-client-candidate.ps1更新正式路径C:/Users/jacky/AppData/Local/Programs/Aurora/Aurora.exe并启动，版本2.0.20+1c7dba8，PID21464；窗口可见、进程响应通过。程序和ClearDesk完整备份及替换前后数据摘要一致，安装46.63秒完成。新备份client-install-824747c9b84247dd82a9480ca6a16e35与前一份client-install-3a2001f7fe7b4aec8f0513c269ec88a5共同保留最近两份，旧的2.0.18安装备份按既有策略清理。
+
+证据根win/artifacts/throttle-click-20261018：source-verification.json、main-ui/、candidate-final/validated.json及evidence/5bd091e369a041aa8dc2416b9abacaaa、local-install/local-install.json和backup-retention.json。最终SHA-256为D75813BE22B067A2611BEB7AE49ED0EAABD07B030D292CD8541CAE4C04C0F0E3。candidate/保留参考图追加前的旧基线验收，仅candidate-final被交付。自身工作区和缓存清理见cleanup.json；保留无关网关文档/其他任务记录。此次仅Windows客户端，无服务器变更。
 
 ## 2.0.19交付历史
 
