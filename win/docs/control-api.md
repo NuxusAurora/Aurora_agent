@@ -1,6 +1,6 @@
 # Aurora Windows 本机控制 API
 
-实现版本：2.0.16；本分支仍在验证，正式交付状态见 HANDOFF 的对应条目。
+实现版本：2.0.16；已并入 main，正式安装到 C:/Users/jacky/AppData/Local/Programs/Aurora 并启动。API 默认关闭。
 
 在 Aurora 中打开“更多功能 → 本机 API”，勾选“启用本机 API”。默认关闭，只监听 127.0.0.1。窗口显示实际接口地址与连接文件路径；复制/更换令牌均由本人在该窗口操作。关闭 API 会取消其未完成请求并释放它创建的工具上下文；已完成的外部影响不会回滚。
 
@@ -8,12 +8,20 @@
 
 ## 快速调用
 
-仓库提供只使用 Python 标准库的 scripts/aurora_api.py。它自动读取同一用户的连接文件，验证实际实例，只向 127.0.0.1 发送令牌，不使用代理、重定向或自动重放写入请求。
+仓库提供只使用 Python 3 标准库的 scripts/aurora_api.py。它自动读取同一用户的连接文件，验证实际实例，只向 127.0.0.1 发送令牌，不使用代理、重定向或自动重放写入请求。
 
 ```powershell
 rtk proxy python win/scripts/aurora_api.py application.status
 rtk proxy python win/scripts/aurora_api.py --list --mode pro
 rtk proxy python win/scripts/aurora_api.py --openapi
+```
+
+也可直接使用 PowerShell 的 HTTP 客户端；不要输出连接对象或请求头：
+
+```powershell
+$auroraConnection = Get-Content "$env:LOCALAPPDATA/ClearDesk/control-api/connection.json" -Raw | ConvertFrom-Json
+$auroraHeaders = @{ Authorization = "Bearer " + $auroraConnection.token }
+Invoke-RestMethod -Method Get -Uri ($auroraConnection.endpoint + "/v1/info") -Headers $auroraHeaders
 ```
 
 Python 中导入该文件的 AuroraAPI；call 返回完整任务，包括 id、state、result，只有 succeeded 表示该项操作完成。open 类操作的完成表示原生交互已关闭或启动请求已发出，具体结果看 result，不等于已登录、已安装或网页内容已验证。
@@ -108,8 +116,14 @@ Shell 仍按原合同接收完整 PowerShell 与工作目录；没有自动提�
 
 回归使用隔离目录和测试规划器/HTTP 供应商；没有用真实账号请求付费模型，也没有通过 API 实际恢复用户数据或安装服务器版本。危险脚本只分类并拒绝，未执行。目录覆盖不表示每项外部软件都已在本机逐个验收，实际平台/角色不可用时能力目录会明确说明。
 
-独立发布包统一验证：`scripts/deliver-candidate.ps1 -Action Validate -CandidateDirectory <候选> -ValidationScript scripts/validate-control-api-candidate.ps1`。该脚本串行运行原生工具/连接/消息基础检查，再执行 API、审批、项目、模式、结果链接、模式说明和更新专项，临时项目在程序目录外，证据返回候选批准目录。最终 main 检查、载荷摘要和正式安装结果将在实际完成后记录。
+独立发布包统一验证：`scripts/deliver-candidate.ps1 -Action Validate -CandidateDirectory <候选> -ValidationScript scripts/validate-control-api-candidate.ps1`。该脚本串行运行原生工具/连接/消息基础检查，再执行 API、审批、项目、模式、结果链接、模式说明和更新专项，临时项目在程序目录外，证据返回候选批准目录。最终 11 组均通过，批准绑定同一载荷摘要，耗时 76.93 秒。
 
 首次候选的项目标题栏检查因屏幕截图被其他前台程序遮挡而失败，未批准安装；WorkWindowProbe 的原生边框截图已改为 PrintWindow 捕获目标 HWND，避免读取无关前台内容。修复后项目探针 61 项通过，保留首次失败回执并用新候选重新验证。另有失败回归复现连接 JSON 根节点损坏导致 Dispose 抛错，已增加类型检查，损坏文件不阻止释放实例锁，仍仅删除归属可核实的连接文件。
 
 专项脚本准备更新探针要求的 download-fixture.exe，并复用既有 .NET SHA256 实现，兼容当前缺少 Get-FileHash 的 PowerShell。菜单断言已包含“本机 API”；菜单/更新使用既有 `--update-smoke` 的 37 项无原生鼠标路径。原生鼠标专项曾因前台窗口遮挡而拒绝操作，未计为通过，也未绕过目标进程核验。没有修改生产鼠标/菜单手势逻辑。
+
+最终源码/交付为 c12a9a0c02d63b0e6fcea5f87df2ef66f581e265；首次功能合并 8bebf18 在 main 上通过完整逻辑与桌面 API 检查，清理与截图修复 f7dcf0d 在 main 上通过 30 项 API、24 项桌面 API 和 61 项项目窗口检查；仅探针/验证脚本后续变更 c12a9a0 在 main 上完成 Desktop 构建及 37 项菜单检查，未变的执行链沿用既有结果。正式自包含候选再次通过 24 项 API、16 项审批、61 项项目、5 项模式、45 项结果链接、12 项说明、17 项快捷更新和 36 项菜单/更新检查，以及三组基础检查。发布包与开发 apphost 的菜单检查数量因自包含分支不同而有一项差异。
+
+候选、批准、Stage 交付和安装使用同一个 244942383 字节 EXE，SHA256 为 `24F1C259F52F903F00DF477364FD55F5697B40A6C95F782712CCC9BA6CE6AAFE`。正式版本 2.0.16+c12a9a0，安装启动 PID 26472，响应及可见窗口通过；安装前账号/项目/对话/设置数据摘要保持。安装脚本已校验并保留最近两份完整可恢复备份，未完成/未知备份不自动删除。后续复查 API 偏好关闭、连接文件不存在、本进程监听端口为零。
+
+证据稳定保存在 `win/artifacts/public-control-api-20261018/`：`source-checks/` 为合并后复验；`candidate-complete/validated.json` 关联最终 11 组证据；`delivery/` 为同摘要交付；`install/local-install.json`、`post-install.json` 和 `backup-retention.json` 为正式安装、默认关闭与备份回执。候选失败的检查记录保留，错误捕获的无关前台图片已删除；任务构建缓存和工作区在完成后清理。本次未发布服务器，也未调用真实付费模型或通过 API 恢复用户数据。
