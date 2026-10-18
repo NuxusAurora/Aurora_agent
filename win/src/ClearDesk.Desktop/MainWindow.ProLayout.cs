@@ -35,7 +35,8 @@ public partial class MainWindow
         Composer.Padding = pro ? new Thickness(12, 10, 10, 7) : new Thickness(0);
         ComposerToolbar.Height = new(pro ? 36 : 0);
         Throttle.Visibility = _historyExpanded ? Visibility.Visible : Visibility.Collapsed;
-        SendColumn.Width = new(pro ? 36 : (_historyExpanded ? 130 : 0));
+        Throttle.Width = pro ? 108 : 88;
+        SendColumn.Width = new(pro ? 36 : (_historyExpanded ? 106 : 0));
         var approvalBar = (FrameworkElement)OneClickApproval.Parent;
         Grid.SetRow(approvalBar, pro ? ComposerGrid.RowDefinitions.Count - 1 : 0);
         Grid.SetColumn(approvalBar, pro ? 1 : 2);
@@ -50,7 +51,7 @@ public partial class MainWindow
         Grid.SetColumn(Request, pro ? 0 : 1); Grid.SetColumnSpan(Request, pro ? 3 : 1);
         MarkToggle.ToolTip = pro ? "旋转一圈" : null;
         Request.AcceptsReturn = pro;
-        Request.Height = pro ? double.NaN : 36;
+        Request.Height = pro || _messageExpanded ? double.NaN : 36;
         Request.VerticalAlignment = pro ? VerticalAlignment.Stretch : VerticalAlignment.Bottom;
         ProTaskStatus.Text = string.IsNullOrWhiteSpace(Status.Text) ? "Aurora-pro" : Status.Text;
         var work = _newWorkTask ? null : _workFiles?.Snapshot;
