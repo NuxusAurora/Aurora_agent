@@ -27,12 +27,12 @@ internal static class StreamingChecks
             var activities = new List<string>();
             var firstDelta = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             handler.Pause = true;
-            var pending = client.PlanAsync(input, default, value => { activities.Add(value); if (value == "正在理解你的要求…") firstDelta.TrySetResult(); });
+            var pending = client.PlanAsync(input, default, value => { activities.Add(value); if (value == "模型正在思考…") firstDelta.TrySetResult(); });
             await firstDelta.Task.WaitAsync(TimeSpan.FromSeconds(5));
             check(!pending.IsCompleted && handler.RequestedStream, "provider and gateway deliver activity before final completion");
             handler.Release.TrySetResult();
             var reply = await pending;
-            check(reply.Plan.Reply == "完成" && reply.UsedTokens == 3 && activities.Contains("正在检查操作计划…"), "fragmented SSE content is privately assembled and validated with actual usage");
+            check(reply.Plan.Reply == "完成" && reply.UsedTokens == 3 && activities.Contains("正在检查模型结果…"), "fragmented SSE content is privately assembled and validated with actual usage");
             check(activities.All(value => !value.Contains("PRIVATE") && !value.Contains("actions")), "reasoning and partial plan JSON never enter progress");
             check(ledger.Inspect(issued.Token).ReservedTokens == 0 && ledger.Inspect(issued.Token).UsedTokens == 3, "stream settles provider usage and releases reservation");
             handler.Pause = false;
@@ -77,7 +77,7 @@ internal static class StreamingChecks
             handler.Pause = true; handler.Release = new(TaskCreationOptions.RunContinuationsAsynchronously);
             var cancelProgress = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             using var cancellation = new CancellationTokenSource();
-            var cancelled = client.PlanAsync(input, cancellation.Token, value => { if (value == "正在理解你的要求…") cancelProgress.TrySetResult(); });
+            var cancelled = client.PlanAsync(input, cancellation.Token, value => { if (value == "模型正在思考…") cancelProgress.TrySetResult(); });
             await cancelProgress.Task.WaitAsync(TimeSpan.FromSeconds(5));
             cancellation.Cancel();
             try { await cancelled; throw new Exception("Expected stream cancellation"); }

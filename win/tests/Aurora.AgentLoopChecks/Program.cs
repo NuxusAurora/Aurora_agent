@@ -31,6 +31,7 @@ Check(!interruptedDock.IsFreshObservation(new("wrong", "read_taskbar_state", "{}
 await MemoryLibraryChecks.Run(root, Check);
 await MarkdownMemoryChecks.Run(root, Check);
 await SteeringChecks.Run(root, Check);
+await ActivityProgressChecks.Run(root, Check);
 await ApprovalContextChecks.Run(root, Check);
 await ProjectConversationChecks.Run(root, Check);
 ReplyChoiceChecks.Run(Check);

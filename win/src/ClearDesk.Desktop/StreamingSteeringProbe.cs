@@ -43,6 +43,15 @@ internal static class StreamingSteeringProbe
             Check(main.CurrentActivity == "正在读取文件…" && main.FullFeedback == main.CurrentActivity, "compact view shows only current activity while input stays enabled");
             Check(main.Request.IsEnabled && !main.Request.IsReadOnly, "input remains editable during execution");
             await Capture("current-action");
+            foreach (var activity in new[] { "正在等待模型处理工具结果…", "模型正在思考…", "模型正在生成回复…",
+                "正在检查模型结果…", "正在写入文件…", "正在等待命令结果…" })
+            {
+                planner.Progress!(activity);
+                Check(main.CurrentActivity == activity && main.FullFeedback == activity &&
+                    main.ChatHistory.Count(message => message.Speaker == "Aurora") == 1,
+                    "current model/tool stage replaces the same visible status: " + activity);
+            }
+            await Capture("waiting-command");
             planner.Progress!("正在查找文件…"); planner.Progress!("正在读取文件…");
             Check(main.ChatHistory.Count(message => message.Speaker == "Aurora") == 1, "activity replaces one transient transcript row");
             main.Request.Text = "先别整理，改成只添加时钟";
