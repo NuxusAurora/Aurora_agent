@@ -10,7 +10,13 @@
 
 本次正式候选专项入口为scripts/validate-throttle-conversations-candidate.ps1，验证thinking-throttle与project两条Pro控件/会话链路。先前扩展全套中的Light消息提示与打字入口的Light停止动效检查，在新候选和未修改2.0.21候选均出现相同失败：hint时钟存在但两次采样角度均为0；Light停止仍停在6度并保留时钟。两版均复现，原因尚未确定。保留失败，未修改Light动画或这些旧探针，也不声称完整旧动效套件通过；本次专项与198项逻辑验证只覆盖中点换档、收起/展开、Pro停止/发送状态、会话隔离/切换/并发/重载等直接调用链。
 
-直接调用链解耦复查通过：机械阈值仅在模型，档位持久化仅在会话偏好，App只组装所属会话的只读委托；视图经ActiveThinkingPreferences消费当前会话。折叠状态局限窗口，不写模型/会话；隐藏/卸载继续停止反馈与释放声音，无新增定时器或事件订阅。低渲染频率下每帧dt上限0.05秒会延长动画墙钟时间；探针对落档和空闲回转改用有期限的实际状态等待，不放宽最终静止、颜色比例或声音次数。源码、main复验、候选和安装回执集中到win/artifacts/throttle-midpoint-20261018，完成后补记实际交付。
+直接调用链解耦复查通过：机械阈值仅在模型，档位持久化仅在会话偏好，App只组装所属会话的只读委托；视图经ActiveThinkingPreferences消费当前会话。折叠状态局限窗口，不写模型/会话；隐藏/卸载继续停止反馈与释放声音，无新增定时器或事件订阅。低渲染频率下每帧dt上限0.05秒会延长动画墙钟时间；探针对落档和空闲回转改用有期限的实际状态等待，不放宽最终静止、颜色比例或声音次数。
+
+产品核心提交fb683b3已按队列合入main并通过198项逻辑；后续仅探针、验证器与文档修订，逻辑证据保持有效。最终载荷源码16be9a4在main实际构建零警告错误、拉杆86/项目66通过，单文件candidate-final同样两组专项33.02秒通过。成功证据为candidate-final/validated.json及evidence/6fbf643760f6474a9117ddf6a1787a7e。原完整套件与打字套件的已知失败不计通过，原始新/旧候选对照保留initial-diagnostics/和candidate-final/evidence/中的失败组。
+
+同一已验证候选Stage后通过install-client-candidate.ps1安装到C:/Users/jacky/AppData/Local/Programs/Aurora/Aurora.exe并启动，版本2.0.22+16be9a4，PID23476；窗口可见、响应通过。完整程序和ClearDesk备份、替换前后与启动前数据摘要一致，安装46.28秒。按既有安装策略仅保留完整备份client-install-d9319e1b9fb54627820dbdde5afc004b与client-install-f3fac5bb19bb4669baf2c4090427c37f，清理更旧824747c9b84247dd82a9480ca6a16e35。未部署服务器或改动Mac。
+
+证据根win/artifacts/throttle-midpoint-20261018包含main-verification.json、main-ui-*、initial-diagnostics/、candidate-final/、local-install/local-install.json及backup-retention.json。最终SHA-256为83FF349D341FABB27F745783858A86794847962B34893B50464E4F0E25D42554。候选生成后仅验证器/文档变化，复用同一载荷，没有再次打包。源码同步和任务工作树/缓存清理分别见completion.json、cleanup.json。
 
 ## 2.0.21交付历史
 
