@@ -185,6 +185,7 @@ public partial class MainWindow : Window
     private string WithToolResults(string message) => string.Join(Environment.NewLine, new[] { _planner.ToolExecutionSummary, message }.Where(value => !string.IsNullOrWhiteSpace(value)));
     private void StartThinking()
     {
+        StopGearFeedback(false);
         // Transfer the displayed pose before releasing the input timer. Both
         // transforms are updated in one dispatcher turn, with no upright frame.
         var typingAngle = TypingRotation.Angle;
@@ -199,7 +200,7 @@ public partial class MainWindow : Window
     private Task SettleMarkAsync()
     {
         ++_markGeneration;
-        StopGearSpin(); Throttle.Synchronize(_thinkingPreferences.Gear, false);
+        StopGearSpin(); StopGearFeedback(false); Throttle.Synchronize(_thinkingPreferences.Gear, false);
         if (!SystemParameters.ClientAreaAnimation) return Task.CompletedTask;
         var from = ThinkingRotation.Angle;
         // Keep moving forwards to the next equivalent pose; the nearest pose can reverse.
@@ -218,7 +219,7 @@ public partial class MainWindow : Window
     }
     private void ResetMark()
     {
-        StopGearSpin();
+        StopGearSpin(); StopGearFeedback(true);
         ++_markGeneration;
         _markSettled?.TrySetResult(); _markSettled = null;
         _markClock?.Controller?.Remove(); _markClock = null;

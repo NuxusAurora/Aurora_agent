@@ -17,11 +17,11 @@ foreach ($mode in @('approval','control-api','thinking-throttle','typing','input
         if (-not $process.WaitForExit(90000)) {
             $process.Kill(); $process.WaitForExit()
             New-Item -ItemType Directory -Path $output -Force | Out-Null
-            Get-ChildItem -LiteralPath $fixture -File | Where-Object { $_.Extension -in '.json','.log','.png','.txt' } | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $output }
+            Get-ChildItem -LiteralPath $fixture -File | Where-Object { $_.Extension -in '.json','.log','.png','.txt','.wav' } | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $output }
             throw ('Permission/throttle check timed out: '+$mode)
         }
         New-Item -ItemType Directory -Path $output -Force | Out-Null
-        Get-ChildItem -LiteralPath $fixture -File | Where-Object { $_.Extension -in '.json','.log','.png','.txt' } | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $output }
+        Get-ChildItem -LiteralPath $fixture -File | Where-Object { $_.Extension -in '.json','.log','.png','.txt','.wav' } | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $output }
         if ($process.ExitCode -ne 0 -or (Test-Path -LiteralPath (Join-Path $fixture 'error.txt'))) { throw ('Permission/throttle check failed: '+$mode) }
         $expected = switch ($mode) { 'typing' {'typing-smoke.json'} 'input' {'input-smoke.json'} default {'checks.json'} }
         if (-not (Test-Path -LiteralPath (Join-Path $fixture $expected) -PathType Leaf)) { throw ('Check produced no result: '+$mode) }

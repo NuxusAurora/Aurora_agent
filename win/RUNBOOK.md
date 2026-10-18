@@ -1,6 +1,6 @@
 # 运行说明
 
-- 四档机械拉杆与停止后的图标/发送箭头状态、旧P迁移、输入和渲染验证入口见[四档机械拉杆](docs/throttle-detents-verification.md)。
+- Pro右侧全高四档拉杆（Light隐藏）、机械咔哒声/卡点与同帧标志反馈、停止状态、旧P迁移及验证入口见[四档机械拉杆](docs/throttle-detents-verification.md)。
 
 - 完全访问权限、输入框右侧五档思考舰船拉杆和标志转速联动的行为、源码、配套网关契约与专项候选验证入口见[权限与拉杆](docs/permission-throttle-verification.md)。
 

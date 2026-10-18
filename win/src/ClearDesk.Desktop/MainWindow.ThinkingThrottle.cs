@@ -12,6 +12,7 @@ public partial class MainWindow
     private long _gearSpinFrame;
     private double _gearSpinSpeed;
     private double _gearSpinPhase;
+    private double _gearSpinTarget;
     internal double ThinkingSpinSpeed => _gearSpinSpeed;
     internal void BindThinkingPreferences(ThinkingPreferences preferences)
     { _thinkingPreferences = preferences; Throttle.Synchronize(preferences.Gear, ProRequestRunning); }
@@ -24,20 +25,23 @@ public partial class MainWindow
             { ShowExternalError("思考档位未保存：" + error.Message); }
             finally { Throttle.Synchronize(_thinkingPreferences.Gear, ProRequestRunning); }
         };
-        Composer.SizeChanged += (_, _) => Throttle.Height = Math.Clamp(Composer.ActualHeight - Composer.Padding.Top - Composer.Padding.Bottom - 2, 60, 124);
+        Throttle.GearEngaged += GearEngaged;
+        Throttle.IsVisibleChanged += (_, _) => { if (!Throttle.IsVisible) StopGearFeedback(false); };
+        IsVisibleChanged += (_, _) => { if (!IsVisible) StopGearFeedback(false); };
     }
     private void StartGearSpin(double angle, double initialSpeed)
     {
         StopGearSpin();
         ThinkingRotation.BeginAnimation(RotateTransform.AngleProperty, null); ThinkingRotation.Angle = angle;
         if (!SystemParameters.ClientAreaAnimation) { AgentMark.Opacity = .55; return; }
+        _gearSpinTarget = ThinkingThrottle.DegreesPerSecond(_thinkingPreferences.Gear);
         _gearSpinSpeed = initialSpeed; _gearSpinPhase = 0; _gearSpinFrame = Stopwatch.GetTimestamp();
         _gearSpinAttached = true; CompositionTarget.Rendering += GearSpinFrame;
     }
     private void GearSpinFrame(object? sender, EventArgs e)
     {
         var now = Stopwatch.GetTimestamp(); var dt = Math.Clamp((now - _gearSpinFrame) / (double)Stopwatch.Frequency, 0, .05); _gearSpinFrame = now;
-        var target = ThinkingThrottle.DegreesPerSecond(_thinkingPreferences.Gear);
+        var target = _gearSpinTarget;
         _gearSpinSpeed += (target - _gearSpinSpeed) * (1 - Math.Exp(-dt / .3));
         if (target == 0 && _gearSpinSpeed < .05) _gearSpinSpeed = 0;
         _gearSpinPhase += dt * 2 * Math.PI / 2.4;

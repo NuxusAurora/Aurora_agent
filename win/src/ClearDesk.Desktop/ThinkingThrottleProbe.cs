@@ -29,8 +29,6 @@ internal static class ThinkingThrottleProbe
         {
             element.UpdateLayout();
             BitmapSource bitmap;
-            if (element == main?.ChatSurface) bitmap = main.CapturePanel();
-            else
             {
                 var visual = new DrawingVisual(); using (var drawing = visual.RenderOpen()) drawing.DrawRectangle(new VisualBrush(element), null, new Rect(0, 0, element.ActualWidth, element.ActualHeight));
                 var rendered = new RenderTargetBitmap((int)Math.Ceiling(element.ActualWidth * 2), (int)Math.Ceiling(element.ActualHeight * 2), 192, 192, PixelFormats.Pbgra32);
@@ -49,27 +47,52 @@ internal static class ThinkingThrottleProbe
             main.BindProWindowSize(new(data, "pro-chat")); main.Show(); main.ProVariant.IsChecked = true; await Task.Delay(450);
             if (!main.Throttle.IsVisible) main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Task.Delay(500); main.UpdateLayout();
-            Check(main.Throttle.IsVisible && main.Composer.IsAncestorOf(main.Throttle), "ship throttle is on the right inside the composer");
-            var bounds = main.Throttle.TransformToAncestor(main.Composer).TransformBounds(new Rect(main.Throttle.RenderSize));
-            Check(bounds.Right <= main.Composer.ActualWidth && bounds.Bottom <= main.Composer.ActualHeight && bounds.Left > main.Composer.ActualWidth / 2, "Pro throttle fits within the right side without clipping");
+            Check(main.Throttle.IsVisible && main.WorkspaceLayout.IsAncestorOf(main.Throttle) && !main.Composer.IsAncestorOf(main.Throttle), "Pro throttle occupies an independent right rail outside the composer");
+            var bounds = main.Throttle.TransformToAncestor(main.WorkspaceLayout).TransformBounds(new Rect(main.Throttle.RenderSize));
+            Check(bounds.Right <= main.WorkspaceLayout.ActualWidth && bounds.Bottom <= main.WorkspaceLayout.ActualHeight && bounds.Left > main.WorkspaceLayout.ActualWidth / 2
+                && bounds.Top <= 5 && bounds.Bottom >= main.WorkspaceLayout.ActualHeight - 3, "the Pro throttle spans the available height on the right without clipping");
+            var clientBounds = main.Throttle.TransformToAncestor(main.WindowClientArea).TransformBounds(new Rect(main.Throttle.RenderSize));
+            Check(clientBounds.Top >= 0 && clientBounds.Bottom <= main.WindowClientArea.ActualHeight, "all four detents fit inside the actual window client area");
             Check(Math.Abs(main.Throttle.Position - 2) < .01 && prefs.Gear == 2, "idle lever remains in the selected forward gear");
+            Check(main.Throttle.SoundReady && main.Throttle.EngagementCount == 0 && main.Throttle.SoundPlayCount == 0, "loading and restoring a gear preload audio without playing it");
+            var engagementEvents = new List<object>();
+            main.Throttle.GearEngaged += gear =>
+            {
+                var speed = main.IsThinking ? main.ThinkingSpinSpeed : main.GearFeedbackSpeed;
+                Check(main.Throttle.SoundPlayCount == main.Throttle.EngagementCount, "each engagement submits exactly one successful native click playback");
+                Check(!SystemParameters.ClientAreaAnimation || speed == ThinkingThrottle.DegreesPerSecond(gear), "the mark adopts the physical gear speed in the same engagement callback");
+                var handleBounds = main.Throttle.Lever.TransformToAncestor(main.Throttle).TransformBounds(new Rect(main.Throttle.Lever.RenderSize));
+                Check(handleBounds.Top >= 0 && handleBounds.Bottom <= main.Throttle.ActualHeight, "the full-height handle recoil stays inside its housing at either end");
+                engagementEvents.Add(new { timestamp = System.Diagnostics.Stopwatch.GetTimestamp(), gear, position = main.Throttle.Position, running = main.IsThinking, speed, sounds = main.Throttle.SoundPlayCount });
+            };
+            File.WriteAllBytes(Path.Combine(output, "mechanical-click.wav"), MechanicalClickWave.Create());
             Check(main.Throttle.FindName("Gear0") is null && !main.Throttle.ToolTip.ToString()!.Contains("P"), "the control has no P detent or parking state");
             Capture(main.ChatSurface, "pro-idle");
             main.Throttle.SelectGear(1); await Task.Delay(300);
-            main.Throttle.BeginLeverDrag(96); main.Throttle.DragLeverTo(82);
-            Check(prefs.Gear == 1 && main.Throttle.Position is > 1 and <= 1.16, "the real control holds against a tooth before the gear threshold");
-            main.Throttle.DragLeverTo(78);
+            main.Throttle.BeginLeverDrag(main.Throttle.DetentY(4)); main.Throttle.EndLeverDrag(main.Throttle.DetentY(4));
+            Check(prefs.Gear == 1, "tapping a distant gear label cannot bypass the mechanical gate");
+            var clicksBeforePush = main.Throttle.SoundPlayCount;
+            var startY = main.Throttle.DetentY(1); var pitch = main.Throttle.DetentSpacing; var pastTooth = startY - pitch * 1.06;
+            main.Throttle.BeginLeverDrag(startY); main.Throttle.DragLeverTo(startY - pitch * .8);
+            Check(prefs.Gear == 1 && main.Throttle.Position is > 1 and <= 1.10 && main.Throttle.SoundPlayCount == clicksBeforePush, "most of the full rail detent travel remains loaded against the stiff tooth and silent");
+            main.Throttle.DragLeverTo(pastTooth);
             Check(prefs.Gear == 2 && (!SystemParameters.ClientAreaAnimation || main.Throttle.Position < 1.2), "crossing the tooth publishes the next gear with a short seating stroke");
+            Check(!SystemParameters.ClientAreaAnimation || main.Throttle.SoundPlayCount == clicksBeforePush, "publishing the preference cannot trigger the click ahead of the visual impact");
             var seatClock = System.Diagnostics.Stopwatch.StartNew(); var seatFrames = new List<object>();
             for (var frame = 0; frame < 14; frame++)
             {
                 await Task.Delay(12); main.UpdateLayout();
-                seatFrames.Add(new { milliseconds = seatClock.Elapsed.TotalMilliseconds, position = main.Throttle.Position, selected = prefs.Gear });
+                seatFrames.Add(new { milliseconds = seatClock.Elapsed.TotalMilliseconds, position = main.Throttle.Position, selected = prefs.Gear, sounds = main.Throttle.SoundPlayCount, markAngle = main.GearFeedbackRotation.Angle, markSpeed = main.GearFeedbackSpeed });
                 if (frame is 1 or 3 or 9) Capture(main.Throttle, "engagement-" + frame);
             }
             File.WriteAllText(Path.Combine(output, "engagement-frames.json"), JsonSerializer.Serialize(seatFrames));
-            main.Throttle.EndLeverDrag(78); await Task.Delay(100);
+            main.Throttle.EndLeverDrag(pastTooth); await Task.Delay(100);
             Check(Math.Abs(main.Throttle.Position - 2) < .01 && !main.Throttle.IsAnimating, "release stays mechanically latched after the seating impulse");
+            Check(main.Throttle.SoundPlayCount == clicksBeforePush + 1 && (!SystemParameters.ClientAreaAnimation || main.GearFeedbackSpeed == 90), "the idle mark turns at the new gear rate after one synchronized click");
+            await Task.Delay(900);
+            var idleAngle = main.GearFeedbackRotation.Angle; var idleClicks = main.Throttle.SoundPlayCount;
+            main.Throttle.Synchronize(2, false); await Task.Delay(100);
+            Check(main.GearFeedbackSpeed == 0 && main.GearFeedbackRotation.Angle == idleAngle && main.Throttle.SoundPlayCount == idleClicks, "an idle gear pulse stops and ordinary refresh stays silent and stationary");
             var running = main.RunRequestAsync("等待");
             Check(Math.Abs(main.Throttle.Position - 2) < .01 && prefs.Gear == 2 && main.IsThinking && main.ProStopGlyph.IsVisible, "task start retains the current gear and shows the stop control");
             main.Throttle.Focus();
@@ -79,11 +102,11 @@ internal static class ThinkingThrottleProbe
             Check(Math.Abs(main.Throttle.Position - 4) < .01 && (!SystemParameters.ClientAreaAnimation || main.ThinkingSpinSpeed > 220), "forward four engages and drives a faster mark");
             Capture(main.ChatSurface, "pro-forward-four"); Capture(main.Throttle, "ship-throttle");
             main.Throttle.SelectGear(1); await Task.Delay(1300); var low = main.ThinkingSpinSpeed;
-            Check(!SystemParameters.ClientAreaAnimation || low is > 40 and < 55, "forward one slows the mark after a smooth transition");
+            Check(!SystemParameters.ClientAreaAnimation || low is > 40 and < 55, "forward one drives the mark at its engaged gear speed");
             main.Throttle.SelectGear(3); await Task.Delay(1000);
             main.ProSend.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await running; await Task.Delay(350);
             Check(Math.Abs(main.Throttle.Position - 3) < .01 && prefs.Gear == 3 && !main.Throttle.IsAnimating && !main.IsThinking && main.ThinkingSpinSpeed == 0, "stop retains the gear and stops mark rotation");
-            Check(main.ProSendArrow.IsVisible && !main.ProStopGlyph.IsVisible && main.ProSend.ToolTip.ToString() == "发送", "the button immediately left of the throttle returns to its send arrow");
+            Check(main.ProSendArrow.IsVisible && !main.ProStopGlyph.IsVisible && main.ProSend.ToolTip.ToString() == "发送", "the composer button returns to its send arrow");
             Capture(main.Composer, "stopped-composer");
             var stoppedAngle = main.ThinkingRotation.Angle; await Task.Delay(150);
             Check(main.ThinkingRotation.Angle == stoppedAngle, "the stopped mark remains still");
@@ -92,16 +115,19 @@ internal static class ThinkingThrottleProbe
             main.LightVariant.IsChecked = true; await Task.Delay(700); main.UpdateLayout();
             if (!main.Throttle.IsVisible) main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Task.Delay(500); main.UpdateLayout();
-            bounds = main.Throttle.TransformToAncestor(main.Composer).TransformBounds(new Rect(main.Throttle.RenderSize));
-            Check(main.Throttle.IsVisible && bounds.Right <= main.Composer.ActualWidth && bounds.Bottom <= main.Composer.ActualHeight, "Light expanded composer also fits the throttle");
+            Check(!main.Throttle.IsVisible && main.WorkspaceLayout.ColumnDefinitions[2].ActualWidth == 0 && !main.Throttle.SoundReady && prefs.Gear == 3, "Light hides the throttle, releases its sound and reserves no rail width");
             Capture(main.ChatSurface, "light-idle");
             main.ProVariant.IsChecked = true; await Task.Delay(500);
             main.Width = 740; main.Height = 300; await Task.Delay(500); main.UpdateLayout();
-            bounds = main.Throttle.TransformToAncestor(main.Composer).TransformBounds(new Rect(main.Throttle.RenderSize));
-            Check(bounds.Right <= main.Composer.ActualWidth && bounds.Bottom <= main.Composer.ActualHeight, "small Pro window preserves throttle bounds");
+            bounds = main.Throttle.TransformToAncestor(main.WorkspaceLayout).TransformBounds(new Rect(main.Throttle.RenderSize));
+            Check(main.Throttle.IsVisible && main.Throttle.SoundReady && bounds.Right <= main.WorkspaceLayout.ActualWidth && bounds.Bottom <= main.WorkspaceLayout.ActualHeight
+                && Math.Abs(main.Throttle.ActualHeight - main.WorkspaceLayout.ActualHeight + 6) < 1 && prefs.Gear == 3, "small Pro window restores the full-height rail, audio and held gear without clipping");
             Capture(main.ChatSurface, "pro-small");
-            main.Close(); await Task.Delay(100);
-            Check(!main.Throttle.IsAnimating && new ThinkingPreferences(data).Gear == 3, "closing releases render subscription and preserves the deliberate choice");
+            var hitsBeforeClose = main.Throttle.EngagementCount;
+            main.Throttle.SelectGear(4); main.Close(); await Task.Delay(100);
+            Check(!main.Throttle.IsAnimating && !main.Throttle.SoundReady && main.GearFeedbackSpeed == 0 && new ThinkingPreferences(data).Gear == 4
+                && (!SystemParameters.ClientAreaAnimation || main.Throttle.EngagementCount == hitsBeforeClose), "closing before impact cancels pending sound/rendering and preserves the saved choice");
+            File.WriteAllText(Path.Combine(output, "engagement-events.json"), JsonSerializer.Serialize(engagementEvents, new JsonSerializerOptions { WriteIndented = true }));
             File.WriteAllText(Path.Combine(output, "checks.json"), JsonSerializer.Serialize(checks, new JsonSerializerOptions { WriteIndented = true }));
         }
         catch (Exception error) { File.WriteAllText(Path.Combine(output, "error.txt"), error.ToString()); }

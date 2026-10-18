@@ -17,7 +17,7 @@ public partial class MainWindow
     {
         var pro = HasProSizing && _historyExpanded;
         var width = WindowClientArea.ActualWidth > 0 ? WindowClientArea.ActualWidth : Width;
-        var sidebar = pro && width >= 720;
+        var sidebar = pro && width >= 842; // Preserve the existing chat width beside the 122px throttle rail.
         SidebarColumn.Width = new(sidebar ? 284 : 0);
         ProSidebar.Visibility = sidebar ? Visibility.Visible : Visibility.Collapsed;
         VariantPicker.Width = pro ? 380 : double.NaN;
@@ -34,8 +34,7 @@ public partial class MainWindow
         Composer.BorderThickness = pro ? new Thickness(1) : new Thickness(0);
         Composer.Padding = pro ? new Thickness(12, 10, 10, 7) : new Thickness(0);
         ComposerToolbar.Height = new(pro ? 36 : 0);
-        Throttle.Visibility = _historyExpanded ? Visibility.Visible : Visibility.Collapsed;
-        Throttle.Width = pro ? 108 : 88;
+        Throttle.Visibility = pro ? Visibility.Visible : Visibility.Collapsed;
         SendColumn.Width = new(pro ? 36 : (_historyExpanded ? 106 : 0));
         var approvalBar = (FrameworkElement)OneClickApproval.Parent;
         Grid.SetRow(approvalBar, pro ? ComposerGrid.RowDefinitions.Count - 1 : 0);

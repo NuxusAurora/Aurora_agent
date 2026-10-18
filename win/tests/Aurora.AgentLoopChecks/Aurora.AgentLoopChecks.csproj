@@ -11,6 +11,7 @@
     <Compile Include="../../src/ClearDesk.Desktop/GatewayPlanner.cs" Link="GatewayPlanner.cs" />
     <Compile Include="../../src/ClearDesk.Desktop/ThinkingPreferences.cs" Link="ThinkingPreferences.cs" />
     <Compile Include="../../src/ClearDesk.Desktop/MechanicalThrottle.cs" Link="MechanicalThrottle.cs" />
+    <Compile Include="../../src/ClearDesk.Desktop/MechanicalClickWave.cs" Link="MechanicalClickWave.cs" />
     <Compile Include="../../src/ClearDesk.Desktop/ReplyChoices.cs" Link="ReplyChoices.cs" />
     <Compile Include="../../src/ClearDesk.Desktop/UserMemoryStore.cs" Link="UserMemoryStore.cs" />
     <Compile Include="../../src/ClearDesk.Desktop/MemoryMarkdown.cs" Link="MemoryMarkdown.cs" />

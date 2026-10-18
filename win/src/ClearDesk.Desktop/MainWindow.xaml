@@ -127,7 +127,7 @@
   <Border x:Name="StartupSurface" Visibility="Collapsed" Width="32" Height="32" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="6" CornerRadius="16" Background="{StaticResource InputSurface}" BorderBrush="{StaticResource InputStroke}" BorderThickness="1" IsHitTestVisible="False"/>
   <Border x:Name="ChatSurface" Height="32" VerticalAlignment="Bottom" ClipToBounds="True" Background="{StaticResource InputSurface}" BorderBrush="{StaticResource InputStroke}" BorderThickness="1" CornerRadius="16" Margin="6" Padding="12,1">
     <Grid x:Name="WorkspaceLayout">
-      <Grid.ColumnDefinitions><ColumnDefinition x:Name="SidebarColumn" Width="0"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <Grid.ColumnDefinitions><ColumnDefinition x:Name="SidebarColumn" Width="0"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
       <Border x:Name="ProSidebar" Visibility="Collapsed" Background="{StaticResource SidebarSurface}" BorderBrush="#2A2A2A" BorderThickness="0,0,1,0" Margin="-12,-8,18,-16">
         <Grid>
         <local:ProjectSidebarView x:Name="ProjectBrowser" Visibility="Collapsed"/>
@@ -169,6 +169,7 @@
         </Grid>
         </Grid>
       </Border>
+      <local:ThinkingThrottle x:Name="Throttle" Grid.Column="2" Margin="14,4,0,2" VerticalAlignment="Stretch" Visibility="Collapsed"/>
       <Grid Grid.Column="1">
       <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition x:Name="InputRow" Height="36"/></Grid.RowDefinitions>
       <Border x:Name="HistoryPane" Visibility="Collapsed" BorderBrush="{StaticResource InputStroke}" BorderThickness="0,0,0,1" Margin="0,0,0,8" Padding="0,9,0,10">
@@ -271,8 +272,7 @@
     <Border x:Name="Composer" Grid.Row="2" CornerRadius="10" Background="Transparent" BorderBrush="#444444" BorderThickness="0">
     <Grid x:Name="ComposerGrid">
       <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition x:Name="ComposerToolbar" Height="0"/></Grid.RowDefinitions>
-      <Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="*"/><ColumnDefinition x:Name="SendColumn" Width="0"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-      <local:ThinkingThrottle x:Name="Throttle" Grid.Column="3" Grid.RowSpan="3" Margin="12,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="*"/><ColumnDefinition x:Name="SendColumn" Width="0"/></Grid.ColumnDefinitions>
       <Button x:Name="ProSend" Grid.Row="2" Grid.Column="2" Width="28" Height="28" VerticalAlignment="Center" HorizontalAlignment="Center" Background="{DynamicResource AgentAccent}" Foreground="{Binding UserBubbleInk, RelativeSource={RelativeSource AncestorType=Window}}" Visibility="Collapsed" Click="ProSend_OnClick" AutomationProperties.Name="发送" ToolTip="发送">
         <Button.Template><ControlTemplate TargetType="Button">
           <Border x:Name="SendSurface" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="1" CornerRadius="14">
@@ -338,7 +338,7 @@
         <Button.ContextMenu><ContextMenu><MenuItem x:Name="TokenSettingsMenu" Header="登录…" IsEnabled="False" Click="TokenSettings_OnClick"/><MenuItem x:Name="TokenReminderMenu" Header="显示 Token 提醒" IsEnabled="False" Click="TokenReminderShow_OnClick"/><MenuItem x:Name="RecoveryMenu" Header="恢复 Aurora 的修改…" IsEnabled="False" Click="Recovery_OnClick"/></ContextMenu></Button.ContextMenu>
         <Button.Template><ControlTemplate TargetType="Button"><Border Background="Transparent"><ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/></Border></ControlTemplate></Button.Template>
       <Viewbox x:Name="AgentMark" Width="28" Height="28" IsHitTestVisible="False" AutomationProperties.Name="Aurora">
-        <Viewbox.RenderTransform><TransformGroup><RotateTransform x:Name="TypingRotation" CenterX="14" CenterY="14"/><RotateTransform x:Name="StartupRotation" CenterX="14" CenterY="14"/><RotateTransform x:Name="ProClickRotation" CenterX="14" CenterY="14"/><TranslateTransform x:Name="MarkAlignment" Y="3.28125"/></TransformGroup></Viewbox.RenderTransform>
+        <Viewbox.RenderTransform><TransformGroup><RotateTransform x:Name="TypingRotation" CenterX="14" CenterY="14"/><RotateTransform x:Name="StartupRotation" CenterX="14" CenterY="14"/><RotateTransform x:Name="ProClickRotation" CenterX="14" CenterY="14"/><RotateTransform x:Name="GearFeedbackRotation" CenterX="14" CenterY="14"/><TranslateTransform x:Name="MarkAlignment" Y="3.28125"/></TransformGroup></Viewbox.RenderTransform>
         <Grid Width="32" Height="32">
           <Grid x:Name="ThinkingFeet" RenderTransformOrigin="0.5,0.5">
             <Grid.RenderTransform><TransformGroup><RotateTransform x:Name="ThinkingRotation"/><RotateTransform x:Name="VariantRotation"/></TransformGroup></Grid.RenderTransform>
