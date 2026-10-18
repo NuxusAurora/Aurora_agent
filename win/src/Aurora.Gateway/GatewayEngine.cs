@@ -24,12 +24,15 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
         var route = request.Variant == "pro" ? settings.Pro : settings.Light;
         if (string.IsNullOrWhiteSpace(connection.Key)) throw new GatewayFailure(503, "provider_not_configured", "所选模型尚未配置 API 密钥。");
         var model = connection.Model;
+        // Explicit thinking control declares the continuation/receipt contract;
+        // Pro can carry it without having permission to create desktop widgets.
+        var continuationAvailable = request.DesktopCreationAvailable || request.ReasoningEffort is not null;
         // Legacy tool clients cannot carry DeepSeek reasoning continuation.
-        var effort = connection.Format == "deepseek" && request.LocalToolsAvailable && !request.DesktopCreationAvailable ? "none" : route.Effort;
+        var effort = connection.Format == "deepseek" && request.LocalToolsAvailable && !continuationAvailable ? "none" : route.Effort;
         if (request.ReasoningEffort is { } selected)
         {
             effort = connection.Format == "deepseek" && selected == "medium" ? "high" : selected;
-            if (!connection.Efforts.Contains(effort) || connection.Format == "deepseek" && request.LocalToolsAvailable && !request.DesktopCreationAvailable && effort != "none")
+            if (!connection.Efforts.Contains(effort))
                 throw new GatewayFailure(422, "reasoning_unsupported", "所选模型未配置此思考强度。");
         }
         GatewayReply Reply(GatewayReply reply) => request.ReasoningEffort is null ? reply : reply with { Reasoning = new(request.ReasoningEffort, effort) };
@@ -56,7 +59,7 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
                     var reasoning = _continuation.Open(continuation, request, turn.Calls, access.Id, binding);
                     if (connection.Format == "deepseek") assistant["reasoning_content"] = reasoning;
                 }
-                else if (request.DesktopCreationAvailable && connection.Format == "deepseek") assistant["reasoning_content"] = "";
+                else if (continuationAvailable && connection.Format == "deepseek") assistant["reasoning_content"] = "";
                 messages.Add(assistant);
                 foreach (var result in turn.Results)
                     messages.Add(new { role = "tool", tool_call_id = result.Id, content = JsonSerializer.Serialize(result with { Image = null }, ClearDesk.Core.JsonData.Options) });
@@ -188,7 +191,7 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
                     correction = correction with { Code = "duplicate_tool_id" };
                     if (parsed.Any(call => previousIds?.Contains(call.Id) == true)) throw new InvalidDataException("AI重复请求已经执行的工具。");
                     timeout.Token.ThrowIfCancellationRequested();
-                    var sealedReasoning = request.DesktopCreationAvailable ? _continuation.Seal(
+                    var sealedReasoning = continuationAvailable ? _continuation.Seal(
                         connection.Format == "deepseek" && answer.TryGetProperty("reasoning_content", out var reasoning) && reasoning.ValueKind == JsonValueKind.String ? reasoning.GetString()! : "", request, parsed, access.Id, binding) : null;
                     outcome = "success"; return Reply(new(new("", []), totalTokens, parsed, sealedReasoning));
                 }

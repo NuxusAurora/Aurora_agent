@@ -39,8 +39,9 @@ internal static class ThinkingEffortChecks
         await engine.PlanAsync(token.Token, request with { ReasoningEffort = "none" }, default);
         check(handler.Body!.Value.GetProperty("thinking").GetProperty("type").GetString() == "disabled", "P disables DeepSeek thinking");
         handler.Tools = true;
-        var toolRequest = request with { LocalToolsAvailable = true, NativeToolsAvailable = true, DesktopCreationAvailable = true, ReasoningEffort = "low" };
+        var toolRequest = request with { LocalToolsAvailable = true, NativeToolsAvailable = true, DesktopCreationAvailable = false, ReasoningEffort = "low" };
         var tools = await engine.PlanAsync(token.Token, toolRequest, default); handler.Tools = false;
+        check(tools.ProviderContinuation is not null && tools.Reasoning?.Applied == "low", "real Pro capability without desktop creation retains thinking and a sealed tool continuation");
         var next = await engine.PlanAsync(token.Token, toolRequest with { ReasoningEffort = "max", ToolHistory = [new(tools.ToolCalls!, [new("image", true, "observed")], tools.ProviderContinuation)] }, default);
         check(next.Reasoning?.Applied == "max" && handler.Body!.Value.GetProperty("messages").EnumerateArray().Any(m => m.TryGetProperty("reasoning_content", out var r) && r.GetString() == "private thinking"), "changing gears preserves sealed reasoning across tool rounds");
         var connection = Connection() with { Efforts = ["low"] };

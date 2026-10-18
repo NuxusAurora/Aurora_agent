@@ -10,6 +10,8 @@
 
 偏好文件 `thinking-gear.txt` 只保存0–4，保存成功才发布选择。Planner每一模型轮读取偏好；已发出的请求不能中途改变，下一轮使用新档位。网关验证、按当次请求覆盖并返回请求/实际等级，不改管理员全局路由。未发送字段的旧客户端保留原行为；新客户端拒绝无回执的旧网关，故正式安装前需要配套网关更新。
 
+显式思考档位同时声明当前客户端能携带密封续接；这项能力与桌面组件创作权限分离。实际Pro不声明桌面创作，仍可按档位思考并在工具轮次间完整续接，旧客户端兼容判断保持。
+
 DeepSeek medium按[官方思考模式映射](https://api-docs.deepseek.com/guides/thinking_mode/)使用high，P发送thinking.disabled；其余格式使用配置中允许的原始等级，不支持时明确拒绝、不静默降级。续接仍绑定账号、上游、密钥、模型、格式与管理员路由，允许客户端在工具轮次间换挡，不泄露跨供应商思考内容。
 
 ## 源码与复验
@@ -27,7 +29,7 @@ rtk proxy powershell -NoProfile -File win/scripts/deliver-candidate.ps1 -Action 
 
 ## 当前证据与直接链复查
 
-证据保存主工作区 `win/artifacts/full-access-20261018/`。工作分支Release零警告错误；main合并后工具253项、AgentLoop159项、思考专项14项（包含HTTP回执）通过，Gateway既有全套464项通过；WPF拉杆14项、审批27项、键入/输入动效通过。危险样本只做策略分类，没有执行破坏命令。正式候选结果在交付时补入。
+证据保存主工作区 `win/artifacts/full-access-20261018/`。工作分支Release零警告错误；main合并后工具253项、AgentLoop159项通过，Gateway既有全套464项通过；思考专项15项包括实际Pro能力组合及HTTP回执。单文件客户端候选`candidate-final`（2.0.18+142b4e2）八组验收98.12秒通过：native-tools、connection、message、approval、control-api、thinking-throttle、typing、input；其中拉杆14项、审批27项、API27项、打字140项，另有160帧输入动画与关闭清理证据。危险样本只做策略分类，没有执行破坏命令。
 
 正式候选首先发现Light输入在开合时偏移及三字短输入被挤成溢出，已通过底部锚定、缩窄Light拉杆和保留长输入自适应修正，消息开合/长输入/滚动检查通过。审批专项的外部读取夹具不能放在受保护的程序目录；验证器改为唯一临时目录运行并仅复制证据回来，27项单文件审批通过，没有放宽生产路径保护。
 
@@ -37,4 +39,4 @@ rtk proxy powershell -NoProfile -File win/scripts/deliver-candidate.ps1 -Action 
 
 ## 交付状态
 
-用户已明确授权发布配套网关并完成本机安装；待最终候选全项验证、源码正常推送后执行。尚未安装本机或部署服务器。
+用户已明确授权发布配套网关并完成本机安装；客户端候选已全项验证，配套网关正在完成main复验及源码正常推送。尚未安装本机或部署服务器。
