@@ -34,6 +34,7 @@ public partial class MainWindow
         Composer.BorderThickness = pro ? new Thickness(1) : new Thickness(0);
         Composer.Padding = pro ? new Thickness(12, 10, 10, 7) : new Thickness(0);
         ComposerToolbar.Height = new(pro ? 36 : 0);
+        Throttle.Visibility = _historyExpanded ? Visibility.Visible : Visibility.Collapsed;
         SendColumn.Width = new(pro ? 36 : (_historyExpanded ? 130 : 0));
         var approvalBar = (FrameworkElement)OneClickApproval.Parent;
         Grid.SetRow(approvalBar, pro ? ComposerGrid.RowDefinitions.Count - 1 : 0);
@@ -56,6 +57,7 @@ public partial class MainWindow
     private void RefreshProSend()
     {
         var running = ProRequestRunning;
+        Throttle.Synchronize(_thinkingPreferences.Gear, running);
         ProSendArrow.Visibility = running ? Visibility.Collapsed : Visibility.Visible;
         ProStopGlyph.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
         ProSend.ToolTip = running ? "停止" : "发送";

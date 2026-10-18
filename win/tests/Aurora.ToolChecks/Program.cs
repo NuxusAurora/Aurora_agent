@@ -5,9 +5,17 @@ using Aurora.Tools;
 using ClearDesk.GatewayProtocol;
 
 var shellRiskOnly = args is ["--shell-risk", _];
-var root = Path.GetFullPath(shellRiskOnly ? args[1] : args.Single()); Directory.CreateDirectory(root);
+var fullAccessOnly = args is ["--full-access", _];
+var root = Path.GetFullPath(shellRiskOnly || fullAccessOnly ? args[1] : args.Single()); Directory.CreateDirectory(root);
 var checks = new List<string>();
 void Check(bool valid, string name) { if (!valid) throw new Exception(name); checks.Add(name); Console.WriteLine("PASS " + name); }
+if (fullAccessOnly)
+{
+    await FullAccessChecks.Run(root, Check);
+    File.WriteAllText(Path.Combine(root, "checks.json"), JsonSerializer.Serialize(new { passed = checks.Count, checks }));
+    Console.WriteLine($"{checks.Count} full-access checks passed.");
+    return;
+}
 if (shellRiskOnly)
 {
     await ShellRiskRegressionChecks.Run(root, Check);
@@ -112,6 +120,7 @@ await WallpaperChecks.Run(root, Check);
 await OrganizationChecks.Run(root, Check);
 await OneClickApprovalChecks.Run(root, Check);
 await ToolActivityChecks.Run(root, Check);
+await FullAccessChecks.Run(root, Check);
 await ShellRiskRegressionChecks.Run(root, Check);
 await ProjectWorkspaceChecks.Run(root, Check);
 File.WriteAllText(Path.Combine(root, "checks.json"), JsonSerializer.Serialize(new { passed = checks.Count, checks, codex_called = false }, new JsonSerializerOptions { WriteIndented = true }));

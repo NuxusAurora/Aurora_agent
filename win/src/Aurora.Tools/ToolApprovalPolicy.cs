@@ -1,20 +1,39 @@
 using System.Text.RegularExpressions;
+using ClearDesk.GatewayProtocol;
 
 namespace Aurora.Tools;
 
 // Local session policy: neither the provider nor tool arguments can enable it.
 public sealed class ToolApprovalPolicy(Func<ToolApproval, CancellationToken, Task> notifyRisk)
 {
-    private int _enabled;
-    public bool Enabled => Volatile.Read(ref _enabled) != 0;
-    public void SetEnabled(bool enabled) => Interlocked.Exchange(ref _enabled, enabled ? 1 : 0);
+    private int _mode;
+    private readonly object _modeGate = new();
+    private TaskCompletionSource _modeChanged = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public ToolPermissionMode Mode => (ToolPermissionMode)Volatile.Read(ref _mode);
+    public bool Enabled => Mode != ToolPermissionMode.Manual;
+    public void SetEnabled(bool enabled) => SetMode(enabled ? ToolPermissionMode.Automatic : ToolPermissionMode.Manual);
+    public void SetMode(ToolPermissionMode mode)
+    {
+        if (!Enum.IsDefined(mode)) throw new ArgumentOutOfRangeException(nameof(mode));
+        TaskCompletionSource changed;
+        lock (_modeGate)
+        {
+            if (Mode == mode) return;
+            Volatile.Write(ref _mode, (int)mode);
+            changed = _modeChanged;
+            _modeChanged = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+        changed.TrySetResult();
+    }
     public const string EnableWarning = "一键批准已开启（仅本次运行）。操作可能覆盖文件、上传私人数据或产生不可撤回的后果；取消不会回滚已完成操作。风险识别不能保证发现所有危险；重大破坏及隐藏命令仍需单独批准。";
+    public const string FullAccessWarning = "完全访问已开启（仅本次运行）。已授权任务中的文件、联网、脚本及其他工具操作将自动批准，不再逐次确认；操作可能造成不可撤回的影响。";
 
     public async Task<bool> ApproveAsync(ToolApproval operation, bool needsApproval,
         Func<ToolApproval, CancellationToken, Task<bool>>? approve, CancellationToken cancellation)
     {
         cancellation.ThrowIfCancellationRequested();
-        if (Enabled && operation.Risk.Length == 0)
+        if (Mode == ToolPermissionMode.FullAccess) return true;
+        if (Mode == ToolPermissionMode.Automatic && operation.Risk.Length == 0)
         {
             if (!needsApproval) return true;
             await notifyRisk(operation with { Risk = RiskNotice(operation.Tool) }, cancellation);
@@ -23,7 +42,34 @@ public sealed class ToolApprovalPolicy(Func<ToolApproval, CancellationToken, Tas
             if (Enabled) return true;
         }
         if (!needsApproval && operation.Risk.Length == 0) return true;
-        return approve is not null && await approve(operation, cancellation);
+        if (approve is null) return false;
+        using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        var pending = approve(operation, waiting.Token);
+        try
+        {
+            while (true)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                Task changed;
+                ToolPermissionMode mode;
+                lock (_modeGate) { mode = Mode; changed = _modeChanged.Task; }
+                // A completed refusal remains final; changing the mode does not replay it.
+                if (pending.IsCompleted) return await pending;
+                if (mode == ToolPermissionMode.FullAccess)
+                {
+                    waiting.Cancel();
+                    try { if (!await pending) return false; } catch (OperationCanceledException) when (!cancellation.IsCancellationRequested) { }
+                    cancellation.ThrowIfCancellationRequested();
+                    return Mode == ToolPermissionMode.FullAccess;
+                }
+                await Task.WhenAny(pending, changed).WaitAsync(cancellation);
+            }
+        }
+        finally
+        {
+            waiting.Cancel();
+            try { await pending; } catch (OperationCanceledException) when (waiting.IsCancellationRequested) { }
+        }
     }
 
     private static string RiskNotice(string tool) => tool switch

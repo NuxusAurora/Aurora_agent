@@ -26,8 +26,17 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
         var model = connection.Model;
         // Legacy tool clients cannot carry DeepSeek reasoning continuation.
         var effort = connection.Format == "deepseek" && request.LocalToolsAvailable && !request.DesktopCreationAvailable ? "none" : route.Effort;
+        if (request.ReasoningEffort is { } selected)
+        {
+            effort = connection.Format == "deepseek" && selected == "medium" ? "high" : selected;
+            if (!connection.Efforts.Contains(effort) || connection.Format == "deepseek" && request.LocalToolsAvailable && !request.DesktopCreationAvailable && effort != "none")
+                throw new GatewayFailure(422, "reasoning_unsupported", "所选模型未配置此思考强度。");
+        }
+        GatewayReply Reply(GatewayReply reply) => request.ReasoningEffort is null ? reply : reply with { Reasoning = new(request.ReasoningEffort, effort) };
+        // Client effort may change between rounds. Keep administrator route,
+        // provider/model/credential identity bound to the sealed continuation.
         var binding = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(
-            connection.Upstream + "\n" + connection.Key + "\n" + model + "\n" + connection.Format + "\n" + effort)));
+            connection.Upstream + "\n" + connection.Key + "\n" + model + "\n" + connection.Format + "\n" + route.Effort)));
         if (!await _slots.WaitAsync(0, cancellation)) throw new GatewayFailure(429, "busy", "网关当前请求已满。");
         Reservation? reservation = null;
         long? usage = 0;
@@ -130,7 +139,7 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
                 !choices[0].TryGetProperty("message", out var answer))
             {
                 if (request.RecoverableErrorsAvailable)
-                { outcome = "invalid_plan"; return new(new("", []), totalTokens, Correction: GatewayCorrections.Create("invalid_plan", default)); }
+                { outcome = "invalid_plan"; return Reply(new(new("", []), totalTokens, Correction: GatewayCorrections.Create("invalid_plan", default))); }
                 throw new GatewayFailure(502, "incomplete_plan", "AI回复不完整，未返回可执行计划。");
             }
             string? submittedPlan = null;
@@ -143,7 +152,7 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
                 {
                     if (recovery.NeedsObservation)
                     {
-                        if (request.RecoverableErrorsAvailable) { outcome = "observation_required"; return new(new("", []), totalTokens, Correction: correction with { Code = outcome }); }
+                        if (request.RecoverableErrorsAvailable) { outcome = "observation_required"; return Reply(new(new("", []), totalTokens, Correction: correction with { Code = outcome })); }
                         throw new GatewayFailure(409, "tool_recheck_required", "操作结果需要先观测，再继续。");
                     }
                     if (!request.NativeToolsAvailable || request.Variant != "light" || calls.GetArrayLength() != 1)
@@ -163,7 +172,7 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
                     try { parsed = LocalTools.Parse(calls, request.LargeFileToolsAvailable); }
                     catch (Exception error) when (error is InvalidDataException or JsonException)
                     {
-                        if (request.RecoverableErrorsAvailable) { outcome = correction.Code; return new(new("", []), totalTokens, Correction: correction); }
+                        if (request.RecoverableErrorsAvailable) { outcome = correction.Code; return Reply(new(new("", []), totalTokens, Correction: correction)); }
                         throw new GatewayFailure(502, "invalid_tool_arguments", "AI返回的工具参数不符合当前客户端能力，未执行操作。");
                     }
                     correction = correction with { Code = "wrong_mode" };
@@ -171,7 +180,7 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
                     try { ToolFailurePolicy.ValidateNext(request.ToolHistory, parsed); }
                     catch (InvalidDataException) when (recovery.NeedsObservation)
                     {
-                        if (request.RecoverableErrorsAvailable) { outcome = "observation_required"; return new(new("", []), totalTokens, Correction: correction with { Code = outcome }); }
+                        if (request.RecoverableErrorsAvailable) { outcome = "observation_required"; return Reply(new(new("", []), totalTokens, Correction: correction with { Code = outcome })); }
                         throw new GatewayFailure(409, "tool_recheck_required", "操作结果需要先观测，再继续。");
                     }
                     NativeToolCatalog.ValidateMode(parsed, request.NativeToolsAvailable, request.DesktopCreationAvailable, request.BrowserToolsAvailable, request.VisualToolsAvailable, request.TaskExecutionAvailable, request.DesktopOrganizationAvailable, request.WorkToolsAvailable);
@@ -181,19 +190,19 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
                     timeout.Token.ThrowIfCancellationRequested();
                     var sealedReasoning = request.DesktopCreationAvailable ? _continuation.Seal(
                         connection.Format == "deepseek" && answer.TryGetProperty("reasoning_content", out var reasoning) && reasoning.ValueKind == JsonValueKind.String ? reasoning.GetString()! : "", request, parsed, access.Id, binding) : null;
-                    outcome = "success"; return new(new("", []), totalTokens, parsed, sealedReasoning);
+                    outcome = "success"; return Reply(new(new("", []), totalTokens, parsed, sealedReasoning));
                 }
             }
             if (recovery.NeedsObservation)
             {
-                if (request.RecoverableErrorsAvailable) { outcome = "observation_required"; return new(new("", []), totalTokens, Correction: correction with { Code = outcome }); }
+                if (request.RecoverableErrorsAvailable) { outcome = "observation_required"; return Reply(new(new("", []), totalTokens, Correction: correction with { Code = outcome })); }
                 throw new GatewayFailure(409, "tool_recheck_required", "操作结果需要先观测，再继续。");
             }
             if (finish.GetString() == "length") throw new GatewayFailure(413, "model_context_exceeded", "模型已达到上下文或可用输出上限；本地记录与记忆已保留，未执行不完整计划。");
             if (submittedPlan is null && (finish.GetString() != "stop" || answer.TryGetProperty("tool_calls", out var unexpected) && unexpected.ValueKind == JsonValueKind.Array && unexpected.GetArrayLength() > 0 ||
                 !answer.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.String))
             {
-                if (request.RecoverableErrorsAvailable) { outcome = correction.Code; return new(new("", []), totalTokens, Correction: correction); }
+                if (request.RecoverableErrorsAvailable) { outcome = correction.Code; return Reply(new(new("", []), totalTokens, Correction: correction)); }
                 throw new GatewayFailure(502, "incomplete_plan", "AI回复不完整，未返回可执行计划。");
             }
             var planJson = submittedPlan ?? answer.GetProperty("content").GetString()!;
@@ -206,8 +215,8 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
             if (!request.DesktopCreationAvailable && plan.Actions.Any(action => ClearDesk.Core.Actions.CreationKinds.Contains(action.Kind)))
                 throw new InvalidDataException("客户端没有声明自制桌面能力。");
             timeout.Token.ThrowIfCancellationRequested();
-            outcome = "success"; return new(plan, totalTokens, TaskComplete: request.TaskExecutionAvailable ? parsedPlan.Item2 : null,
-                MemoryChanges: parsedMemory.Changes);
+            outcome = "success"; return Reply(new(plan, totalTokens, TaskComplete: request.TaskExecutionAvailable ? parsedPlan.Item2 : null,
+                MemoryChanges: parsedMemory.Changes));
         }
         catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
         { outcome = "timeout"; throw new GatewayFailure(504, "upstream_timeout", "AI服务超时，未返回可执行计划。"); }
@@ -216,7 +225,7 @@ public sealed class GatewayEngine(HttpClient http, GatewayOptions options, Token
         catch (Exception error) when (error is HttpRequestException or JsonException or InvalidDataException or InvalidOperationException or OverflowException or KeyNotFoundException)
         {
             if (request.RecoverableErrorsAvailable && correction is not null && usage is { } actual && error is JsonException or InvalidDataException or InvalidOperationException or KeyNotFoundException)
-            { outcome = correction.Code; return new(new("", []), actual, Correction: correction); }
+            { outcome = correction.Code; return Reply(new(new("", []), actual, Correction: correction)); }
             throw new GatewayFailure(502, "invalid_response", "AI服务未返回有效计划，请稍后重试。");
         }
         finally

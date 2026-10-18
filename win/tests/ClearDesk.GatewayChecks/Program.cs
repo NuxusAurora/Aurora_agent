@@ -14,6 +14,12 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Hosting;
 
+if (args is ["--thinking", var thinkingDirectory])
+{
+    var checks = new List<string>(); Directory.CreateDirectory(thinkingDirectory);
+    await ThinkingEffortChecks.Run(thinkingDirectory, (ok, name) => { if (!ok) throw new Exception(name); checks.Add(name); Console.WriteLine("PASS " + name); });
+    File.WriteAllText(Path.Combine(thinkingDirectory, "checks.json"), JsonSerializer.Serialize(new { passed = checks.Count, checks })); return;
+}
 if (args is ["--continuity", var continuityDirectory]) { await ConversationContinuityChecks.Run(continuityDirectory); return; }
 if (args is ["--version-report"]) { await ClientVersionReportChecks.Run(); return; }
 if (args is ["--live-continuity", var continuitySettings, var continuityEvidence]) { await ConversationContinuityChecks.Live(continuitySettings, continuityEvidence); return; }
@@ -316,6 +322,7 @@ using (var noKeyLedger=new TokenLedger(Path.Combine(root,"no-key")))
 }
 await AdminChecks.Run(root, Check);
 await ModelRoutingChecks.Run(root, Check);
+await ThinkingEffortChecks.Run(Path.Combine(root, "thinking"), Check);
 await CreationGatewayChecks.Run(root, Check);
 File.WriteAllText(Path.Combine(root,"results.json"),JsonSerializer.Serialize(new { passed=passed.Count,checks=passed,real_deepseek=false },new JsonSerializerOptions { WriteIndented=true }));
 Console.WriteLine($"{passed.Count} checks passed; mock provider only.");

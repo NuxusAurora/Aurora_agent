@@ -13,6 +13,7 @@ public sealed record LocalToolTurn(LocalToolCall[] Calls, LocalToolResult[] Resu
 
 // The API contract owns no processes, approvals, credentials or desktop state.
 public enum LocalToolStage { Waiting, Preparing, AwaitingApproval, Executing }
+public enum ToolPermissionMode { Manual, Automatic, FullAccess }
 
 public interface ILocalToolRuntime
 {

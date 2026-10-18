@@ -131,7 +131,7 @@ internal static class InputProbe
             await Task.Delay(180);
             await Render();
             Require(main.CurrentActivity.Length > 0 && VisibleText().SequenceEqual([main.CurrentActivity]) && main.IsThinking
-                && (!SystemParameters.ClientAreaAnimation || main.ThinkingRotation.HasAnimatedProperties && main.ThinkingRotation.Angle > 0), "处理时活动状态不符或标志没有旋转。");
+                && (!SystemParameters.ClientAreaAnimation || main.ThinkingSpinSpeed > 0 && main.ThinkingRotation.Angle > 0), "处理时活动状态不符或标志没有旋转。");
             await Render("thinking");
             var thinkingAngle = main.ThinkingRotation.Angle;
             var frames = new List<object>();

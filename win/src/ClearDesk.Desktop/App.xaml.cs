@@ -80,6 +80,7 @@ public partial class App : Application
         if (e.Args is ["--idle-hints-smoke", var idleOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = IdleHintProbe.RunAsync(Path.GetFullPath(idleOutput)); return; }
         if (e.Args is ["--more-functions-smoke" or "--update-smoke", var moreOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = MoreFunctionsProbe.RunAsync(Path.GetFullPath(moreOutput), e.Args[0] != "--update-smoke"); return; }
         if (e.Args is ["--approval-smoke", var approvalOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = ToolApprovalProbe.RunAsync(Path.GetFullPath(approvalOutput)); return; }
+        if (e.Args is ["--thinking-throttle-smoke", var throttleOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = ThinkingThrottleProbe.RunAsync(Path.GetFullPath(throttleOutput)); return; }
         if (e.Args is ["--streaming-steering-smoke", var streamingOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = StreamingSteeringProbe.RunAsync(Path.GetFullPath(streamingOutput)); return; }
         if (e.Args is ["--recovery-smoke", var recoveryOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = RecoveryProbe.RunAsync(Path.GetFullPath(recoveryOutput)); return; }
         if (e.Args is ["--native-tools-smoke", var toolOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = NativeToolsProbe.RunAsync(Path.GetFullPath(toolOutput)); return; }
@@ -150,6 +151,7 @@ public partial class App : Application
             var variants = new AgentVariantPreferences(dataRoot, _recovery);
             var workFiles = new Aurora.Work.WorkWorkspace(AgentModePaths.DataRoot(dataRoot, AgentVariant.Pro));
             var personalization = new PersonalizationPreferences(dataRoot);
+            var thinking = new ThinkingPreferences(dataRoot);
             try { workFiles.LoadLatest(); } catch (Exception error) when (error is IOException or InvalidDataException or System.Text.Json.JsonException) { warning += "\n工作记录无法读取；原文件保留。"; }
             _toolApprovalPolicy = new(async (operation, cancellation) =>
             {
@@ -179,7 +181,9 @@ public partial class App : Application
                 }
                 return new GatewayPlanner(new(_gatewayHttp, gateway.Endpoint, gateway.Token), modeRoot,
                     () => mode, icons.DescribeConfiguration, _looks.DescribeConfiguration, entries.Ids, tools: tools,
-                    displayName: () => personalization.NameFor(gateway.Username), approvalEnabled: () => _toolApprovalPolicy?.Enabled == true);
+                    displayName: () => personalization.NameFor(gateway.Username), approvalEnabled: () => _toolApprovalPolicy?.Enabled == true,
+                    permissionMode: () => _toolApprovalPolicy?.Mode ?? ClearDesk.GatewayProtocol.ToolPermissionMode.Manual,
+                    reasoningEffort: () => thinking.Effort);
             }
             IPlanner CreatePlanner(GatewaySettings? gateway) => CreateModePlanner(gateway, variants.Current);
             IPlanner planner;
@@ -197,6 +201,7 @@ public partial class App : Application
             if (modeTest) window.BindAgentModes(dataRoot, _ => new InputProbe.Planner());
             window.BindProWindowSize(new(dataRoot, "pro-chat"));
             window.BindWindowPin(new(dataRoot));
+            window.BindThinkingPreferences(thinking);
             window.BindPersonalization(personalization, startupSettings?.Username);
             window.BindWorkFiles(workFiles);
             dock.Bind(new DockInteractions(_looks, entries, launcher, () => window.IsBusy, window.ShowExternalError));
@@ -264,7 +269,9 @@ public partial class App : Application
                     {
                         var conversationPlanner = new GatewayPlanner(new(_gatewayHttp, connection.Endpoint, connection.Token), session.DataRoot,
                             () => AgentVariant.Pro, tools: tools, displayName: () => personalization.NameFor(connection.Username),
-                            approvalEnabled: () => _toolApprovalPolicy?.Enabled == true);
+                            approvalEnabled: () => _toolApprovalPolicy?.Enabled == true,
+                            permissionMode: () => _toolApprovalPolicy?.Mode ?? ClearDesk.GatewayProtocol.ToolPermissionMode.Manual,
+                            reasoningEffort: () => thinking.Effort);
                         conversationPlanner.BindProjectContext(session.DescribeContext, memory, soul);
                         return new(conversationPlanner, files, tools.ExportFromWindowAsync, tools.Dispose);
                     }

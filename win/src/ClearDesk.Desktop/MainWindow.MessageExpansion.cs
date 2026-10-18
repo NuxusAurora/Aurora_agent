@@ -116,6 +116,7 @@ public partial class MainWindow
             height = Math.Min(maximum, height + 260);
             inputHeight = Math.Min(inputHeight, Math.Max(36, height - 140));
             if (HasProSizing) { height = ProClientHeight; inputHeight = ProInputHeight(height); }
+            else { height = Math.Min(maximum, Math.Max(height, 380)); inputHeight = Math.Min(136, Math.Max(36, height - 140)); }
         }
         RefreshProLayout();
         RefreshChatHistory();
