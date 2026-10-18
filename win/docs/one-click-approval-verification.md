@@ -115,8 +115,10 @@ rtk proxy dotnet build win/src/ClearDesk.Desktop/ClearDesk.Desktop.csproj -c Rel
 
 `ToolApprovalWindow` 在主窗口可见时设置 WPF Owner，按 Owner 居中并绑定其置顶属性；激活主窗口不能将确认窗口盖住。继续采用非模态单次确认，主窗口的取消操作可用，默认焦点为拒绝，关闭/取消仍不授予权限。`ILocalToolRuntime` 增加带局部进度回调的兼容重载；`NativeToolRuntime` 分别报告执行门锁等待、检查、真正进入人工确认和开始执行。`GatewayPlanner` 将确认等待呈现为“等待你确认操作…”，获批后才显示具体执行状态；回调绑定当前请求，取消后不发布旧进度。旧运行时实现可继续使用原重载，不修改网络协议、用户数据格式或工具审批策略。
 
-旧实现已由确认窗口归属断言复现失败。开发验证通过 238 项原生工具检查（新增 7 项覆盖等待期间无副作用、批准/拒绝/取消、共享门锁和自动批准的真实阶段）、150 项任务循环检查（含局部阶段转为短状态），以及 20 项确认窗口 WPF 交互检查（包含真实原生 Owner、主窗口重新激活后的 Z 顺序及动态取消置顶）；截图已目检。最终候选验收待执行，未提前声称正式安装完成。候选入口为 `scripts/validate-approval-candidate.ps1`，执行基础原生工具/连接/消息及审批、流式插话、本机 API 六组检查。持久证据保存于 `win/artifacts/shell-stall-20261018/`。
+旧实现已由确认窗口归属断言复现失败。开发验证通过 238 项原生工具检查（新增 7 项覆盖等待期间无副作用、批准/拒绝/取消、共享门锁和自动批准的真实阶段）、150 项任务循环检查（含局部阶段转为短状态），以及 20 项确认窗口 WPF 交互检查（包含真实原生 Owner、主窗口重新激活后的 Z 顺序及动态取消置顶）；截图已目检。主分支实际功能提交 1011962 复验 238/150 项通过，后续只改探针的 98fdd95 在 main 上重新构建并通过 20 项审批探针及正常退出。最终自包含候选从该提交构建，使用 `scripts/validate-approval-candidate.ps1` 执行基础原生工具/连接/消息及审批、流式插话、本机 API 六组，全部通过，48.92 秒。持久证据保存于 `win/artifacts/shell-stall-20261018/`。
 
 首次正式候选的基础检查和 20 项审批断言通过，但审批测试进程退出超时，未批准安装。独立重现后，用任务缓存内的 dotnet-stack 读取隔离测试进程，确认线程在 `Dispatcher.ShutdownImpl → HwndMouseInputProvider.Dispose → WispTabletDeviceCollection → PenThreadWorker.WorkerGetTabletsInfo` 等待硬件枚举；探针日志显示 `application-exit` 已触发。仅在 `ToolApprovalProbe.RunAsync` 创建窗口前设置 [WPF 官方触控禁用开关](https://source.dot.net/PresentationCore/MS/Internal/CoreAppContextSwitches.cs.html)，该探针只验证鼠标/键盘交互；正式启动和其他运行模式不设置该开关。修改后相同自包含构建参数的审批探针 20 项通过，正常退出码为 0。原失败记录、生命周期日志和线程栈保留，未把断言通过但进程未退出计作完成。
 
 解耦复查通过，限本次直接调用链：Protocol 仅声明封闭阶段和兼容回调契约；Tools 拥有审批/执行时序及门锁，不依赖 WPF；Planner 只映射短状态且保留请求取消保护；窗口拥有 Owner/置顶绑定，不修改会话或执行器状态。没有全局进度事件、持久订阅或新增模型权限。Shell 原有执行超时和 Windows Job 清理未改；未调用收费模型，未部署服务器。
+
+正式本机交付完成：2.0.17+98fdd95，自包含 EXE 244946479 字节，SHA256 `26C618B0705510B359A8CE254D862443FA7BDA5CBBFFC2DC2F6A1E29D80C4868`。候选、批准与 Stage 交付使用同一载荷；既有安装脚本正常退出旧版、完整备份后更新正式目录，PID33364 窗口可见、响应正常，独立复核版本/路径/摘要匹配，启动前账号/项目/对话/设置数据摘要保持。安装耗时 51.40 秒，受限备份 `client-install-0387bebf0e2e422d957ca4628406f560` 与上一份 `client-install-bd2f054fbb99405db43ba74cbc7a35f2` 均通过保留校验，只清理更旧的完整安装备份。安装及保留回执在本证据目录 `install/`，旧候选验收失败证据保留。正式启动仍使用原触控输入设置；没有替用户运行 SVG 项目的脚本或自动批准待确认操作。源码已正常推送 origin/main；交接保存后归档本任务工作区并清理任务缓存，持久证据及最终候选/交付保留。
