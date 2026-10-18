@@ -37,6 +37,13 @@ internal static class ThinkingThrottleProbe
             var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
             using var file = File.Create(Path.Combine(output, name + ".png")); encoder.Save(file);
         }
+        async Task WaitForSeat()
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (main!.Throttle.IsAnimating && clock.ElapsedMilliseconds < 2000) await Task.Delay(20);
+            if (main.Throttle.IsAnimating) throw new InvalidOperationException("The throttle did not finish seating within two seconds.");
+            main.UpdateLayout();
+        }
         try
         {
             var data = Path.Combine(output, "data"); var screen = new ScreenArea(0, 0, 1600, 1000);
@@ -71,9 +78,7 @@ internal static class ThinkingThrottleProbe
             for (var gear = 1; gear <= 4; gear++)
             {
                 main.Throttle.SelectGear(gear);
-                var settle = System.Diagnostics.Stopwatch.StartNew();
-                while (main.Throttle.IsAnimating && settle.ElapsedMilliseconds < 2000) await Task.Delay(20);
-                main.UpdateLayout();
+                await WaitForSeat();
                 Check(!main.Throttle.IsAnimating, "the " + displayNames[gear - 1] + " handle finishes seating before checking its fixed fill ratio");
                 var label = main.Throttle.CurrentGearLabel;
                 var labelBounds = label.TransformToAncestor(main.Throttle).TransformBounds(new Rect(label.RenderSize));
@@ -113,7 +118,7 @@ internal static class ThinkingThrottleProbe
             File.WriteAllBytes(Path.Combine(output, "mechanical-click.wav"), MechanicalClickWave.Create());
             Check(main.Throttle.FindName("Gear0") is null && !main.Throttle.ToolTip.ToString()!.Contains("P"), "the control has no P detent or parking state");
             Capture(main.ChatSurface, "pro-idle");
-            main.Throttle.SelectGear(1); await Task.Delay(300);
+            main.Throttle.SelectGear(1); await WaitForSeat();
             main.Throttle.BeginLeverDrag(main.Throttle.DetentY(4)); main.Throttle.EndLeverDrag(main.Throttle.DetentY(4));
             Check(prefs.Gear == 1, "tapping a distant gear label cannot bypass the mechanical gate");
             var clicksBeforePush = main.Throttle.SoundPlayCount;
@@ -134,7 +139,7 @@ internal static class ThinkingThrottleProbe
                 if (frame is 1 or 3 or 9) Capture(main.Throttle, "engagement-" + frame);
             }
             File.WriteAllText(Path.Combine(output, "engagement-frames.json"), JsonSerializer.Serialize(seatFrames));
-            main.Throttle.EndLeverDrag(pastTooth); await Task.Delay(100);
+            main.Throttle.EndLeverDrag(pastTooth); await WaitForSeat();
             Check(Math.Abs(main.Throttle.Position - 2) < .01 && !main.Throttle.IsAnimating, "release stays mechanically latched after the seating impulse");
             Check(main.Throttle.SoundPlayCount == clicksBeforePush + 1 && (!SystemParameters.ClientAreaAnimation || main.GearFeedbackSpeed == 90), "the idle mark turns at the new gear rate after one synchronized click");
             await Task.Delay(900);
@@ -146,12 +151,12 @@ internal static class ThinkingThrottleProbe
             main.Throttle.Focus();
             main.Throttle.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(main), 0, Key.End) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
             Check(prefs.Gear == 4 && main.Throttle.IsEnabled, "keyboard detents can select forward four during a task");
-            await Task.Delay(1200);
+            await WaitForSeat(); await Task.Delay(1200);
             Check(Math.Abs(main.Throttle.Position - 4) < .01 && (!SystemParameters.ClientAreaAnimation || main.ThinkingSpinSpeed > 220), "forward four engages and drives a faster mark");
             Capture(main.ChatSurface, "pro-forward-four"); Capture(main.Throttle, "ship-throttle");
-            main.Throttle.SelectGear(1); await Task.Delay(1300); var low = main.ThinkingSpinSpeed;
+            main.Throttle.SelectGear(1); await WaitForSeat(); await Task.Delay(1300); var low = main.ThinkingSpinSpeed;
             Check(!SystemParameters.ClientAreaAnimation || low is > 40 and < 55, "forward one drives the mark at its engaged gear speed");
-            main.Throttle.SelectGear(3); await Task.Delay(1000);
+            main.Throttle.SelectGear(3); await WaitForSeat(); await Task.Delay(1000);
             main.ProSend.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await running; await Task.Delay(350);
             Check(Math.Abs(main.Throttle.Position - 3) < .01 && prefs.Gear == 3 && !main.Throttle.IsAnimating && !main.IsThinking && main.ThinkingSpinSpeed == 0, "stop retains the gear and stops mark rotation");
             Check(main.ProSendArrow.IsVisible && !main.ProStopGlyph.IsVisible && main.ProSend.ToolTip.ToString() == "发送", "the composer button returns to its send arrow");
@@ -174,7 +179,7 @@ internal static class ThinkingThrottleProbe
             Check(compactReadout.Top >= 0 && compactReadout.Bottom < main.Throttle.Gate.TranslatePoint(new Point(), main.Throttle).Y
                 && compactReadout.Right <= main.Throttle.ActualWidth, "the top readout stays legible inside a short Pro window");
             Capture(main.ChatSurface, "pro-small");
-            main.Throttle.SelectGear(1); await Task.Delay(350);
+            main.Throttle.SelectGear(1); await WaitForSeat();
             var hitsBeforeClose = main.Throttle.EngagementCount;
             main.Throttle.BeginLeverDrag(main.Throttle.DetentY(1)); main.Throttle.DragLeverTo(main.Throttle.DetentY(4));
             Check(prefs.Gear == 4, "a full stroke reaches forward four within the visible rail without dragging beyond the screen edge");
