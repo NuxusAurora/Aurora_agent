@@ -142,7 +142,8 @@ internal static class ThinkingThrottleProbe
             main.Throttle.EndLeverDrag(pastTooth); await WaitForSeat();
             Check(Math.Abs(main.Throttle.Position - 2) < .01 && !main.Throttle.IsAnimating, "release stays mechanically latched after the seating impulse");
             Check(main.Throttle.SoundPlayCount == clicksBeforePush + 1 && (!SystemParameters.ClientAreaAnimation || main.GearFeedbackSpeed == 90), "the idle mark turns at the new gear rate after one synchronized click");
-            await Task.Delay(900);
+            var pulseClock = System.Diagnostics.Stopwatch.StartNew();
+            while (main.GearFeedbackSpeed != 0 && pulseClock.ElapsedMilliseconds < 5000) await Task.Delay(20);
             var idleAngle = main.GearFeedbackRotation.Angle; var idleClicks = main.Throttle.SoundPlayCount;
             main.Throttle.Synchronize(2, false); await Task.Delay(100);
             Check(main.GearFeedbackSpeed == 0 && main.GearFeedbackRotation.Angle == idleAngle && main.Throttle.SoundPlayCount == idleClicks, "an idle gear pulse stops and ordinary refresh stays silent and stationary");
