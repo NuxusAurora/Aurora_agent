@@ -10,7 +10,7 @@
 
 正式交付：`artifacts/avatar-quick-update-20261018/candidate-main-d7e678c`通过验证后原样Stage到`delivery`，由既有`install-client-candidate.ps1`安装；正式路径版本`2.0.11+d7e678c`，PID32488响应且窗口可见，EXE SHA-256为`4ADE6D13D156456A9E778ADDDB5ECAF6E998915579E57FED057F80F95C396453`。程序与ClearDesk完整备份一次成功，替换后/启动前数据摘要一致。候选验证、PNG与安装回执保存在该任务目录，汇总为`verification.json`。
 
-保留项：安装成功后自动保留检查返回`Retained program backup digest mismatch.`，脚本按既有规则停止备份清理、保留备份，不回滚已通过验证的客户端；`install/backup-retention.json`为`needs-attention`。本任务未扩大修改备份工具，也未将该警告描述为清理成功；后续应在安装锁内核对保留备份的完成清单与实际文件后再处理。
+安装时的保留警告：安装成功后自动保留检查返回`Retained program backup digest mismatch.`，脚本按既有规则停止备份清理、保留备份，不回滚已通过验证的客户端；`install/backup-retention.json`保留当时的`needs-attention`回执。用户随后授权修复，现已解决PowerShell清单排序差异，并在安装锁内验证和清理至最近两份完整备份；当前结果见[备份摘要兼容](update-pipeline-verification.md#跨powershell备份摘要兼容2026-10-18)。
 
 解耦复查：通过，范围为App→MainWindow查询/入口→头像视图及UpdateWindow→ClientUpdates/原安装交接。UI不读写下载内部状态或用户数据；网络与安装器仍由既有适配器拥有，后台与下载取消源相互独立，窗口订阅在finally解除，关窗取消查询并拒绝晚结果。保留现有WPF组合层及系统PowerShell安装依赖。设计沿用现有深色界面、34像素桌面按钮、悬停/焦点/禁用状态与辅助名称；未做全平台无障碍验收。
 
