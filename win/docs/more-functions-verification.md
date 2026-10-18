@@ -6,7 +6,11 @@
 
 入口：`AccountMenuView.xaml(.cs)`只显示状态并发出点击；`MainWindow.UpdateAvailability.cs`拥有新版快照、20秒查询超时、串行轮询和关窗取消；`MainWindow.MoreFunctions.cs`复用单一更新窗口并同步手动检查结果；`UpdateWindow.PrepareQuickInstall`仅将已经检测的发布快照交给原下载流程。App使用独立无Cookie/无重定向HTTP客户端，退出时释放。Core、Protocol、网关、Mac及封存恢复内核未修改。
 
-专项：`--quick-update-smoke <独立目录>`（目录预置同版本单文件`download-fixture.exe`）；`scripts/validate-update-candidate.ps1`串行执行基础客户端、差分契约、原菜单更新和快捷更新检查。分支候选基础客户端通过，快捷更新17项、原菜单更新51项及差分/回退59项通过，覆盖延迟/重复查询、三处头像布局、360宽度、查询失败/无新版、忙碌防护、单击下载、失败重试、校验后一次交接和关闭后晚结果丢弃。Light两种状态与Pro截图已目检；最终main候选和正式安装结果在完成后补充。
+专项：`--quick-update-smoke <独立目录>`（目录预置同版本单文件`download-fixture.exe`）；`scripts/validate-update-candidate.ps1`串行执行基础客户端、差分契约、原菜单更新和快捷更新检查。分支候选与main实际提交d7e678c的候选均通过基础客户端、快捷更新17项、原菜单更新51项及差分/回退59项，覆盖延迟/重复查询、三处头像布局、360宽度、查询失败/无新版、忙碌防护、单击下载、失败重试、校验后一次交接和关闭后晚结果丢弃。Light两种状态与Pro截图已目检。
+
+正式交付：`artifacts/avatar-quick-update-20261018/candidate-main-d7e678c`通过验证后原样Stage到`delivery`，由既有`install-client-candidate.ps1`安装；正式路径版本`2.0.11+d7e678c`，PID32488响应且窗口可见，EXE SHA-256为`4ADE6D13D156456A9E778ADDDB5ECAF6E998915579E57FED057F80F95C396453`。程序与ClearDesk完整备份一次成功，替换后/启动前数据摘要一致。候选验证、PNG与安装回执保存在该任务目录，汇总为`verification.json`。
+
+保留项：安装成功后自动保留检查返回`Retained program backup digest mismatch.`，脚本按既有规则停止备份清理、保留备份，不回滚已通过验证的客户端；`install/backup-retention.json`为`needs-attention`。本任务未扩大修改备份工具，也未将该警告描述为清理成功；后续应在安装锁内核对保留备份的完成清单与实际文件后再处理。
 
 解耦复查：通过，范围为App→MainWindow查询/入口→头像视图及UpdateWindow→ClientUpdates/原安装交接。UI不读写下载内部状态或用户数据；网络与安装器仍由既有适配器拥有，后台与下载取消源相互独立，窗口订阅在finally解除，关窗取消查询并拒绝晚结果。保留现有WPF组合层及系统PowerShell安装依赖。设计沿用现有深色界面、34像素桌面按钮、悬停/焦点/禁用状态与辅助名称；未做全平台无障碍验收。
 
