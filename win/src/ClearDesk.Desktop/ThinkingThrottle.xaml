@@ -10,12 +10,12 @@
     <Ellipse Width="3" Height="3" Fill="#77797B" HorizontalAlignment="Right" VerticalAlignment="Bottom"/>
     <Border Width="13" Height="92" HorizontalAlignment="Left" Margin="18,0,0,0" Background="#111214" BorderBrush="#4A4B4D" BorderThickness="1" CornerRadius="6"/>
     <Canvas x:Name="Gate" Width="92" Height="108" Background="Transparent" MouseLeftButtonDown="OnPointerDown" MouseMove="OnPointerMove" MouseLeftButtonUp="OnPointerUp" LostMouseCapture="OnCaptureLost">
-     <Path Data="M 18,12 L 38,12 M 18,33 L 38,33 M 18,54 L 38,54 M 18,75 L 38,75 M 18,96 L 38,96" Stroke="#6C6D6F" StrokeThickness="1"/>
+     <Path Data="M 18,12 L 38,12 M 18,40 L 38,40 M 18,68 L 38,68 M 18,96 L 38,96" Stroke="#6C6D6F" StrokeThickness="1"/>
+     <Path Data="M 20,8 L 17,12 L 20,16 M 20,36 L 17,40 L 20,44 M 20,64 L 17,68 L 20,72 M 20,92 L 17,96 L 20,100" Stroke="#929496" StrokeThickness="1.2"/>
      <TextBlock x:Name="Gear4" Text="前进四" Canvas.Left="45" Canvas.Top="5" FontSize="11" Foreground="#B8BABD"/>
-     <TextBlock x:Name="Gear3" Text="前进三" Canvas.Left="45" Canvas.Top="26" FontSize="11" Foreground="#B8BABD"/>
-     <TextBlock x:Name="Gear2" Text="前进二" Canvas.Left="45" Canvas.Top="47" FontSize="11" Foreground="#B8BABD"/>
-     <TextBlock x:Name="Gear1" Text="前进一" Canvas.Left="45" Canvas.Top="68" FontSize="11" Foreground="#B8BABD"/>
-     <TextBlock x:Name="Gear0" Text="P" Canvas.Left="45" Canvas.Top="89" FontSize="12" FontWeight="SemiBold" Foreground="#B8BABD"/>
+     <TextBlock x:Name="Gear3" Text="前进三" Canvas.Left="45" Canvas.Top="33" FontSize="11" Foreground="#B8BABD"/>
+     <TextBlock x:Name="Gear2" Text="前进二" Canvas.Left="45" Canvas.Top="61" FontSize="11" Foreground="#B8BABD"/>
+     <TextBlock x:Name="Gear1" Text="前进一" Canvas.Left="45" Canvas.Top="89" FontSize="11" Foreground="#B8BABD"/>
      <Grid x:Name="Lever" Width="40" Height="24" Canvas.Left="3" Canvas.Top="84" IsHitTestVisible="False">
       <Grid.RenderTransform><TranslateTransform x:Name="LeverTravel"/></Grid.RenderTransform>
       <Border Width="9" Height="22" Background="#A3A5A7" BorderBrush="#151618" BorderThickness="1" CornerRadius="3"/>

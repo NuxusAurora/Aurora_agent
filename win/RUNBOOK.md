@@ -1,5 +1,7 @@
 # 运行说明
 
+- 四档机械拉杆与停止后的图标/发送箭头状态、旧P迁移、输入和渲染验证入口见[四档机械拉杆](docs/throttle-detents-verification.md)。
+
 - 完全访问权限、输入框右侧五档思考舰船拉杆和标志转速联动的行为、源码、配套网关契约与专项候选验证入口见[权限与拉杆](docs/permission-throttle-verification.md)。
 
 - 审批等待不再显示命令正在执行；确认窗口保持位于主窗口之上。2.0.17 修复与 `scripts/validate-approval-candidate.ps1` 入口见[确认窗口与状态](docs/one-click-approval-verification.md#2026-10-18-确认窗口遮挡与等待状态2017)。

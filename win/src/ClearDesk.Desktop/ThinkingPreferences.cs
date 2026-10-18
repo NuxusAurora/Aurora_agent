@@ -4,7 +4,7 @@ using System.Threading;
 
 namespace ClearDesk.Desktop;
 
-// Owns the last deliberate choice. Parking the view never writes this preference.
+// Owns the selected forward gear; task start/stop never changes this preference.
 public sealed class ThinkingPreferences
 {
     private readonly string? _path;
@@ -12,12 +12,12 @@ public sealed class ThinkingPreferences
     public int Gear => Volatile.Read(ref _gear);
     public string Effort => EffortFor(Gear);
     public static string EffortFor(int gear) => gear switch
-    { 0 => "none", 1 => "low", 2 => "medium", 3 => "high", 4 => "max", _ => throw new ArgumentOutOfRangeException(nameof(gear)) };
+    { 1 => "low", 2 => "medium", 3 => "high", 4 => "max", _ => throw new ArgumentOutOfRangeException(nameof(gear)) };
     public ThinkingPreferences(string? dataRoot = null)
     {
         if (dataRoot is null) return;
         _path = Path.Combine(dataRoot, "thinking-gear.txt");
-        try { if (int.TryParse(File.ReadAllText(_path), out var gear) && gear is >= 0 and <= 4) _gear = gear; }
+        try { if (int.TryParse(File.ReadAllText(_path), out var gear) && gear is >= 0 and <= 4) _gear = Math.Max(1, gear); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
     }
     public void Select(int gear)

@@ -11,8 +11,10 @@ internal static class ApprovalContextChecks
         var prefsRoot = Path.Combine(root, "thinking-preferences");
         var preference = new ThinkingPreferences(prefsRoot); preference.Select(4);
         check(new ThinkingPreferences(prefsRoot).Gear == 4 && preference.Effort == "max", "last selected thinking gear survives restart");
-        preference.Select(0);
-        check(new ThinkingPreferences(prefsRoot).Effort == "none", "explicit P selection persists thinking off");
+        File.WriteAllText(Path.Combine(prefsRoot, "thinking-gear.txt"), "0");
+        check(new ThinkingPreferences(prefsRoot).Gear == 1 && new ThinkingPreferences(prefsRoot).Effort == "low", "legacy P preference migrates to forward one");
+        try { preference.Select(0); check(false, "P is not a selectable gear"); }
+        catch (ArgumentOutOfRangeException) { check(preference.Gear == 4, "removed P cannot change the selected gear"); }
         var blocked = Path.Combine(root, "thinking-blocked"); File.WriteAllText(blocked, "fixture");
         var failed = new ThinkingPreferences(blocked);
         try { failed.Select(4); check(false, "thinking storage failure"); }

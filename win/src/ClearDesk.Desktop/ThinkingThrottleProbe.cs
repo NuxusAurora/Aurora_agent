@@ -18,7 +18,7 @@ internal static class ThinkingThrottleProbe
     private sealed class Planner : IPlanner
     {
         public async Task<ActionPlan> PlanAsync(string text, DesktopState state, ScreenArea screen, CancellationToken cancellation)
-        { await Task.Delay(Timeout.InfiniteTimeSpan, cancellation); return new("", []); }
+        { if (text != "立即完成") await Task.Delay(Timeout.InfiniteTimeSpan, cancellation); return new("", []); }
     }
     internal static async Task RunAsync(string output)
     {
@@ -52,14 +52,26 @@ internal static class ThinkingThrottleProbe
             Check(main.Throttle.IsVisible && main.Composer.IsAncestorOf(main.Throttle), "ship throttle is on the right inside the composer");
             var bounds = main.Throttle.TransformToAncestor(main.Composer).TransformBounds(new Rect(main.Throttle.RenderSize));
             Check(bounds.Right <= main.Composer.ActualWidth && bounds.Bottom <= main.Composer.ActualHeight && bounds.Left > main.Composer.ActualWidth / 2, "Pro throttle fits within the right side without clipping");
-            Check(main.Throttle.Position < .01 && prefs.Gear == 2, "idle view parks at P while preserving last choice");
+            Check(Math.Abs(main.Throttle.Position - 2) < .01 && prefs.Gear == 2, "idle lever remains in the selected forward gear");
+            Check(main.Throttle.FindName("Gear0") is null && !main.Throttle.ToolTip.ToString()!.Contains("P"), "the control has no P detent or parking state");
             Capture(main.ChatSurface, "pro-idle");
+            main.Throttle.SelectGear(1); await Task.Delay(300);
+            main.Throttle.BeginLeverDrag(96); main.Throttle.DragLeverTo(82);
+            Check(prefs.Gear == 1 && main.Throttle.Position is > 1 and <= 1.16, "the real control holds against a tooth before the gear threshold");
+            main.Throttle.DragLeverTo(78);
+            Check(prefs.Gear == 2 && (!SystemParameters.ClientAreaAnimation || main.Throttle.Position < 1.2), "crossing the tooth publishes the next gear with a short seating stroke");
+            var seatClock = System.Diagnostics.Stopwatch.StartNew(); var seatFrames = new List<object>();
+            for (var frame = 0; frame < 14; frame++)
+            {
+                await Task.Delay(12); main.UpdateLayout();
+                seatFrames.Add(new { milliseconds = seatClock.Elapsed.TotalMilliseconds, position = main.Throttle.Position, selected = prefs.Gear });
+                if (frame is 1 or 3 or 9) Capture(main.Throttle, "engagement-" + frame);
+            }
+            File.WriteAllText(Path.Combine(output, "engagement-frames.json"), JsonSerializer.Serialize(seatFrames));
+            main.Throttle.EndLeverDrag(78); await Task.Delay(100);
+            Check(Math.Abs(main.Throttle.Position - 2) < .01 && !main.Throttle.IsAnimating, "release stays mechanically latched after the seating impulse");
             var running = main.RunRequestAsync("等待");
-            Check(!SystemParameters.ClientAreaAnimation || main.Throttle.Position < .1, "startup lever does not teleport to a detent");
-            await Task.Delay(150);
-            Check(!SystemParameters.ClientAreaAnimation || main.Throttle.Position is > .1 and < 2, "lever crosses intermediate rendered positions with damping");
-            await Task.Delay(1000);
-            Check(Math.Abs(main.Throttle.Position - 2) < .01 && prefs.Gear == 2 && main.IsThinking, "task start restores the previous gear");
+            Check(Math.Abs(main.Throttle.Position - 2) < .01 && prefs.Gear == 2 && main.IsThinking && main.ProStopGlyph.IsVisible, "task start retains the current gear and shows the stop control");
             main.Throttle.Focus();
             main.Throttle.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(main), 0, Key.End) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
             Check(prefs.Gear == 4 && main.Throttle.IsEnabled, "keyboard detents can select forward four during a task");
@@ -68,11 +80,15 @@ internal static class ThinkingThrottleProbe
             Capture(main.ChatSurface, "pro-forward-four"); Capture(main.Throttle, "ship-throttle");
             main.Throttle.SelectGear(1); await Task.Delay(1300); var low = main.ThinkingSpinSpeed;
             Check(!SystemParameters.ClientAreaAnimation || low is > 40 and < 55, "forward one slows the mark after a smooth transition");
-            main.Throttle.SelectGear(0); await Task.Delay(2600); var angle = main.ThinkingRotation.Angle; await Task.Delay(150);
-            Check(!SystemParameters.ClientAreaAnimation || main.ThinkingSpinSpeed == 0 && Math.Abs(main.ThinkingRotation.Angle - angle) < .01, "P stops mark rotation while task remains active");
             main.Throttle.SelectGear(3); await Task.Delay(1000);
-            await main.RunRequestAsync("取消"); await running; await Task.Delay(1000);
-            Check(main.Throttle.Position < .01 && prefs.Gear == 3 && !main.Throttle.IsAnimating && !main.IsThinking && main.ThinkingSpinSpeed == 0, "cancel parks the lever and releases motion without forgetting selection");
+            main.ProSend.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await running; await Task.Delay(350);
+            Check(Math.Abs(main.Throttle.Position - 3) < .01 && prefs.Gear == 3 && !main.Throttle.IsAnimating && !main.IsThinking && main.ThinkingSpinSpeed == 0, "stop retains the gear and stops mark rotation");
+            Check(main.ProSendArrow.IsVisible && !main.ProStopGlyph.IsVisible && main.ProSend.ToolTip.ToString() == "发送", "the button immediately left of the throttle returns to its send arrow");
+            Capture(main.Composer, "stopped-composer");
+            var stoppedAngle = main.ThinkingRotation.Angle; await Task.Delay(150);
+            Check(main.ThinkingRotation.Angle == stoppedAngle, "the stopped mark remains still");
+            await main.RunRequestAsync("立即完成");
+            Check(main.ProSendArrow.IsVisible && !main.IsThinking && prefs.Gear == 3 && Math.Abs(main.Throttle.Position - 3) < .01, "normal completion also restores the arrow without moving the lever");
             main.LightVariant.IsChecked = true; await Task.Delay(700); main.UpdateLayout();
             if (!main.Throttle.IsVisible) main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Task.Delay(500); main.UpdateLayout();
