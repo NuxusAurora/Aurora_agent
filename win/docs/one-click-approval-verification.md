@@ -117,4 +117,6 @@ rtk proxy dotnet build win/src/ClearDesk.Desktop/ClearDesk.Desktop.csproj -c Rel
 
 旧实现已由确认窗口归属断言复现失败。开发验证通过 238 项原生工具检查（新增 7 项覆盖等待期间无副作用、批准/拒绝/取消、共享门锁和自动批准的真实阶段）、150 项任务循环检查（含局部阶段转为短状态），以及 20 项确认窗口 WPF 交互检查（包含真实原生 Owner、主窗口重新激活后的 Z 顺序及动态取消置顶）；截图已目检。最终候选验收待执行，未提前声称正式安装完成。候选入口为 `scripts/validate-approval-candidate.ps1`，执行基础原生工具/连接/消息及审批、流式插话、本机 API 六组检查。持久证据保存于 `win/artifacts/shell-stall-20261018/`。
 
+首次正式候选的基础检查和 20 项审批断言通过，但审批测试进程退出超时，未批准安装。独立重现后，用任务缓存内的 dotnet-stack 读取隔离测试进程，确认线程在 `Dispatcher.ShutdownImpl → HwndMouseInputProvider.Dispose → WispTabletDeviceCollection → PenThreadWorker.WorkerGetTabletsInfo` 等待硬件枚举；探针日志显示 `application-exit` 已触发。仅在 `ToolApprovalProbe.RunAsync` 创建窗口前设置 [WPF 官方触控禁用开关](https://source.dot.net/PresentationCore/MS/Internal/CoreAppContextSwitches.cs.html)，该探针只验证鼠标/键盘交互；正式启动和其他运行模式不设置该开关。修改后相同自包含构建参数的审批探针 20 项通过，正常退出码为 0。原失败记录、生命周期日志和线程栈保留，未把断言通过但进程未退出计作完成。
+
 解耦复查通过，限本次直接调用链：Protocol 仅声明封闭阶段和兼容回调契约；Tools 拥有审批/执行时序及门锁，不依赖 WPF；Planner 只映射短状态且保留请求取消保护；窗口拥有 Owner/置顶绑定，不修改会话或执行器状态。没有全局进度事件、持久订阅或新增模型权限。Shell 原有执行超时和 Windows Job 清理未改；未调用收费模型，未部署服务器。

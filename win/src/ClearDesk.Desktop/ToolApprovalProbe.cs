@@ -35,7 +35,12 @@ internal static class ToolApprovalProbe
     }
     internal static async Task RunAsync(string output)
     {
+        // This mouse/keyboard probe does not test tablets. Hardware enumeration
+        // can block WPF's capture release while the isolated process shuts down.
+        AppContext.SetSwitch("Switch.System.Windows.Input.Stylus.DisableStylusAndTouchSupport", true);
         Directory.CreateDirectory(output); var checks = new List<string>();
+        void Trace(string stage) => File.AppendAllText(Path.Combine(output, "lifecycle.log"), stage + "\n");
+        Application.Current.Exit += (_, _) => Trace("application-exit");
         MainWindow? main = null; WidgetHost? host = null; ToolApprovalWindow? dialog = null;
         void Check(bool value, string message) { if (!value) throw new InvalidOperationException(message); checks.Add(message); }
         void Capture(FrameworkElement element, string name)
@@ -126,6 +131,13 @@ internal static class ToolApprovalProbe
             File.WriteAllText(Path.Combine(output, "checks.json"), JsonSerializer.Serialize(checks, new JsonSerializerOptions { WriteIndented = true }));
         }
         catch (Exception error) { File.WriteAllText(Path.Combine(output, "error.txt"), error.ToString()); }
-        finally { dialog?.Close(); main?.Close(); host?.Dispose(); Application.Current.Shutdown(File.Exists(Path.Combine(output, "error.txt")) ? 1 : 0); }
+        finally
+        {
+            Trace("close-dialog"); dialog?.Close();
+            Trace("close-main"); main?.Close();
+            Trace("dispose-host"); host?.Dispose();
+            Trace("shutdown"); Application.Current.Shutdown(File.Exists(Path.Combine(output, "error.txt")) ? 1 : 0);
+            Trace("shutdown-returned");
+        }
     }
 }
