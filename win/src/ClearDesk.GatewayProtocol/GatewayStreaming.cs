@@ -12,16 +12,17 @@ public static class GatewayStreaming
     public static readonly JsonSerializerOptions Options = new(JsonData.Options) { WriteIndented = false };
     public static string Describe(string activity) => activity switch
     {
-        "connecting" => "正在连接模型…",
-        "thinking" => "正在理解你的要求…",
-        "planning" => "正在规划下一步…",
-        "checking" => "正在检查操作计划…",
+        "connecting" => "正在等待模型回复…",
+        "thinking" => "模型正在思考…",
+        "planning" => "模型正在生成回复…",
+        "checking" => "正在检查模型结果…",
         _ => throw new InvalidDataException("网关返回无效进度。")
     };
     public static async Task<GatewayReply> ReadAsync(Stream input, Action<string>? progress, CancellationToken cancellation)
     {
         using var reader = new StreamReader(input, leaveOpen: true);
         GatewayReply? reply = null;
+        string? lastActivity = null;
         while (await reader.ReadLineAsync(cancellation) is { } line)
         {
             if (string.IsNullOrWhiteSpace(line)) continue;
@@ -32,6 +33,10 @@ public static class GatewayStreaming
             {
                 case "progress" when item.Activity is not null && item.Reply is null && item.Error is null:
                     var text = Describe(item.Activity);
+                    // Older gateways emit connecting twice per round. Once a stage
+                    // is visible, a later connecting event cannot reset that stage.
+                    if (item.Activity == lastActivity || item.Activity == "connecting" && lastActivity is not null) break;
+                    lastActivity = item.Activity;
                     progress?.Invoke(text);
                     break;
                 case "result" when item.Reply is not null && item.Activity is null && item.Error is null:

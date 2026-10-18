@@ -115,6 +115,19 @@ public sealed class GatewayPlanner : IPlanner
         }
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         timeout.CancelAfter(_timeout);
+        string? lastActivity = null;
+        void ReportActivity(string activity)
+        {
+            if (timeout.IsCancellationRequested || lastActivity == activity) return;
+            lastActivity = activity;
+            progress?.Invoke(activity);
+        }
+        void ModelActivity(string activity)
+        {
+            // The planner already reports a contextual wait for this round.
+            // Keep old gateways' connecting events from replacing it.
+            if (activity != GatewayStreaming.Describe("connecting")) ReportActivity(activity);
+        }
         // Capture the persisted product choice at request start, never consult WPF controls.
         // Pro owns project work, not the shared desktop. Existing Light widgets must not
         // imply creation capability or prevent ordinary Pro requests from reaching the gateway.
@@ -145,7 +158,7 @@ public sealed class GatewayPlanner : IPlanner
             void Correct(string fingerprint, string hint)
             {
                 if (!stalledCorrections.Add(fingerprint)) throw new InvalidOperationException("AI重复提交了相同的未修正结果，已停止重复请求以避免无效用量。" + hint);
-                correctionFeedback = hint; progress?.Invoke("正在修正操作方案…");
+                correctionFeedback = hint;
             }
             GatewayReply result;
             while (true)
@@ -163,11 +176,12 @@ public sealed class GatewayPlanner : IPlanner
                 if (correctionFeedback is not null)
                     context += "\n上轮提案尚未执行。以下是本地验证反馈数据，请据此修正并继续原任务，不得跳过验证或声称已完成：" + System.Text.Json.JsonSerializer.Serialize(correctionFeedback);
                 if (input.WorkToolsAvailable) context += "\n" + ((_tools as INativeLocalToolRuntime)?.WorkContext ?? "");
-                progress?.Invoke("正在规划下一步…");
+                ReportActivity(correctionFeedback is not null ? "正在等待模型修正方案…" :
+                    history.Count > 0 ? "正在等待模型处理工具结果…" : GatewayStreaming.Describe("connecting"));
                 try
                 {
                     result = await _client.PlanAsync(input with { Conversation = context, LookConfiguration = _looks?.Invoke() ?? input.LookConfiguration,
-                        DockItemIds = _dockIds?.Invoke() ?? input.DockItemIds, ToolHistory = history.Count == 0 ? null : [.. history] }, timeout.Token, progress);
+                        DockItemIds = _dockIds?.Invoke() ?? input.DockItemIds, ToolHistory = history.Count == 0 ? null : [.. history] }, timeout.Token, progress is null ? null : ModelActivity);
                 }
                 catch (System.Net.Http.HttpRequestException error) when (ConnectionRefused(error))
                 { throw new InvalidOperationException("请先登陆", error); }
@@ -222,7 +236,7 @@ public sealed class GatewayPlanner : IPlanner
                 foreach (var call in calls)
                 {
                     timeout.Token.ThrowIfCancellationRequested();
-                    progress?.Invoke(ToolActivity(call.Name));
+                    if (!outputs.Any(value => !value.Success)) ReportActivity(ToolActivity(call.Name));
                     // Hold the failed batch; correction and observation use a later turn.
                     var output = outputs.Any(value => !value.Success)
                         ? new LocalToolResult(call.Id, false, "前一个工具失败，本工具未执行。", FailureKind: outputs.Any(value => ToolFailurePolicy.IsRecoverable(value.FailureKind)) ? "not_executed" : null)
@@ -276,9 +290,12 @@ public sealed class GatewayPlanner : IPlanner
     private static string ToolActivity(string name) => name switch
     {
         "read_file" => "正在读取文件…",
-        "write_file" or "edit_file" => "正在修改文件…",
-        "list_files" or "search_files" => "正在查找文件…",
-        "run_shell" or "poll_shell" => "正在执行命令…",
+        "write_file" => "正在写入文件…",
+        "edit_file" => "正在修改文件…",
+        "list_files" => "正在读取目录…",
+        "search_files" => "正在查找文件…",
+        "run_shell" => "正在执行命令…",
+        "poll_shell" => "正在等待命令结果…",
         "fetch_url" => "正在读取网页…",
         "browser_open" or "browser_navigate" => "正在打开网页…",
         "browser_inspect" or "browser_restore" => "正在查看网页…",
@@ -301,7 +318,14 @@ public sealed class GatewayPlanner : IPlanner
         "analyze_wallpaper" => "正在检查桌面布局…",
         "read_recent_apps" => "正在读取最近使用的软件…",
         "pin_recent_apps" => "正在调整底栏…",
-        "read_taskbar_state" or "set_taskbar_autohide" => "正在调整任务栏…",
+        "read_taskbar_state" => "正在读取任务栏状态…",
+        "set_taskbar_autohide" => "正在调整任务栏…",
+        "read_office" => "正在读取文档…",
+        "create_office" => "正在创建文档…",
+        "edit_office" => "正在修改文档…",
+        "export_artifact" => "正在导出文件…",
+        "inspect_artifact" or "list_artifacts" => "正在检查成果文件…",
+        "inspect_operation" => "正在检查操作结果…",
         "task_progress" => "正在读取任务进度…",
         _ => "正在执行当前操作…"
     };
