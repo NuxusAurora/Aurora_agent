@@ -17,7 +17,7 @@ public partial class MainWindow
     {
         var pro = HasProSizing && _historyExpanded;
         var width = WindowClientArea.ActualWidth > 0 ? WindowClientArea.ActualWidth : Width;
-        var sidebar = pro && width >= 842; // Preserve the existing chat width beside the 122px throttle rail.
+        var sidebar = pro && width >= 918; // Preserve the existing chat width beside the 198px throttle console.
         SidebarColumn.Width = new(sidebar ? 284 : 0);
         ProSidebar.Visibility = sidebar ? Visibility.Visible : Visibility.Collapsed;
         VariantPicker.Width = pro ? 380 : double.NaN;
