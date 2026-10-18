@@ -1,5 +1,7 @@
 # 运行说明
 
+- 审批等待不再显示命令正在执行；确认窗口保持位于主窗口之上。2.0.17 修复与 `scripts/validate-approval-candidate.ps1` 入口见[确认窗口与状态](docs/one-click-approval-verification.md#2026-10-18-确认窗口遮挡与等待状态2017)。
+
 - 本机外部控制接口默认关闭；启用位置、完整能力发现、鉴权、任务/取消及 Python 客户端见[本机控制 API](docs/control-api.md)。独立候选专项为 `scripts/validate-control-api-candidate.ps1`，WPF 探针为 `--control-api-smoke <独立目录>`。
 
 - 安装备份摘要跨PowerShell兼容及`BackupRetentionCompatibilityChecks.ps1`入口见[备份摘要兼容](docs/update-pipeline-verification.md#跨powershell备份摘要兼容2026-10-18)。单独执行保留清理时必须持有`AuroraDeploymentBackups/.candidate.lock`。

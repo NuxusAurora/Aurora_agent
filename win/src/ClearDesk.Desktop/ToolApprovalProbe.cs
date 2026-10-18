@@ -1,7 +1,9 @@
 using System.IO;
 using System.Text.Json;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -12,6 +14,15 @@ namespace ClearDesk.Desktop;
 
 internal static class ToolApprovalProbe
 {
+    [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr window, uint command);
+    private static bool Above(Window higher, Window lower)
+    {
+        var expected = new WindowInteropHelper(higher).Handle;
+        var current = GetWindow(new WindowInteropHelper(lower).Handle, 3);
+        for (var count = 0; current != IntPtr.Zero && count < 1000; count++, current = GetWindow(current, 3))
+            if (current == expected) return true;
+        return false;
+    }
     private sealed class External : IExternalActions
     {
         public Task<string> ExecuteAsync(DesktopAction action, DesktopState state, ScreenArea screen, CancellationToken cancellation)
@@ -80,12 +91,20 @@ internal static class ToolApprovalProbe
             Check(!scriptResult.Success && scriptResult.FailureKind == "denied" &&
                 unassessed is { RiskLevel: ToolRiskLevel.Unassessed } && unassessed.Details.Contains("node render-check.js"),
                 "packaged script execution remains manual and carries unassessed classification");
+            main.Topmost = true;
             dialog = new(unassessed!, default); dialog.Show(); await dialog.Dispatcher.InvokeAsync(dialog.UpdateLayout, DispatcherPriority.Render);
+            Check(ReferenceEquals(dialog.Owner, main), "pending confirmation stays owned by the main window instead of disappearing behind it");
+            Check(dialog.Topmost && GetWindow(new WindowInteropHelper(dialog).Handle, 4) == new WindowInteropHelper(main).Handle,
+                "confirmation retains the native owner and topmost level of a pinned main window");
             Check(dialog.ScopeNote.Text.StartsWith("需要确认：") && !dialog.ScopeNote.Text.Contains("重大风险") &&
                 dialog.ScopeNote.Text.Contains("仅允许这一次") && dialog.DenyButton.IsKeyboardFocused,
                 "unassessed script confirmation names uncertainty and defaults to denial");
+            main.Activate(); await main.Dispatcher.InvokeAsync(main.UpdateLayout, DispatcherPriority.Render);
+            Check(Above(dialog, main), "reactivating the main window cannot cover a pending confirmation");
+            main.Topmost = false; await main.Dispatcher.InvokeAsync(main.UpdateLayout, DispatcherPriority.Render);
+            Check(!dialog.Topmost && Above(dialog, main), "confirmation follows unpinning while remaining above its owner");
             Capture(dialog, "script-confirmation");
-            dialog.Close(); Check(!await dialog.Result, "closing unassessed confirmation grants no permission");
+            dialog.Close(); main.Topmost = false; Check(!await dialog.Result, "closing unassessed confirmation grants no permission");
             using (var scriptCancel = new CancellationTokenSource())
             {
                 dialog = new(unassessed!, scriptCancel.Token); dialog.Show(); scriptCancel.Cancel();

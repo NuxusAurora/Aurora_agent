@@ -11,6 +11,12 @@ internal partial class ToolApprovalWindow : Window
     internal ToolApprovalWindow(ToolApproval approval, CancellationToken cancellation)
     {
         InitializeComponent(); OperationLabel.Text = Label(approval.Tool);
+        if (Application.Current.MainWindow is { IsVisible: true } owner && !ReferenceEquals(owner, this))
+        {
+            Owner = owner;
+            WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            SetBinding(TopmostProperty, new System.Windows.Data.Binding(nameof(Topmost)) { Source = owner });
+        }
         Height = Math.Min(580, Math.Max(360, SystemParameters.WorkArea.Height - 32));
         Width = Math.Min(520, Math.Max(420, SystemParameters.WorkArea.Width - 32));
         OriginalRequest.Text = approval.UserRequest; Details.Text = approval.Details;

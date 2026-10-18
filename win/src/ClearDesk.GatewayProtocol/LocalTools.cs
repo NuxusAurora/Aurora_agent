@@ -12,9 +12,13 @@ public sealed record LocalToolTurn(LocalToolCall[] Calls, LocalToolResult[] Resu
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ProviderContinuation = null);
 
 // The API contract owns no processes, approvals, credentials or desktop state.
+public enum LocalToolStage { Waiting, Preparing, AwaitingApproval, Executing }
+
 public interface ILocalToolRuntime
 {
     Task<LocalToolResult> ExecuteAsync(string userRequest, LocalToolCall call, CancellationToken cancellation);
+    Task<LocalToolResult> ExecuteAsync(string userRequest, LocalToolCall call, CancellationToken cancellation, Action<LocalToolStage>? progress)
+        => ExecuteAsync(userRequest, call, cancellation);
 }
 
 public static class LocalTools

@@ -240,11 +240,17 @@ public sealed class GatewayPlanner : IPlanner
                 foreach (var call in calls)
                 {
                     timeout.Token.ThrowIfCancellationRequested();
-                    if (!outputs.Any(value => !value.Success)) ReportActivity(ToolActivity(call.Name));
+                    if (!outputs.Any(value => !value.Success)) ReportActivity(call.Name == "run_shell" ? "正在准备命令…" : ToolActivity(call.Name));
                     // Hold the failed batch; correction and observation use a later turn.
                     var output = outputs.Any(value => !value.Success)
                         ? new LocalToolResult(call.Id, false, "前一个工具失败，本工具未执行。", FailureKind: outputs.Any(value => ToolFailurePolicy.IsRecoverable(value.FailureKind)) ? "not_executed" : null)
-                        : await ExecuteTrackedAsync(request, call, timeout.Token);
+                        : await ExecuteTrackedAsync(request, call, timeout.Token, stage => ReportActivity(stage switch
+                        {
+                            LocalToolStage.Waiting => "正在等待其他操作…",
+                            LocalToolStage.Preparing => "正在检查操作…",
+                            LocalToolStage.AwaitingApproval => "等待你确认操作…",
+                            _ => ToolActivity(call.Name)
+                        }));
                     if (output.Id != call.Id) throw new InvalidDataException("本机工具返回了不匹配的身份。");
                     outputs.Add(output);
                     if (output.Success) stalledCorrections.Clear();
@@ -341,14 +347,14 @@ public sealed class GatewayPlanner : IPlanner
             uncertainOffice.Call.Name, uncertainOffice.Call.Id, uncertainOffice.Call.Instruction, call.Name, call.Instruction) == true;
         return observation;
     }
-    private async Task<LocalToolResult> ExecuteTrackedAsync(string request, LocalToolCall call, CancellationToken cancellation)
+    private async Task<LocalToolResult> ExecuteTrackedAsync(string request, LocalToolCall call, CancellationToken cancellation, Action<LocalToolStage>? progress = null)
     {
         var observation = IsFreshObservation(call);
         if (_tasks.Current?.NeedsObservation == true && !observation && call.Name is not ("task_progress" or "list_artifacts"))
             throw new InvalidOperationException("中断后必须先重新观测目标状态，未重放或执行修改。");
         _tasks.Before(call with { Id = _runId + "_" + call.Id }); // Persistence failure prevents tool execution.
         var arguments = call.Name == "task_progress" ? NativeToolCatalog.Arguments(call) : default;
-        var result = call.Name == "task_progress" ? new LocalToolResult(call.Id, true, _tasks.ReadSteps(arguments.GetProperty("start_index").GetInt32(), arguments.GetProperty("count").GetInt32())) : await _tools!.ExecuteAsync(request, call, cancellation);
+        var result = call.Name == "task_progress" ? new LocalToolResult(call.Id, true, _tasks.ReadSteps(arguments.GetProperty("start_index").GetInt32(), arguments.GetProperty("count").GetInt32())) : await _tools!.ExecuteAsync(request, call, cancellation, progress);
         if (result.Id != call.Id) throw new InvalidDataException("本机工具返回了不匹配的身份。");
         var summary = ToolOutcomeSummary.Describe(call, result);
         if (!ToolFailurePolicy.IsRecoverable(result.FailureKind) && summary.Length != 0) _toolOutcomes.Add(summary);

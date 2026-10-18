@@ -88,13 +88,19 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
             { Timeout = TimeSpan.FromSeconds(30) };
     }
     public async Task<LocalToolResult> ExecuteAsync(string userRequest, LocalToolCall call, CancellationToken cancellation)
+        => await ExecuteAsync(userRequest, call, cancellation, null);
+    public async Task<LocalToolResult> ExecuteAsync(string userRequest, LocalToolCall call, CancellationToken cancellation, Action<LocalToolStage>? progress)
     {
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellation, _closing.Token);
         var token = lifetime.Token;
+        token.ThrowIfCancellationRequested();
+        progress?.Invoke(LocalToolStage.Waiting);
         await _execution.WaitAsync(token);
         var executionStarted = false;
         try
         {
+            token.ThrowIfCancellationRequested();
+            progress?.Invoke(LocalToolStage.Preparing);
             LocalTools.ValidateCalls([call]); NativeToolCatalog.ValidateMode([call], true, DesktopCreationAvailable, BrowserToolsAvailable, VisualToolsAvailable, organization: DesktopOrganizationAvailable, work: _workEnabled);
             if (string.IsNullOrWhiteSpace(userRequest)) throw new ArgumentException("工具缺少原始用户请求。");
             var arguments = NativeToolCatalog.Arguments(call);
@@ -118,9 +124,15 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
                     ? await ShellRiskInspection.InspectAsync(path!, arguments.GetProperty("script").GetString()!, token)
                     : new ToolRiskAssessment(ToolApprovalPolicy.SevereRisk(call.Name, details, path));
                 var operation = new ToolApproval(userRequest, call.Name, details, risk.Message, _approvalContext) { RiskLevel = risk.Level };
+                Task<bool> Confirm(ToolApproval value, CancellationToken pending)
+                {
+                    pending.ThrowIfCancellationRequested();
+                    progress?.Invoke(LocalToolStage.AwaitingApproval);
+                    return _approve!(value, pending);
+                }
                 var allowed = _approvalPolicy is not null
-                    ? await _approvalPolicy.ApproveAsync(operation, needsApproval, _approve, token)
-                    : _approve is not null && await _approve(operation, token);
+                    ? await _approvalPolicy.ApproveAsync(operation, needsApproval, _approve is null ? null : Confirm, token)
+                    : _approve is not null && await Confirm(operation, token);
                 if (!allowed)
                     return new(call.Id, false, "用户未批准本次Aurora工具操作，未执行。后续工具和组件修改已停止。", FailureKind: "denied");
             }
@@ -134,6 +146,8 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
                 arguments = JsonSerializer.SerializeToElement(new { tab = arguments.GetProperty("tab").GetString(), element = arguments.GetProperty("element").GetString(), path });
             }
             executionStarted = true;
+            progress?.Invoke(LocalToolStage.Executing);
+            token.ThrowIfCancellationRequested();
             if (call.Name == "view_image")
             {
                 _recovery?.RecordIrreversible("看图请求：图片可能已上传网关和模型，无法撤回远程副作用");

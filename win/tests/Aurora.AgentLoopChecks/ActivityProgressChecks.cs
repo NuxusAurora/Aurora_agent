@@ -52,6 +52,16 @@ internal static class ActivityProgressChecks
         var next = new List<string>();
         await planner.PlanAsync("另一个请求", DesktopState.Initial, new(0, 0, 1600, 1000), default, next.Add);
         check(next[0] == "正在等待模型回复…", "a new planner request starts without inherited continuation state");
+
+        using var stageHttp = new HttpClient(new Handler());
+        var stageProgress = new List<string>();
+        var stageRuntime = new Runtime { ReportStages = true };
+        var stagePlanner = new GatewayPlanner(new(stageHttp, new("https://fixture.invalid/"), "fixture"),
+            Path.Combine(root, "approval-activity"), () => AgentVariant.Light, tools: stageRuntime);
+        await stagePlanner.PlanAsync("读取文件", DesktopState.Initial, new(0, 0, 1600, 1000), default, stageProgress.Add);
+        check(stageProgress.Contains("正在等待其他操作…") && stageProgress.Contains("正在检查操作…") && stageProgress.Contains("等待你确认操作…") &&
+            stageProgress.IndexOf("等待你确认操作…") < stageProgress.LastIndexOf("正在读取文件…"),
+            "planner forwards runtime approval waits and resumes the actual tool activity afterwards");
     }
 
     private static string Wire(GatewayReply reply)
@@ -80,7 +90,14 @@ internal static class ActivityProgressChecks
     private sealed class Runtime : INativeLocalToolRuntime
     {
         public int Calls;
+        public bool ReportStages;
         public bool RecoverableErrorsAvailable => true;
+        public Task<LocalToolResult> ExecuteAsync(string request, LocalToolCall call, CancellationToken cancellation, Action<LocalToolStage>? progress)
+        {
+            if (ReportStages)
+                foreach (var stage in new[] { LocalToolStage.Waiting, LocalToolStage.Preparing, LocalToolStage.AwaitingApproval, LocalToolStage.Executing }) progress?.Invoke(stage);
+            return ExecuteAsync(request, call, cancellation);
+        }
         public Task<LocalToolResult> ExecuteAsync(string request, LocalToolCall call, CancellationToken cancellation)
         { Calls++; return Task.FromResult(new LocalToolResult(call.Id, true, "PRIVATE file content")); }
         public Task<IAsyncDisposable> OpenRequestAsync(CancellationToken cancellation)

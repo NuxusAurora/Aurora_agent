@@ -111,6 +111,7 @@ Check(!Directory.EnumerateFiles(runtime.Workspace, ".aurora-*.tmp", SearchOption
 await WallpaperChecks.Run(root, Check);
 await OrganizationChecks.Run(root, Check);
 await OneClickApprovalChecks.Run(root, Check);
+await ToolActivityChecks.Run(root, Check);
 await ShellRiskRegressionChecks.Run(root, Check);
 await ProjectWorkspaceChecks.Run(root, Check);
 File.WriteAllText(Path.Combine(root, "checks.json"), JsonSerializer.Serialize(new { passed = checks.Count, checks, codex_called = false }, new JsonSerializerOptions { WriteIndented = true }));
