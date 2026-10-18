@@ -7,7 +7,7 @@ internal static class ShellRiskInspection
 {
     // Parse source as data. Only closed classifications cross back from the
     // isolated parser; neither parser output nor original source is invoked.
-    internal static async Task<string> InspectAsync(string directory, string script, CancellationToken cancellation)
+    internal static async Task<ToolRiskAssessment> InspectAsync(string directory, string script, CancellationToken cancellation)
     {
         string kind;
         try
@@ -29,12 +29,12 @@ internal static class ShellRiskInspection
         }
         return kind switch
         {
-            "transparent" => "",
-            "disk" => "可能破坏磁盘、分区、启动配置或备份，造成大量数据丢失或系统无法启动。",
-            "delete" => "删除操作可能不可恢复；批量、递归或目标不明的删除可能造成大量数据丢失。",
-            "system" => "可能修改系统、安全保护或关键权限，导致计算机受损或失去保护。",
-            "execution" => "命令会执行其他程序、脚本或动态内容，无法排除重大破坏风险，请核对完整命令。",
-            _ => "命令包含无法确定的程序、调用或操作目标，请核对完整命令后单次确认。"
+            "transparent" => new(""),
+            "disk" => new("可能破坏磁盘、分区、启动配置或备份，造成大量数据丢失或系统无法启动。"),
+            "delete" => new("删除操作可能不可恢复；批量、递归或目标不明的删除可能造成大量数据丢失。"),
+            "system" => new("可能修改系统、安全保护或关键权限，导致计算机受损或失去保护。"),
+            "execution" => new("将运行程序、脚本或动态内容，具体行为尚未核验。", ToolRiskLevel.Unassessed),
+            _ => new("无法确定命令行为或操作目标，请核对完整内容。", ToolRiskLevel.Unassessed)
         };
     }
 }

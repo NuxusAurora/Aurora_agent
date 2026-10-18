@@ -15,7 +15,8 @@ internal partial class ToolApprovalWindow : Window
         Width = Math.Min(520, Math.Max(420, SystemParameters.WorkArea.Width - 32));
         OriginalRequest.Text = approval.UserRequest; Details.Text = approval.Details;
         if (approval.Tool == "run_shell") ScopeNote.Text = "命令以你的 Windows 账户运行，可影响工作区外的文件和系统；不会自动提权。仅允许这一次。";
-        if (approval.Risk.Length > 0) ScopeNote.Text = "重大风险：" + approval.Risk + " 仅允许这一次；关闭窗口将拒绝操作。";
+        if (approval.Risk.Length > 0) ScopeNote.Text = (approval.RiskLevel == ToolRiskLevel.Unassessed ? "需要确认：" : "重大风险：") +
+            approval.Risk + " 仅允许这一次；关闭窗口将拒绝操作。";
         Loaded += (_, _) => DenyButton.Focus(); // Enter never silently grants permission.
         Closed += (_, _) => { _registration.Dispose(); _result.TrySetResult(false); Details.Clear(); OriginalRequest.Clear(); };
         _registration = cancellation.Register(() => Dispatcher.BeginInvoke(() => { _result.TrySetCanceled(cancellation); Close(); }));

@@ -3,7 +3,15 @@ using ClearDesk.GatewayProtocol;
 
 namespace Aurora.Tools;
 
-public sealed record ToolApproval(string UserRequest, string Tool, string Details, string Risk = "", string? Context = null);
+// Unassessed still requires a manual decision; it does not mean safe.
+public enum ToolRiskLevel { Severe, Unassessed }
+
+internal readonly record struct ToolRiskAssessment(string Message, ToolRiskLevel Level = ToolRiskLevel.Severe);
+
+public sealed record ToolApproval(string UserRequest, string Tool, string Details, string Risk = "", string? Context = null)
+{
+    public ToolRiskLevel RiskLevel { get; init; } = ToolRiskLevel.Severe;
+}
 
 public sealed record ImageInformation(int Width, int Height, string Format);
 // The platform owns actual decoding and OS wallpaper changes; tools own file/network policy.

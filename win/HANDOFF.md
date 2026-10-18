@@ -1,5 +1,7 @@
 # Handoff
 
+- 2026-10-18 截图中的node脚本执行改为“需要确认”，与已识别的“重大风险”分开标注；两类继续单次人工确认。Windows 2.0.15实现、回归与交付见[脚本确认风险标注](docs/one-click-approval-verification.md#2026-10-18-脚本确认风险标注)。
+
 - 2026-10-18 PowerShell普通命令误报复查：2.0.14改为按实际命令/参数分类，修复文本、路径和跨调用参数误判；危险及未知调用继续确认。222项回归、边界审查与本机交付见[Shell误报复查](docs/one-click-approval-verification.md#2026-10-18-普通powershell误报复查)。
 
 - 2026-10-18 修复Format-Table/Format-List等普通输出命令的磁盘重大风险误报，危险操作保留单次确认；Windows 2.0.13验证与本机交付见[Format误报修复](docs/one-click-approval-verification.md#2026-10-18-format输出命令误报修复)。

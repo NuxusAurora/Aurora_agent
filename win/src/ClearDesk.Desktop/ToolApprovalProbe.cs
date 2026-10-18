@@ -72,6 +72,26 @@ internal static class ToolApprovalProbe
             var shell = await runtime.ExecuteAsync("读取脚本文件与格式化输出", new("shell", "run_shell",
                 JsonSerializer.Serialize(new { script = "Get-Content './read-only.ps1'; Get-Item . | Format-Wide Name", working_directory = "." })), default);
             Check(shell.Success && notices == 2, "packaged embedded shell parser treats file contents and output formatting as ordinary operations");
+            ToolApproval? unassessed = null;
+            using var scriptRuntime = new NativeToolRuntime(Path.Combine(output, "script-tools"),
+                (approval, _) => { unassessed = approval; return Task.FromResult(false); }, approvalPolicy: policy);
+            var scriptResult = await scriptRuntime.ExecuteAsync("检查 SVG 渲染", new("script", "run_shell",
+                JsonSerializer.Serialize(new { script = "node render-check.js", working_directory = "." })), default);
+            Check(!scriptResult.Success && scriptResult.FailureKind == "denied" &&
+                unassessed is { RiskLevel: ToolRiskLevel.Unassessed } && unassessed.Details.Contains("node render-check.js"),
+                "packaged script execution remains manual and carries unassessed classification");
+            dialog = new(unassessed!, default); dialog.Show(); await dialog.Dispatcher.InvokeAsync(dialog.UpdateLayout, DispatcherPriority.Render);
+            Check(dialog.ScopeNote.Text.StartsWith("需要确认：") && !dialog.ScopeNote.Text.Contains("重大风险") &&
+                dialog.ScopeNote.Text.Contains("仅允许这一次") && dialog.DenyButton.IsKeyboardFocused,
+                "unassessed script confirmation names uncertainty and defaults to denial");
+            Capture(dialog, "script-confirmation");
+            dialog.Close(); Check(!await dialog.Result, "closing unassessed confirmation grants no permission");
+            using (var scriptCancel = new CancellationTokenSource())
+            {
+                dialog = new(unassessed!, scriptCancel.Token); dialog.Show(); scriptCancel.Cancel();
+                try { await dialog.Result; Check(false, "script cancellation expected"); }
+                catch (OperationCanceledException) { Check(!dialog.IsVisible, "cancellation closes unassessed confirmation"); }
+            }
             var active = main.RunRequestAsync("等待"); await Task.Delay(80);
             main.MoreFunctions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); main.OneClickApproval.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); main.MoreFunctionsMenu.IsOpen = false;
             Check(!policy.Enabled && main.OneClickApproval.Content.ToString() == "一键批准：关", "approval can be disabled during an active request");

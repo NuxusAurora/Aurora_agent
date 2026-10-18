@@ -90,14 +90,33 @@ internal static class ShellRiskRegressionChecks
         {
             var original = "Set-Content './sentinel.txt' 'must not run'; " + script;
             var risk = await ShellRiskInspection.InspectAsync(tools.Workspace, original, default);
-            check(risk.Length > 0, "parser classifies dangerous or unresolved source without executing it: " + script);
+            check(risk.Message.Length > 0, "parser classifies dangerous or unresolved source without executing it: " + script);
             var before = approvals.Count;
-            var allowed = await policy.ApproveAsync(new("审批回归", "run_shell", original, risk), true,
+            var allowed = await policy.ApproveAsync(new("审批回归", "run_shell", original, risk.Message) { RiskLevel = risk.Level }, true,
                 (operation, _) => { approvals.Add(operation); return Task.FromResult(false); }, default);
             check(!allowed && approvals.Count == before + 1 &&
                 approvals.Last().Risk.Length > 0 && approvals.Last().Details.Contains(script) &&
                 !File.Exists(Path.Combine(tools.Workspace, "sentinel.txt")),
                 "dangerous, nested or unresolved shell requires approval before any command executes: " + script);
+        }
+        foreach (var script in new[] { "node render-check.js", "python render_check.py", "& './sample.ps1'", "Get-UnrecognizedThing", "Write-Output 'unterminated" })
+        {
+            var before = approvals.Count;
+            var original = "Set-Content './sentinel.txt' 'must not run'; " + script;
+            var result = await Run(original);
+            check(!result.Success && result.FailureKind == "denied" && approvals.Count == before + 1 &&
+                approvals.Last().RiskLevel == ToolRiskLevel.Unassessed &&
+                approvals.Last().Risk.Length > 0 && !approvals.Last().Risk.Contains("重大破坏") &&
+                approvals.Last().Details.Contains(original) && !File.Exists(Path.Combine(tools.Workspace, "sentinel.txt")),
+                "unassessed execution is labelled for review and still denied before any source runs: " + script);
+        }
+        foreach (var script in new[] { "Format-Volume -DriveLetter Z", "Remove-Item '*.txt' -Recurse", "Set-MpPreference -DisableRealtimeMonitoring $true", "node render-check.js; Clear-Disk -Number 999 -RemoveData" })
+        {
+            var before = approvals.Count;
+            var result = await Run(script);
+            check(!result.Success && approvals.Count == before + 1 && approvals.Last().Risk.Length > 0 &&
+                approvals.Last().RiskLevel == ToolRiskLevel.Severe,
+                "identified dangerous actions retain severe classification and manual denial: " + script);
         }
         policy.SetEnabled(false);
         var count = approvals.Count;
