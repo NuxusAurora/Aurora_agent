@@ -123,8 +123,11 @@ internal static class ThinkingThrottleProbe
             Check(main.Throttle.IsVisible && main.Throttle.SoundReady && bounds.Right <= main.WorkspaceLayout.ActualWidth && bounds.Bottom <= main.WorkspaceLayout.ActualHeight
                 && Math.Abs(main.Throttle.ActualHeight - main.WorkspaceLayout.ActualHeight + 6) < 1 && prefs.Gear == 3, "small Pro window restores the full-height rail, audio and held gear without clipping");
             Capture(main.ChatSurface, "pro-small");
+            main.Throttle.SelectGear(1); await Task.Delay(350);
             var hitsBeforeClose = main.Throttle.EngagementCount;
-            main.Throttle.SelectGear(4); main.Close(); await Task.Delay(100);
+            main.Throttle.BeginLeverDrag(main.Throttle.DetentY(1)); main.Throttle.DragLeverTo(main.Throttle.DetentY(4));
+            Check(prefs.Gear == 4, "a full stroke reaches forward four within the visible rail without dragging beyond the screen edge");
+            main.Throttle.EndLeverDrag(main.Throttle.DetentY(4)); main.Close(); await Task.Delay(100);
             Check(!main.Throttle.IsAnimating && !main.Throttle.SoundReady && main.GearFeedbackSpeed == 0 && new ThinkingPreferences(data).Gear == 4
                 && (!SystemParameters.ClientAreaAnimation || main.Throttle.EngagementCount == hitsBeforeClose), "closing before impact cancels pending sound/rendering and preserves the saved choice");
             File.WriteAllText(Path.Combine(output, "engagement-events.json"), JsonSerializer.Serialize(engagementEvents, new JsonSerializerOptions { WriteIndented = true }));

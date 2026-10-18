@@ -25,7 +25,7 @@ public partial class ThinkingThrottle : UserControl
     internal int SelectedGear => _selected;
     internal double DetentSpacing => Math.Max(1, (Gate.ActualHeight - 32) / 3);
     internal double DetentY(int gear) => 16 + DetentSpacing * (4 - gear);
-    private double DragTravel => Math.Max(38, DetentSpacing * 1.08);
+    private double DragTravel => Math.Max(38, DetentSpacing);
     internal static double DegreesPerSecond(int gear) => gear switch { 1 => 45, 2 => 90, 3 => 150, 4 => 240, _ => 0 };
     private bool Animate => SystemParameters.ClientAreaAnimation && IsLoaded;
     public ThinkingThrottle()
