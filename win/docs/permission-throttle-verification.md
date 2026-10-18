@@ -23,13 +23,15 @@ rtk proxy dotnet run --project win/tests/ClearDesk.GatewayChecks -c Release -- -
 rtk proxy powershell -NoProfile -File win/scripts/deliver-candidate.ps1 -Action Validate -CandidateDirectory <候选目录> -ValidationScript win/scripts/validate-permission-throttle-candidate.ps1
 ```
 
-专项验证器包含既有native-tools/connection/message和approval/control-api/thinking-throttle/typing-motion/input验收。新拉杆探针使用隔离数据，检查真实WPF帧、键盘换挡、任务启动/取消、转速、停泊、Light/Pro及小窗口布局，截图已目检。鼠标拖动由控件输入链实现，未声称人工实鼠验收。单文件探针关闭平板枚举仅作用于其独立测试进程。
+专项验证器包含既有native-tools/connection/message和approval/control-api/thinking-throttle/typing/input验收。新拉杆探针使用隔离数据，检查真实WPF帧、键盘换挡、任务启动/取消、转速、停泊、Light/Pro及小窗口布局，截图已目检。鼠标拖动由控件输入链实现，未声称人工实鼠验收。单文件探针关闭平板枚举仅作用于其独立测试进程。
 
 ## 当前证据与直接链复查
 
 证据保存主工作区 `win/artifacts/full-access-20261018/`。工作分支Release零警告错误；main合并后工具253项、AgentLoop159项、思考专项14项（包含HTTP回执）通过，Gateway既有全套464项通过；WPF拉杆14项、审批27项、键入/输入动效通过。危险样本只做策略分类，没有执行破坏命令。正式候选结果在交付时补入。
 
 正式候选首先发现Light输入在开合时偏移及三字短输入被挤成溢出，已通过底部锚定、缩窄Light拉杆和保留长输入自适应修正，消息开合/长输入/滚动检查通过。审批专项的外部读取夹具不能放在受保护的程序目录；验证器改为唯一临时目录运行并仅复制证据回来，27项单文件审批通过，没有放宽生产路径保护。
+
+打字动效正确入口为`--typing-smoke`，最初误用`--typing-motion-smoke`的退出结果作废；验证器已更正入口并检查每组结果文件、通过标记及退出码。正确单文件探针140项与关闭清理通过，证据为`singlefile-typing-real/typing-smoke.json`及`typing-close.json`。
 
 主代理已对直接diff/调用方复查：权限、偏好、视图和网关无反向依赖；保存失败不发布，关闭/取消/卸载释放渲染和等待，API无权限setter，管理员路由未被写入。解耦通过；供应商真实推理质量和鼠标手感仍需本人体验，技术/截图证据不等于主观手感验收。
 
