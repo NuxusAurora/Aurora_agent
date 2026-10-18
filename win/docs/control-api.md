@@ -111,3 +111,5 @@ Shell 仍按原合同接收完整 PowerShell 与工作目录；没有自动提�
 独立发布包统一验证：`scripts/deliver-candidate.ps1 -Action Validate -CandidateDirectory <候选> -ValidationScript scripts/validate-control-api-candidate.ps1`。该脚本串行运行原生工具/连接/消息基础检查，再执行 API、审批、项目、模式、结果链接、模式说明和更新专项，临时项目在程序目录外，证据返回候选批准目录。最终 main 检查、载荷摘要和正式安装结果将在实际完成后记录。
 
 首次候选的项目标题栏检查因屏幕截图被其他前台程序遮挡而失败，未批准安装；WorkWindowProbe 的原生边框截图已改为 PrintWindow 捕获目标 HWND，避免读取无关前台内容。修复后项目探针 61 项通过，保留首次失败回执并用新候选重新验证。另有失败回归复现连接 JSON 根节点损坏导致 Dispose 抛错，已增加类型检查，损坏文件不阻止释放实例锁，仍仅删除归属可核实的连接文件。
+
+专项脚本准备更新探针要求的 download-fixture.exe，并复用既有 .NET SHA256 实现，兼容当前缺少 Get-FileHash 的 PowerShell。菜单断言已包含“本机 API”；菜单/更新使用既有 `--update-smoke` 的 37 项无原生鼠标路径。原生鼠标专项曾因前台窗口遮挡而拒绝操作，未计为通过，也未绕过目标进程核验。没有修改生产鼠标/菜单手势逻辑。

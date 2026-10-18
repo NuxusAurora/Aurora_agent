@@ -114,8 +114,8 @@ internal static class MoreFunctionsProbe
             main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(400);
             main.MoreFunctions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await main.Dispatcher.InvokeAsync(main.UpdateLayout, DispatcherPriority.ApplicationIdle);
             Check(main.MoreFunctions.Content.ToString() == "更多功能" && main.MoreFunctions.IsVisible, "entry uses requested name and is visible");
-            Check(main.MoreFunctionsMenu.IsOpen && main.MoreFunctionsMenu.Items.OfType<MenuItem>().Select(item => item.Header.ToString()).SequenceEqual(new[] { "登录", "个性化", "窗口置顶", "恢复", "Light / Pro 区别", "更新", "重启", "退出Aurora" }) && main.OneClickApproval.IsVisible, "menu actions remain available and approval stays in composer");
-            Check(main.TokenSettings.IsEnabled && !main.RecoverySettings.IsEnabled && main.UpdateApplication.IsEnabled && main.RestartApplication.IsEnabled && main.CloseApplication.IsEnabled, "available and unavailable actions have accurate states");
+            Check(main.MoreFunctionsMenu.IsOpen && main.MoreFunctionsMenu.Items.OfType<MenuItem>().Select(item => item.Header.ToString()).SequenceEqual(new[] { "登录", "个性化", "窗口置顶", "恢复", "本机 API", "Light / Pro 区别", "更新", "重启", "退出Aurora" }) && main.OneClickApproval.IsVisible, "menu actions include local API while approval stays in composer");
+            Check(main.TokenSettings.IsEnabled && !main.RecoverySettings.IsEnabled && !main.ControlApiSettings.IsEnabled && main.UpdateApplication.IsEnabled && main.RestartApplication.IsEnabled && main.CloseApplication.IsEnabled, "unbound API and recovery stay unavailable while connected menu actions remain available");
             Capture(main.ChatSurface, "expanded"); Capture((FrameworkElement)VisualTreeHelper.GetChild(main.MoreFunctionsMenu, 0), "menu");
             foreach (var choice in new[] { main.LightVariant, main.ProVariant })
             {
