@@ -39,4 +39,10 @@ rtk proxy powershell -NoProfile -File win/scripts/deliver-candidate.ps1 -Action 
 
 ## 交付状态
 
-用户已明确授权发布配套网关并完成本机安装；客户端候选已全项验证，配套网关正在完成main复验及源码正常推送。尚未安装本机或部署服务器。
+源码已按main队列并入并正常推送`origin/main`至852c0f0。main上工具253项、AgentLoop159项、思考15项及模型路由27项通过；客户端源码142b4e2之后仅网关、验证器和文档变化，客户端同一候选按摘要验证并Stage复用，没有因服务器源码变化重新构建客户端。
+
+配套网关852c0f0已发布到`111.229.103.70`：`/opt/aurora-gateway/releases/aurora-gateway-upload-thinking-20261018-852c0f0-01a14f11`，部署退出0、health正常、现有数据摘要保持；受保护备份为`/var/backups/aurora-gateway/aurora-gateway-upload-thinking-20261018-852c0f0-01a14f11`，上一版09a4896保留。回执为`server-deployment.txt`。部署入口不改80/443，仍回环5284。
+
+正式本机已通过`install-client-candidate.ps1`安装并启动2.0.18+142b4e2，PID36348，正式路径`C:/Users/jacky/AppData/Local/Programs/Aurora/Aurora.exe`，窗口可见、响应正常；SHA-256为`A4A2C06EA55757102710A186E75497725993A2AC9E6C8E6BB81410EDC7116BAB`。完整备份及替换前后数据摘要一致，未覆盖账号/项目/聊天数据。完整备份`client-install-fee133e0545a4303bd92a48a17e54c42`，按策略仅保留最近两份；耗时40.36秒，回执为`local-install/local-install.json`及`backup-retention.json`。
+
+正式供应商实际输出质量、本人实鼠拖动手感未作为上述技术验收结论；已安装窗口/源码、协议、截图及渲染证据均有记录。任务工作区与缓存清理结果保存`cleanup.json`，不删除正式候选、交付载荷及必要证据。
