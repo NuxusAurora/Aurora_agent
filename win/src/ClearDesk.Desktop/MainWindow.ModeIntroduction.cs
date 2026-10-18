@@ -17,10 +17,10 @@ public partial class MainWindow
 
     private void ModeIntroduction_OnClick(object sender, RoutedEventArgs e) => ShowModeIntroduction();
 
-    private void ShowModeIntroduction()
+    private bool ShowModeIntroduction()
     {
-        if (_modeIntroductionWindow is not null) { _modeIntroductionWindow.Activate(); return; }
-        if (_messageClosed || !IsVisible) return;
+        if (_modeIntroductionWindow is not null) { _modeIntroductionWindow.Activate(); return false; }
+        if (_messageClosed || !IsVisible) return false;
         CompleteStartupMotion(false);
         _modeIntroductionWindow = new ModeIntroductionWindow { Owner = this };
         _modeIntroductionWindow.ContentRendered += (_, _) =>
@@ -31,5 +31,6 @@ public partial class MainWindow
         };
         try { _modeIntroductionWindow.ShowDialog(); }
         finally { _modeIntroductionWindow = null; }
+        return true;
     }
 }

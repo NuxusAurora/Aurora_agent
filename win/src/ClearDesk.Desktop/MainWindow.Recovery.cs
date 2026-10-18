@@ -18,10 +18,10 @@ public partial class MainWindow
         Closed += (_, _) => { _recoveryWindow?.Close(); _recovery = null; _reloadRecovery = null; };
     }
     private void Recovery_OnClick(object sender, RoutedEventArgs e) => OpenRecovery();
-    private void OpenRecovery()
+    private bool OpenRecovery(bool throwOnFailure = false)
     {
-        if (_recoveryWindow is not null) { _recoveryWindow.Activate(); return; }
-        if (IsBusy || AnyRequestRunning || _connectionWindow is not null || _recovery is null || _reloadRecovery is null) { ShowExternalError("请等当前操作结束后再打开恢复。"); return; }
+        if (_recoveryWindow is not null) { _recoveryWindow.Activate(); return false; }
+        if (IsBusy || AnyRequestRunning || _connectionWindow is not null || _recovery is null || _reloadRecovery is null) { ShowExternalError("请等当前操作结束后再打开恢复。"); return false; }
         try
         {
             var settings = GatewaySettings.Load(_recoveryDataRoot!);
@@ -35,7 +35,8 @@ public partial class MainWindow
                 // Finish the modal/Closing stack before shutting down and releasing the journal.
                 _ = Dispatcher.BeginInvoke(new Action(() => { if (_closeAfterRecovery) Close(); else if (shouldReload) _reloadRecovery?.Invoke(); }));
             }
+            return true;
         }
-        catch (Exception error) { ShowExternalError("无法打开恢复：" + error.Message); }
+        catch (Exception error) { if (throwOnFailure) throw; ShowExternalError("无法打开恢复：" + error.Message); return false; }
     }
 }

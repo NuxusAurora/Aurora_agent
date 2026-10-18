@@ -1,5 +1,7 @@
 # 运行说明
 
+- 本机外部控制接口默认关闭；启用位置、完整能力发现、鉴权、任务/取消及 Python 客户端见[本机控制 API](docs/control-api.md)。独立候选专项为 `scripts/validate-control-api-candidate.ps1`，WPF 探针为 `--control-api-smoke <独立目录>`。
+
 - 安装备份摘要跨PowerShell兼容及`BackupRetentionCompatibilityChecks.ps1`入口见[备份摘要兼容](docs/update-pipeline-verification.md#跨powershell备份摘要兼容2026-10-18)。单独执行保留清理时必须持有`AuroraDeploymentBackups/.candidate.lock`。
 
 - 头像右侧下载图标、静默版本检查与`--quick-update-smoke`入口见[快捷更新](docs/more-functions-verification.md#头像右侧快捷更新2026-10-18)；更新专项统一使用`scripts/validate-update-candidate.ps1`。

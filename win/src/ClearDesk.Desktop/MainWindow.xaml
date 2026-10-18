@@ -173,6 +173,7 @@
                 <MenuItem x:Name="PersonalizationSettings" Header="个性化" IsEnabled="False" Click="Personalization_OnClick"/>
                 <MenuItem x:Name="PinWindow" Header="窗口置顶" IsCheckable="True" Click="PinWindow_OnClick"/>
                 <MenuItem x:Name="RecoverySettings" Header="恢复" IsEnabled="False" Click="Recovery_OnClick"/>
+                <MenuItem x:Name="ControlApiSettings" Header="本机 API" IsEnabled="False" Click="ControlApi_OnClick"/>
                 <Separator/>
                 <MenuItem Header="Light / Pro 区别" Click="ModeIntroduction_OnClick"/>
                 <MenuItem x:Name="UpdateApplication" Header="更新" IsEnabled="False" Click="UpdateApplication_OnClick"/>

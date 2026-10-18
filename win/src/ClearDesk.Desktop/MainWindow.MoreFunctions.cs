@@ -110,10 +110,10 @@ public partial class MainWindow
     }
     private void UpdateApplication_OnClick(object sender, RoutedEventArgs e)
         => OpenUpdateWindow(null);
-    private void OpenUpdateWindow(ClientRelease? quickRelease)
+    private bool OpenUpdateWindow(ClientRelease? quickRelease, bool throwOnFailure = false)
     {
-        if (IsBusy || AnyRequestRunning || _connectionWindow is not null || _personalizationWindow is not null || _applicationActionPending || _createUpdateWindow is null || _messageClosed) return;
-        if (_updateWindow is not null) { _updateWindow.Activate(); return; }
+        if (IsBusy || AnyRequestRunning || _connectionWindow is not null || _personalizationWindow is not null || _applicationActionPending || _createUpdateWindow is null || _messageClosed) return false;
+        if (_updateWindow is not null) { _updateWindow.Activate(); return false; }
         UpdateWindow? opened = null;
         try
         {
@@ -123,8 +123,9 @@ public partial class MainWindow
             _updateWindow.Owner = this;
             RefreshMoreFunctions();
             _updateWindow.ShowDialog();
+            return true;
         }
-        catch (Exception error) { ShowExternalError("无法检查更新：" + error.Message); }
+        catch (Exception error) { if (throwOnFailure) throw; ShowExternalError("无法检查更新：" + error.Message); return false; }
         finally
         {
             if (opened is not null) opened.ReleaseChecked -= PublishUpdateAvailability;

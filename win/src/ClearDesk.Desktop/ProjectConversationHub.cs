@@ -10,7 +10,7 @@ internal sealed class ProjectConversationHub : IDisposable
     private readonly Func<ConversationSession, GatewaySettings?, ConversationServices> _create;
     private readonly DesktopController _controller;
     private readonly ScreenArea _screen;
-    private readonly SemaphoreSlim _desktopCommit = new(1);
+    private readonly DesktopOperationCoordinator _commits;
     private GatewaySettings? _settings;
     private bool _disposed;
     internal ProjectConversationStore Store { get; }
@@ -21,9 +21,9 @@ internal sealed class ProjectConversationHub : IDisposable
     internal event Action<ConversationSession?, SessionChange>? Changed;
 
     internal ProjectConversationHub(string dataRoot, string defaultDirectory, DesktopController controller, ScreenArea screen,
-        GatewaySettings? settings, Func<ConversationSession, GatewaySettings?, ConversationServices> create)
+        GatewaySettings? settings, Func<ConversationSession, GatewaySettings?, ConversationServices> create, DesktopOperationCoordinator? commits = null)
     {
-        Store = new(dataRoot); _controller = controller; _screen = screen; _settings = settings; _create = create;
+        Store = new(dataRoot); _controller = controller; _screen = screen; _settings = settings; _create = create; _commits = commits ?? new(controller);
         if (Store.Projects.Count == 0)
         {
             if (Store.Warning.Length != 0) throw new IOException(Store.Warning + "未自动创建或覆盖项目。");
@@ -60,9 +60,7 @@ internal sealed class ProjectConversationHub : IDisposable
     { if (!_disposed) Changed?.Invoke(session, change); }
     private async Task<ExecutionReport> ExecuteAsync(ActionPlan plan, int revision, CancellationToken cancellation, string request, Action<string> progress)
     {
-        await _desktopCommit.WaitAsync(cancellation);
-        try { return await _controller.ExecuteAsync(plan, revision, cancellation, request, progress); }
-        finally { _desktopCommit.Release(); }
+        return await _commits.ExecuteAsync(plan, revision, cancellation, request, progress);
     }
     internal void Select(string id)
     {
@@ -81,6 +79,15 @@ internal sealed class ProjectConversationHub : IDisposable
     internal void AddProject(string directory)
     {
         var project = Store.AddProject(directory); NewChat(project.Id);
+    }
+    internal ProjectFolder AddBackgroundProject(string directory)
+    {
+        var project = Store.AddProject(directory); Changed?.Invoke(null, SessionChange.Status); return project;
+    }
+    internal ConversationSession NewBackgroundChat(string projectId)
+    {
+        var session = Get(Store.AddChat(projectId, select: false).Id);
+        Changed?.Invoke(session, SessionChange.Status); return session;
     }
     internal void RenameChat(string id, string title)
     {

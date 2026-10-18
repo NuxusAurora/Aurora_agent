@@ -13,6 +13,8 @@ namespace ClearDesk.Desktop;
 public partial class MainWindow : Window
 {
     private readonly DesktopController _controller;
+    private readonly DesktopOperationCoordinator _desktopOperations;
+    internal DesktopOperationCoordinator DesktopOperations => _desktopOperations;
     private readonly WidgetHost _host;
     private IPlanner _planner;
     private readonly ScreenArea _screen;
@@ -28,6 +30,7 @@ public partial class MainWindow : Window
     public MainWindow(DesktopController controller, WidgetHost host, IPlanner planner, ScreenArea screen, string warning, AgentVariantPreferences? variants = null, ChatHistoryStore? history = null)
     {
         InitializeComponent(); _controller = controller; _host = host; _planner = planner; _screen = screen;
+        _desktopOperations = new(controller);
         SourceInitialized += (_, _) => NativeWindowTheme.Apply(this);
         // Allocate the native surface once. The visible panel grows inside it.
         Height = Math.Max(44, Math.Min(440, screen.Height - 48));
@@ -46,6 +49,7 @@ public partial class MainWindow : Window
         Closed += (_, _) => { CloseMessageExpansion(); ResetMark(); };
         Closing += (_, args) =>
         {
+            if (BeginControlApiClose(args)) return;
             if (_projectHub is not null)
             {
                 if (_projectHub.AnyBusy && !_closingProjectSessions) { args.Cancel = true; _ = CloseProjectSessionsAsync(); return; }
@@ -74,22 +78,24 @@ public partial class MainWindow : Window
         CompleteStartupMotion(false);
         DismissStartupWelcome();
         text = text.Trim();
+        var externalRequest = text.StartsWith(GatewayPlanner.ExternalRequestPrefix, StringComparison.Ordinal);
+        void ClearInput() { if (!externalRequest) Request.Clear(); }
         if (text.Length == 0) return (null, null);
         if (_recoveryOpen) { ShowExternalError("请先关闭恢复窗口，再执行新的操作。"); return (null, null); }
         if (text is "恢复全部" or "恢复所有修改" or "恢复Aurora的修改" or "恢复 Aurora 的修改") { Request.Clear(); OpenRecovery(); return (null, null); }
-        if (recordUser) RecordChat("你", text);
+        if (recordUser) RecordChat(externalRequest ? "外部 API" : "你", text);
         if (_request is not null)
         {
             if (text is "任务状态" or "查看任务") { Request.Clear(); ShowFeedback(_planner.TaskStatus); }
             else if (text is "暂停" or "暂停任务") { _queuedSteering.Clear(); Request.Clear(); try { _planner.PauseTask(); } catch (Exception error) { ShowExternalError(error.Message); } finally { _request.Cancel(); } Status.Text = "正在暂停…"; }
             else if (text is "取消" or "停止" or "算了" or "取消任务") { _queuedSteering.Clear(); Request.Clear(); try { _planner.CancelTask(); } catch (Exception error) { ShowExternalError(error.Message); } finally { _request.Cancel(); } Status.Text = "正在停止…"; }
-            else { Request.Clear();
+            else { ClearInput();
                 if (_newWorkTask || text.StartsWith("新任务：", StringComparison.Ordinal)) { _queuedSteering.Clear(); _queuedSteering.Add(text.StartsWith("新任务：", StringComparison.Ordinal) ? text : "新任务：" + text); _newWorkTask = false; }
                 else _queuedSteering.Add(text);
                 _request.Cancel(); ShowActivity("正在按新要求调整方向…"); }
             return (null, null);
         }
-        Request.Clear();
+        ClearInput();
         if (text is "新对话" or "开始新对话") _newWorkTask = true;
         if (recordUser && !IsTaskCommand(text) && !text.StartsWith("补充任务：", StringComparison.Ordinal))
         {
@@ -121,7 +127,7 @@ public partial class MainWindow : Window
             Status.Text = "正在调整…";
             ShowActivity("正在调整桌面…");
             _planner.PrepareExecution(text);
-            var report = await _controller.ExecuteAsync(plan, snapshot.Revision, request.Token, text, kind =>
+            var report = await _desktopOperations.ExecuteAsync(plan, snapshot.Revision, request.Token, text, kind =>
             { if (!request.IsCancellationRequested && !_closeAfterRequest) ShowActivity(DesktopActivity(kind)); });
             _planner.ReportExecution(text, report.Success, WithToolResults(report.Message));
             Result.Text = report.Success && plan.Actions.Any(action => action.Kind == "apply_template") ?

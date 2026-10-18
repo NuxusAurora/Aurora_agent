@@ -36,11 +36,11 @@ public sealed class ProjectConversationStore
         Commit(_catalog with { Projects = [.. _catalog.Projects, project] });
         return project;
     }
-    public ProjectChat AddChat(string projectId, string? discardId = null)
+    public ProjectChat AddChat(string projectId, string? discardId = null, bool select = true)
     {
         if (!_catalog.Projects.Any(project => project.Id == projectId)) throw new ArgumentException("项目不存在。");
         var chat = new ProjectChat(Guid.NewGuid().ToString("N"), projectId, "新对话");
-        Commit(_catalog with { Chats = [.. _catalog.Chats.Where(chat => chat.Id != discardId), chat], SelectedChat = chat.Id });
+        Commit(_catalog with { Chats = [.. _catalog.Chats.Where(chat => chat.Id != discardId), chat], SelectedChat = select ? chat.Id : _catalog.SelectedChat });
         return chat;
     }
     public void Select(string id, string? discardId = null)

@@ -5,6 +5,7 @@ public partial class MainWindow
     private readonly List<string> _queuedSteering = [];
     private ChatMessage? _activityMessage;
     internal string CurrentActivity => _activityMessage?.Text ?? "";
+    internal event Action<string>? ExternalActivity;
     private static string DesktopActivity(string kind) => kind switch
     {
         "open_website" => "正在打开网页…",
@@ -33,6 +34,7 @@ public partial class MainWindow
         // One transient row; no token-by-token transcript or model reasoning persistence.
         ShowFeedback(text);
         QueueMessageRefresh();
+        ExternalActivity?.Invoke(text);
     }
     private void EndActivity()
     {

@@ -50,6 +50,8 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
         if (!ToolPaths.Inside(Path.GetFullPath(path), Path.GetFullPath(workspace))) throw new UnauthorizedAccessException("工具产物必须保存在Aurora工作区。");
         ToolPaths.CheckLinks(path);
     }
+    public static string ValidateFilePath(string dataRoot, IEnumerable<string> protectedRoots, string? workspace, string path)
+        => new ToolPaths(dataRoot, protectedRoots, workspace).Resolve(path);
     public async Task<IAsyncDisposable> OpenRequestAsync(CancellationToken cancellation)
     {
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(cancellation, _closing.Token);

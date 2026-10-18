@@ -56,6 +56,8 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (e.Args is ["--control-api-smoke", var apiOutput])
+        { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = ControlApiProbe.RunAsync(Path.GetFullPath(apiOutput)); return; }
         if (e.Args is ["--quick-update-smoke", var quickUpdateOutput])
         { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = QuickUpdateProbe.RunAsync(Path.GetFullPath(quickUpdateOutput)); return; }
         if (e.Args is ["--result-links-smoke", var linksOutput])
@@ -172,7 +174,7 @@ public partial class App : Application
                     tools = new(modeRoot, ApproveToolAsync, light ? new IsolatedDesktopTools(Path.Combine(modeRoot, "agent-workspace")) : null,
                         ToolProtectedRoots().Append(dataRoot), wallpaper: light ? wallpaper : null, recovery: _recovery, browser: light ? _browserTools : null,
                         organization: light ? new DesktopOrganizationTools(entries, _looks, Dispatcher, _recovery) : null,
-                        work: light ? null : workFiles, approvalPolicy: _toolApprovalPolicy);
+                        work: light ? null : workFiles, approvalPolicy: _toolApprovalPolicy, executionGate: _conversationTools);
                     _modeTools.Add(mode, tools);
                 }
                 return new GatewayPlanner(new(_gatewayHttp, gateway.Endpoint, gateway.Token), modeRoot,
@@ -268,8 +270,9 @@ public partial class App : Application
                     }
                     catch { tools.Dispose(); throw; }
                 }
-                _projectConversations = new(proRoot, ClearDesk.Desktop.MainWindow.DefaultProjectFolder, controller, screen, startupSettings, CreateConversation);
+                _projectConversations = new(proRoot, ClearDesk.Desktop.MainWindow.DefaultProjectFolder, controller, screen, startupSettings, CreateConversation, window.DesktopOperations);
                 window.BindProjectConversations(_projectConversations);
+                BindControlApi(window, dataRoot, entries, wallpaper);
             }
             window.StartStartup(width => desktop.Reveal(window, window.PresentedHeight, width));
             _looks.Start();
@@ -322,6 +325,7 @@ public partial class App : Application
     }
     protected override void OnExit(ExitEventArgs e)
     {
+        _controlApi?.Abort();
         _projectConversations?.Dispose();
         foreach (var tools in _modeTools.Values) tools.Dispose();
         _versionReporter.Dispose(); _tray?.Dispose(); _toolApproval?.Close(); _browserTools?.Dispose(); _gatewayHttp?.Dispose(); _updateHttp?.Dispose(); _looks?.Dispose(); _host?.Dispose(); _music?.Dispose(); _recovery?.Dispose(); _instance?.Dispose(); base.OnExit(e);

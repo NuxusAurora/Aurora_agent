@@ -116,7 +116,7 @@ public sealed class ResultMessageView : RichTextBox
         finally { if (owner is not null) owner.Closed -= Closed; }
     }
 
-    internal static async Task SaveToAsync(ResultLink link, string path, CancellationToken cancellation)
+    internal static async Task SaveToAsync(ResultLink link, string path, CancellationToken cancellation, bool overwrite = true)
     {
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".partial";
         try
@@ -134,7 +134,7 @@ public sealed class ResultMessageView : RichTextBox
                 }
             }
             cancellation.ThrowIfCancellationRequested();
-            File.Move(temporary, path, true);
+            File.Move(temporary, path, overwrite);
         }
         finally
         {

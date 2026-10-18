@@ -25,6 +25,8 @@ internal partial class ToolApprovalWindow : Window
     private void Allow_OnClick(object sender, RoutedEventArgs e) { _result.TrySetResult(true); Close(); }
     private static string Label(string tool) => tool switch
     {
+        "desktop.plan" => "修改桌面组件或设置", "application.exit" => "退出 Aurora", "application.restart" => "重启 Aurora",
+        "results.open" => "打开结果链接", "results.save" => "另存为结果文件",
         "read_file" => "读取工作区外的文件", "write_file" or "edit_file" => "修改工作区外的文件",
         "list_files" or "search_files" => "查找工作区外的文件", "run_shell" => "运行 PowerShell 命令",
         "fetch_url" => "读取网页内容", "open_url" => "在浏览器打开网页", "list_windows" => "读取当前窗口列表",

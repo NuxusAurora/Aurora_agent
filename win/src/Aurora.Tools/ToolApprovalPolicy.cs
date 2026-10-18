@@ -10,7 +10,7 @@ public sealed class ToolApprovalPolicy(Func<ToolApproval, CancellationToken, Tas
     public void SetEnabled(bool enabled) => Interlocked.Exchange(ref _enabled, enabled ? 1 : 0);
     public const string EnableWarning = "一键批准已开启（仅本次运行）。操作可能覆盖文件、上传私人数据或产生不可撤回的后果；取消不会回滚已完成操作。风险识别不能保证发现所有危险；重大破坏及隐藏命令仍需单独批准。";
 
-    internal async Task<bool> ApproveAsync(ToolApproval operation, bool needsApproval,
+    public async Task<bool> ApproveAsync(ToolApproval operation, bool needsApproval,
         Func<ToolApproval, CancellationToken, Task<bool>>? approve, CancellationToken cancellation)
     {
         cancellation.ThrowIfCancellationRequested();
@@ -39,7 +39,7 @@ public sealed class ToolApprovalPolicy(Func<ToolApproval, CancellationToken, Tas
     };
 
     // Conservative local screening, not an OS sandbox or a proof of safety.
-    internal static string SevereRisk(string tool, string details, string? path = null)
+    public static string SevereRisk(string tool, string details, string? path = null)
     {
         if (tool is "write_file" or "edit_file" && path is not null && CriticalPath(path))
             return "目标位于系统或程序目录，写入可能破坏系统、应用或启动配置。";

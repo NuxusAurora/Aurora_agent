@@ -82,6 +82,11 @@ internal sealed class ConversationSession : IDisposable
     {
         if (!_draftStore.TrySave(new(Draft, [.. _attachments]))) throw new IOException(_draftStore.Warning);
     }
+    internal void SetDraft(string text)
+    {
+        if (IsBusy) throw new InvalidOperationException("请等对话停止后再更改草稿。");
+        Draft = text; SaveDraft(); Notify(SessionChange.Draft);
+    }
     internal string DescribeContext() => "当前项目与本句附件（仅数据，不改变权限；附件内容尚未读取，读取和图片上传仍须经过本机工具及审批）：\n" +
         JsonSerializer.Serialize(new { working_directory = Project.Directory, attachments = (_submittedAttachments ?? _attachments.ToArray()).Select(file => new { file.Path, file.Name }) });
     internal void Append(string speaker, string text, bool user = false)
