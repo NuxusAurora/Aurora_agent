@@ -61,7 +61,7 @@ try{[Console]::Write([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::
         $output=$process.StandardOutput.ReadToEndAsync();$errors=$process.StandardError.ReadToEndAsync()
         $writing=$process.StandardInput.WriteAsync($encoded)
         if(-not $writing.Wait(20000)){throw 'Legacy backup ordering input timed out.'}
-        $writing.GetAwaiter().GetResult();$process.StandardInput.Close()
+        $null=$writing.GetAwaiter().GetResult();$process.StandardInput.Close()
         $remaining=[Math]::Max(1,20000-[int]$watch.ElapsedMilliseconds)
         if(-not $process.WaitForExit($remaining)){throw 'Legacy backup ordering verification timed out.'}
         $digest=$output.GetAwaiter().GetResult();$null=$errors.GetAwaiter().GetResult()

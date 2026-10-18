@@ -78,5 +78,7 @@ try{
 $invalid=[pscustomobject]@{schema=2;manifest_format='unknown'}
 $rejected=$false;try{Assert-InstallBackupMarker $invalid}catch{$rejected=$true}
 Assert $rejected 'unknown manifest format remains fail-closed'
+$legacyResult=@(Test-LegacyInstallManifest $manifest ('0'*64))
+Assert ($legacyResult.Count -eq 1 -and $legacyResult[0] -is [bool] -and -not $legacyResult[0]) 'legacy mismatch returns one false boolean without asynchronous helper output'
 [IO.File]::WriteAllText((Join-Path $TestDirectory 'checks.json'),($checks|ConvertTo-Json),[Text.UTF8Encoding]::new($false))
 Write-Output ('Passed '+$checks.Count+' cross-runtime backup retention checks.')

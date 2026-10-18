@@ -76,4 +76,4 @@ rtk proxy powershell -NoProfile -File win/scripts/measure-release-step.ps1 -Stag
 
 `backup-retention.ps1`的新完成标记为`schema=2, manifest_format=ordinal-v1`，清单所有记录按`StringComparer.Ordinal`排序后再算SHA-256，包含文件大小、内容摘要、目录及空目录。旧schema 1标记保持原样：先匹配本环境原排序摘要，不符时用另一原PowerShell环境只对已读取的清单重新排序并计算摘要，仍须精确匹配原标记。助手通过标准输入接收清单，隐藏运行、禁用Profile、有20秒上限，不读取备份路径或修改文件；缺少原环境、摘要仍不符或未知格式时停止清理。快照复制及安装器生命周期不变，不改客户端、ClearDesk或恢复内核。
 
-`tests/BackupRetentionCompatibilityChecks.ps1 -TestDirectory <全新目录>`先在修复前复现跨版本核验失败；修复后双向新/旧格式、保留原标记、程序/数据损坏拒绝、三种区域设置及未知格式拒绝共26项通过。原保留策略测试及14项`BackupSnapshotChecks.ps1`分别在5.1和7通过。解耦复查通过，范围为安装器→完成标记/保留检查→既有完整快照读取；旧格式助手仅处理排序/摘要，没有删除或用户数据入口，删除仍由保留模块在安装锁及原路径边界内执行。真实备份清理和main复验结果完成后补记。
+`tests/BackupRetentionCompatibilityChecks.ps1 -TestDirectory <全新目录>`先在修复前复现跨版本核验失败；修复后双向新/旧格式、保留原标记、程序/数据损坏拒绝、三种区域设置、未知格式拒绝及助手仅返回单个布尔结果共27项通过。原保留策略测试及14项`BackupSnapshotChecks.ps1`分别在5.1和7通过。解耦复查通过，范围为安装器→完成标记/保留检查→既有完整快照读取；旧格式助手仅处理排序/摘要，没有删除或用户数据入口，删除仍由保留模块在安装锁及原路径边界内执行。真实备份清理和main复验结果完成后补记。
