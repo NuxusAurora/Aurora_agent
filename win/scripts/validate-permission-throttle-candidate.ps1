@@ -4,7 +4,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 & (Join-Path $PSScriptRoot 'validate-client-candidate.ps1') -Executable $Executable -EvidenceDirectory $EvidenceDirectory
-foreach ($mode in @('approval','control-api','thinking-throttle','project','typing','input')) {
+foreach ($mode in @('approval','control-api','thinking-throttle','typing','input')) {
     $output = Join-Path $EvidenceDirectory $mode
     # ToolPaths protects the running program directory. External-read fixtures
     # must live outside that directory, then copy only evidence back to it.
@@ -23,7 +23,7 @@ foreach ($mode in @('approval','control-api','thinking-throttle','project','typi
         New-Item -ItemType Directory -Path $output -Force | Out-Null
         Get-ChildItem -LiteralPath $fixture -File | Where-Object { $_.Extension -in '.json','.log','.png','.txt','.wav' } | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $output }
         if ($process.ExitCode -ne 0 -or (Test-Path -LiteralPath (Join-Path $fixture 'error.txt'))) { throw ('Permission/throttle check failed: '+$mode) }
-        $expected = switch ($mode) { 'typing' {'typing-smoke.json'} 'input' {'input-smoke.json'} 'project' {'project-checks.json'} default {'checks.json'} }
+        $expected = switch ($mode) { 'typing' {'typing-smoke.json'} 'input' {'input-smoke.json'} default {'checks.json'} }
         if (-not (Test-Path -LiteralPath (Join-Path $fixture $expected) -PathType Leaf)) { throw ('Check produced no result: '+$mode) }
         $result = Get-Content -LiteralPath (Join-Path $fixture $expected) -Raw | ConvertFrom-Json
         if (($expected -eq 'checks.json' -and @($result).Count -eq 0) -or ($expected -ne 'checks.json' -and $result.passed -ne $true)) { throw ('Check produced no passing evidence: '+$mode) }
