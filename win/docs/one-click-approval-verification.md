@@ -10,7 +10,11 @@ Windows 2.0.14将Shell风险分类收口到`ShellRiskInspection`。新增内嵌`
 
 已先复现旧版拒绝读取普通脚本文件；初版171项通过后，直接代码复查发现需保守处理的ForEach-Object方法参数缩写、间接脚本块及成员赋值，新增回归后修正。最终222项完整原生回归通过（包含91项新增Shell专项）：普通样本真实运行、约8000字符原文、默认关闭、取消和原进程树测试；危险新增样本仅解析并传入拒绝的审批回调，断言完整原文及零执行，未执行破坏性命令。专项可执行`dotnet run --project win/tests/Aurora.ToolChecks/Aurora.ToolChecks.csproj -c Release --artifacts-path <独立构建目录> -- --shell-risk <独立数据目录>`。
 
-解耦复查通过（Tools内部检查→审批→Shell执行及WPF状态）：AST分类与封闭风险说明只在Tools内，UI和Protocol不认识解析细节；原文/检查资源不由模型替换，测试只向Aurora.ToolChecks开放内部检查入口以免执行危险样本。无新增共享可变状态或反向引用；stdin、取消、解析失败及默认手动确认均有证据。保留项：这仍是保守本地检查，不是OS沙箱，也不证明所有PowerShell代码安全。设计核对参考[ForEach-Object成员调用](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/foreach-object?view=powershell-5.1)与[动态参数发现](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_functions_advanced_parameters?view=powershell-5.1#dynamic-parameters)。main/正式包/本机交付待完成；证据目录`win/artifacts/shell-risk-audit-20261018/`。
+解耦复查通过（Tools内部检查→审批→Shell执行及WPF状态）：AST分类与封闭风险说明只在Tools内，UI和Protocol不认识解析细节；原文/检查资源不由模型替换，测试只向Aurora.ToolChecks开放内部检查入口以免执行危险样本。无新增共享可变状态或反向引用；stdin、取消、解析失败及默认手动确认均有证据。保留项：这仍是保守本地检查，不是OS沙箱，也不证明所有PowerShell代码安全。设计核对参考[ForEach-Object成员调用](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/foreach-object?view=powershell-5.1)与[动态参数发现](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_functions_advanced_parameters?view=powershell-5.1#dynamic-parameters)。证据目录`win/artifacts/shell-risk-audit-20261018/`。
+
+已排队并入main `25ed51bfe0e83c6edb832f79f5a843d5a828c975`，在主工作区实际提交再次通过222项完整原生回归和提交差异检查。正式单文件`2.0.14+25ed51b`为216917681字节，SHA-256 `2C018C5C6D9BB7199FCD939F9B909C172E1685F7621652ADD81DD3722310B7BF`；同一载荷通过原生工具29项、登录54项、既有消息界面和12项审批WPF/内嵌解析器检查，包含真实只读Shell执行。危险确认截图已目检，审批样本从开始即置于独立缓存，未放宽程序路径保护。
+
+已使用`install-client-candidate.ps1`完成正式本机安装并启动2.0.14，PID25572响应且窗口可见，程序摘要与载荷一致，启动前ClearDesk数据摘要保持；受限ACL完整备份为`client-install-5a9d411d67f34e39a1e2c9a23aed3875`，两份完整可恢复备份保留策略成功。未部署服务器或改动用户SVG项目。源码与交付记录进入同一main流程，任务worktree及临时构建缓存随后清理。
 
 ## 2026-10-18 Format输出命令误报修复
 
