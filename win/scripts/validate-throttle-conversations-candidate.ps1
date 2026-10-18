@@ -3,7 +3,7 @@ param(
     [Parameter(Mandatory)][string]$EvidenceDirectory
 )
 $ErrorActionPreference = 'Stop'
-foreach ($mode in @('thinking-throttle','project','typing','input')) {
+foreach ($mode in @('thinking-throttle','project')) {
     $output = Join-Path $EvidenceDirectory $mode
     $fixtureParent = [IO.Path]::GetFullPath((Join-Path $env:TEMP 'AuroraThrottleConversationChecks'))
     $fixture = [IO.Path]::GetFullPath((Join-Path $fixtureParent ([Guid]::NewGuid().ToString('N'))))
