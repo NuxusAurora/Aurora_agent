@@ -30,6 +30,7 @@ public partial class MainWindow : Window
     public MainWindow(DesktopController controller, WidgetHost host, IPlanner planner, ScreenArea screen, string warning, AgentVariantPreferences? variants = null, ChatHistoryStore? history = null)
     {
         InitializeComponent(); _controller = controller; _host = host; _planner = planner; _screen = screen;
+        InitializeThinkingThrottle();
         _desktopOperations = new(controller);
         SourceInitialized += (_, _) => NativeWindowTheme.Apply(this);
         // Allocate the native surface once. The visible panel grows inside it.
@@ -191,54 +192,15 @@ public partial class MainWindow : Window
         StopTypingMotion();
         StopMessageMotion();
         RefreshAgentVariant();
-        IsThinking = true; var generation = ++_markGeneration;
-        if (!SystemParameters.ClientAreaAnimation) { AgentMark.Opacity = 0.55; return; }
-        // Ease into the cycle's slowest speed (75 degrees/second).
-        var from = ThinkingRotation.Angle + typingAngle;
-        var boost = typingSpeed > 0 ? new SubmissionSpinEase(typingSpeed) : null;
-        var travel = boost?.Travel ?? 6.75;
-        var entry = new DoubleAnimation(from, from + travel, TimeSpan.FromSeconds(boost is null ? .18 : .9))
-        { EasingFunction = boost is null ? new QuadraticEase { EasingMode = EasingMode.EaseIn } : boost };
-        entry.Completed += (_, _) =>
-        {
-            if (!IsThinking || generation != _markGeneration) return;
-            var duration = TimeSpan.FromSeconds(2.4);
-            var cycle = new ParallelTimeline { Duration = duration, RepeatBehavior = RepeatBehavior.Forever };
-            cycle.Children.Add(new DoubleAnimation(from + travel, from + travel + 360, duration) { EasingFunction = new ThinkingPaceEase { EasingMode = EasingMode.EaseIn } });
-            var breath = new DoubleAnimationUsingKeyFrames { Duration = duration };
-            breath.KeyFrames.Add(new DiscreteDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.Zero)));
-            breath.KeyFrames.Add(new EasingDoubleKeyFrame(0.72, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(1.2))) { EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } });
-            breath.KeyFrames.Add(new EasingDoubleKeyFrame(1, KeyTime.FromTimeSpan(duration)) { EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } });
-            cycle.Children.Add(breath);
-            ApplyMarkClock(cycle);
-        };
-        Timeline.SetDesiredFrameRate(entry, 60);
-        ThinkingRotation.Angle = from;
-        ThinkingRotation.BeginAnimation(RotateTransform.AngleProperty, entry);
-    }
-    private sealed class SubmissionSpinEase : EasingFunctionBase
-    {
-        private readonly double _initial;
-        private const double Peak = 660, Normal = 75, Rise = .12, Fall = .78;
-        internal double Travel => (_initial + Peak) * Rise / 2 + (Peak + Normal) * Fall / 2;
-        internal SubmissionSpinEase(double initial) { _initial = initial; EasingMode = EasingMode.EaseIn; }
-        // Integrate a cosine velocity ramp: preserve entry velocity, accelerate,
-        // then brake gently to the existing cycle's 75 degrees/second boundary.
-        private static double Integral(double from, double to, double time, double duration)
-            => (from + to) * time / 2 + (from - to) * duration * Math.Sin(Math.PI * time / duration) / (2 * Math.PI);
-        protected override double EaseInCore(double progress)
-        {
-            var time = progress * (Rise + Fall);
-            var distance = time <= Rise ? Integral(_initial, Peak, time, Rise)
-                : (_initial + Peak) * Rise / 2 + Integral(Peak, Normal, time - Rise, Fall);
-            return distance / Travel;
-        }
-        protected override Freezable CreateInstanceCore() => new SubmissionSpinEase(_initial);
+        IsThinking = true; ++_markGeneration;
+        Throttle.Synchronize(_thinkingPreferences.Gear, true);
+        StartGearSpin(ThinkingRotation.Angle + typingAngle, typingSpeed);
     }
     private Task SettleMarkAsync()
     {
         ++_markGeneration;
-        if (!SystemParameters.ClientAreaAnimation || !ThinkingRotation.HasAnimatedProperties) return Task.CompletedTask;
+        StopGearSpin(); Throttle.Synchronize(_thinkingPreferences.Gear, false);
+        if (!SystemParameters.ClientAreaAnimation) return Task.CompletedTask;
         var from = ThinkingRotation.Angle;
         // Keep moving forwards to the next equivalent pose; the nearest pose can reverse.
         var target = Math.Ceiling(from / MarkRestingInterval) * MarkRestingInterval;
@@ -256,6 +218,7 @@ public partial class MainWindow : Window
     }
     private void ResetMark()
     {
+        StopGearSpin();
         ++_markGeneration;
         _markSettled?.TrySetResult(); _markSettled = null;
         _markClock?.Controller?.Remove(); _markClock = null;
@@ -282,13 +245,6 @@ public partial class MainWindow : Window
         }
         _markClock.Controller?.Begin();
         previous?.Controller?.Remove();
-    }
-    private sealed class ThinkingPaceEase : EasingFunctionBase
-    {
-        // Integrate a periodic speed curve: 75 -> 225 -> 75 degrees/second,
-        // with continuous velocity across the repeat boundary.
-        protected override double EaseInCore(double progress) => progress - Math.Sin(2 * Math.PI * progress) / (4 * Math.PI);
-        protected override Freezable CreateInstanceCore() => new ThinkingPaceEase();
     }
     private void ShowFeedback(string text)
     {

@@ -111,6 +111,16 @@ internal static class ControlApiProbe
             Check(nativeNames.All(name=>names.Contains("tools."+name)),"every registered native tool has a discoverable schema");
             Check(Actions.Kinds.All(kind=>names.Contains("desktop."+kind)),"every Core desktop action is registered without a second allowlist");
             Check(!names.Contains("approvals.approve")&&!names.Contains("approvals.enable"),"no API endpoint can approve danger or enable one-click approval");
+            Check(!names.Any(name => name is not null && name.StartsWith("approvals.") && name is not ("approvals.status" or "approvals.settings.open")),
+                "API exposes no operation for selecting full access or changing permission mode");
+            var permissionStatus = await Call("approvals.status", new { });
+            Check(permissionStatus.GetProperty("result").GetProperty("permission_mode").GetString() == "automatic" &&
+                !permissionStatus.GetProperty("result").GetProperty("full_access_enabled").GetBoolean(), "API reports the real automatic mode without granting full access");
+            policy.SetMode(ClearDesk.GatewayProtocol.ToolPermissionMode.FullAccess);
+            permissionStatus = await Call("approvals.status", new { });
+            Check(permissionStatus.GetProperty("result").GetProperty("full_access_enabled").GetBoolean() &&
+                !permissionStatus.GetProperty("result").GetProperty("local_confirmation_required_for_risk").GetBoolean(), "read-only API status accurately reflects locally selected full access");
+            policy.SetEnabled(true);
             var light=new { mode="light" };
             var open=await Call("tools.session.open",new{},light); var session=open.GetProperty("result").GetProperty("tool_session_id").GetString()!;
             var target=new { mode="light",tool_session_id=session };

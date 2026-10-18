@@ -20,13 +20,20 @@ public sealed record GatewayRequest(string Request, string Variant, DesktopState
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool DesktopOrganizationAvailable = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool WorkToolsAvailable = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool LargeFileToolsAvailable = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool RecoverableErrorsAvailable = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool RecoverableErrorsAvailable = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ReasoningEffort = null);
 public sealed record GatewayReply(ActionPlan Plan, long UsedTokens,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LocalToolCall[]? ToolCalls = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ProviderContinuation = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? TaskComplete = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] UserMemoryChange[]? MemoryChanges = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GatewayCorrection? Correction = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GatewayCorrection? Correction = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ReasoningReceipt? Reasoning = null);
+public sealed record ReasoningReceipt(string Requested, string Applied);
+public static class ThinkingEfforts
+{
+    public static bool Valid(string? value) => value is "none" or "low" or "medium" or "high" or "max";
+}
 public sealed record GatewayError(string Code, string Message);
 public sealed record IssueTokenRequest(string Label, long TokenLimit, int ValidDays, string[] Variants);
 public sealed record TokenInfo(string Id, string Label, DateTimeOffset ExpiresAt, string[] Variants,
@@ -58,6 +65,8 @@ public static class GatewayValidation
             value.Screen.Width is < 360 or > 65536 || value.Screen.Height is < 240 or > 65536)
             throw new ArgumentException("请求内容或档位无效，或超出长度限制。");
         Actions.ValidateStored(value.State, value.Screen);
+        if (value.ReasoningEffort is not null && !ThinkingEfforts.Valid(value.ReasoningEffort))
+            throw new ArgumentException("思考强度无效。");
         if (value.Soul?.Contains('\0') == true) throw new ArgumentException("人格设定含有无效字符。");
         if (value.UserMemory is not null && (!value.UserMemoryAvailable || value.UserMemory.Any(entry => entry is null ||
             !Guid.TryParseExact(entry.Id, "N", out _) || entry.Kind is not ("instruction" or "preference") || !ClearDesk.GatewayProtocol.UserMemory.IsSafeText(entry.Text)) ||
@@ -166,6 +175,7 @@ public sealed class GatewayClient(HttpClient http, Uri endpoint, string token)
                 HttpStatusCode.PaymentRequired => "Aurora令牌额度不足，请在服务端调整或重新签发。",
                 HttpStatusCode.TooManyRequests => "请求过于频繁或已有请求在执行，请稍后重试。",
                 HttpStatusCode.BadRequest => "网关拒绝了无效请求。",
+                HttpStatusCode.UnprocessableEntity => "所选模型未配置此思考强度，请切换档位或调整模型配置。",
                 HttpStatusCode.GatewayTimeout => "AI服务超时，未返回可执行计划。",
                 HttpStatusCode.RequestEntityTooLarge => "模型已达到上下文或可用输出上限；本地记录和记忆已保留，未执行不完整计划。",
                 _ => "AI网关暂时不可用，未返回可执行计划。"
@@ -177,6 +187,9 @@ public sealed class GatewayClient(HttpClient http, Uri endpoint, string token)
             : await JsonSerializer.DeserializeAsync<GatewayReply>(input, JsonData.Options, cancellation)
                 ?? throw new InvalidDataException("网关返回空计划。");
         if (reply.UsedTokens < 0) throw new InvalidDataException("网关返回无效用量。");
+        if (request.ReasoningEffort is { } requested && (reply.Reasoning is not { } receipt || receipt.Requested != requested ||
+            receipt.Applied != requested && !(requested == "medium" && receipt.Applied == "high")))
+            throw new InvalidDataException("网关尚未支持当前思考档位，请更新网关后重试。");
         GatewayValidation.Plan(JsonSerializer.Serialize(reply.Plan, JsonData.Options));
         if (reply.Correction is { } correction && (!request.RecoverableErrorsAvailable || !GatewayCorrections.Valid(correction) ||
             reply.Plan.Actions.Length != 0 || reply.Plan.Reply.Length != 0 || reply.ToolCalls is not null || reply.MemoryChanges is not null || reply.TaskComplete is not null || reply.ProviderContinuation is not null))

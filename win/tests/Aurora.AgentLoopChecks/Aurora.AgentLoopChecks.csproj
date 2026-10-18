@@ -9,6 +9,7 @@
     <Compile Include="../../src/ClearDesk.Desktop/ChatHistoryStore.cs" Link="ChatHistoryStore.cs" />
     <Compile Include="../../src/ClearDesk.Desktop/PlannerConversation.cs" Link="PlannerConversation.cs" />
     <Compile Include="../../src/ClearDesk.Desktop/GatewayPlanner.cs" Link="GatewayPlanner.cs" />
+    <Compile Include="../../src/ClearDesk.Desktop/ThinkingPreferences.cs" Link="ThinkingPreferences.cs" />
     <Compile Include="../../src/ClearDesk.Desktop/ReplyChoices.cs" Link="ReplyChoices.cs" />
     <Compile Include="../../src/ClearDesk.Desktop/UserMemoryStore.cs" Link="UserMemoryStore.cs" />
     <Compile Include="../../src/ClearDesk.Desktop/MemoryMarkdown.cs" Link="MemoryMarkdown.cs" />

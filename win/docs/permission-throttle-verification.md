@@ -1,0 +1,36 @@
+# 完全访问与舰船思考拉杆
+
+2026-10-18，Windows 2.0.18。客户端权限菜单增加「完全访问」，输入框右侧增加五档金属拉杆，并联动正在执行任务的标志转速。
+
+## 行为与入口
+
+权限菜单仍保留逐次确认、一键批准。完全访问仅由本人本机选择、仅当前运行有效，关闭后恢复逐次确认。它自动批准已授权任务内的工具分类与未知脚本；路径、凭据、身份、参数、取消与超时验证保持，不提升系统权限。选择完全访问时会关闭尚未完成的确认并继续原操作；已经拒绝的操作不重放。控制API只能读取模式，模型不能修改权限。
+
+拉杆从下至上：P/off、前进一/low、前进二/medium、前进三/high、前进四/max。鼠标拖动/点击刻度可切换，方向键、Home/End也可切换。阻尼跟随、卡档与停泊均由控件处理。空闲显示P，不覆盖保存的选择；启动任务恢复上次档位。主动选P保存off，重启也保留。标志平均速度依次为0/45/90/150/240度每秒，保留原呼吸节奏，换挡平滑加减速；系统关闭动画时采用静止呈现。
+
+偏好文件 `thinking-gear.txt` 只保存0–4，保存成功才发布选择。Planner每一模型轮读取偏好；已发出的请求不能中途改变，下一轮使用新档位。网关验证、按当次请求覆盖并返回请求/实际等级，不改管理员全局路由。未发送字段的旧客户端保留原行为；新客户端拒绝无回执的旧网关，故正式安装前需要配套网关更新。
+
+DeepSeek medium按[官方思考模式映射](https://api-docs.deepseek.com/guides/thinking_mode/)使用high，P发送thinking.disabled；其余格式使用配置中允许的原始等级，不支持时明确拒绝、不静默降级。续接仍绑定账号、上游、密钥、模型、格式与管理员路由，允许客户端在工具轮次间换挡，不泄露跨供应商思考内容。
+
+## 源码与复验
+
+`ToolApprovalPolicy`拥有权限状态，`MainWindow.ToolApproval`拥有菜单。`ThinkingPreferences`拥有选择，`ThinkingThrottle`拥有输入/阻尼与卸载清理，`MainWindow.ThinkingThrottle`拥有标志运动；Planner只读委托不访问WPF，GatewayProtocol/Engine拥有封闭请求和供应商映射。
+
+```powershell
+rtk proxy dotnet run --project win/tests/Aurora.ToolChecks -c Release -- --full-access <独立目录>
+rtk proxy dotnet run --project win/tests/Aurora.AgentLoopChecks -c Release -- <独立目录>
+rtk proxy dotnet run --project win/tests/ClearDesk.GatewayChecks -c Release -- --thinking <独立目录>
+rtk proxy powershell -NoProfile -File win/scripts/deliver-candidate.ps1 -Action Validate -CandidateDirectory <候选目录> -ValidationScript win/scripts/validate-permission-throttle-candidate.ps1
+```
+
+专项验证器包含既有native-tools/connection/message和approval/control-api/thinking-throttle/typing-motion/input验收。新拉杆探针使用隔离数据，检查真实WPF帧、键盘换挡、任务启动/取消、转速、停泊、Light/Pro及小窗口布局，截图已目检。鼠标拖动由控件输入链实现，未声称人工实鼠验收。单文件探针关闭平板枚举仅作用于其独立测试进程。
+
+## 当前证据与直接链复查
+
+证据保存主工作区 `win/artifacts/full-access-20261018/`。工作分支Release零警告错误；工具全套249项及最终完全访问专项15项、AgentLoop159项、Gateway既有全套464项及思考专项14项（包含HTTP回执）通过；WPF拉杆14项、审批27项、键入/输入动效通过。危险样本只做策略分类，没有执行破坏命令。正式合并后及单文件候选结果在交付时补入。
+
+主代理已对直接diff/调用方复查：权限、偏好、视图和网关无反向依赖；保存失败不发布，关闭/取消/卸载释放渲染和等待，API无权限setter，管理员路由未被写入。解耦通过；供应商真实推理质量和鼠标手感仍需本人体验，技术/截图证据不等于主观手感验收。
+
+## 交付状态
+
+待完成main队列、main实际提交验证、候选验证及配套网关发布授权；尚未安装本机或部署服务器。

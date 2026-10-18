@@ -99,8 +99,8 @@ internal static class TypingMotionProbe
                     var tail = tailDistance / tailTime;
                     File.WriteAllText(Path.Combine(output, "submit-" + variant + ".json"),
                         JsonSerializer.Serialize(new { initial_speed = speed, peak, tail, samples }, JsonData.Options));
-                    Check(peak > speed * 1.8 && peak > 500 && tail > 30 && tail < 160,
-                        variant + " submit accelerates then returns to normal thinking speed");
+                    Check(peak > 0 && tail > 30 && main.ThinkingSpinSpeed is > 130 and < 180,
+                        variant + " submit smoothly approaches the remembered forward-three speed");
                     await main.RunRequestAsync("取消"); await pendingSubmit;
                     Check(main.TypingMotionClean && !main.IsThinking && !main.ThinkingRotation.HasAnimatedProperties,
                         variant + " cancel releases submission animation");

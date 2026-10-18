@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using System.Windows;
 using Aurora.ControlApi;
 using Aurora.Tools;
+using ClearDesk.GatewayProtocol;
 using ClearDesk.Core;
 
 namespace ClearDesk.Desktop;
@@ -223,7 +224,10 @@ public partial class MainWindow
                 return Task.FromResult<object?>(new { visible = IsVisible, expanded = _historyExpanded });
             });
         Query("account.status", "读取脱敏账号连接状态", _ => Account());
-        Query("approvals.status", "读取审批模式，不授予权限", _ => new { one_click_enabled = _approvalPolicy?.Enabled == true, local_confirmation_required_for_risk = true });
+        Query("approvals.status", "读取审批模式，不授予权限", _ => new { one_click_enabled = _approvalPolicy?.Enabled == true,
+            full_access_enabled = _approvalPolicy?.Mode == ToolPermissionMode.FullAccess,
+            permission_mode = _approvalPolicy?.Mode switch { ToolPermissionMode.FullAccess => "full_access", ToolPermissionMode.Automatic => "automatic", _ => "manual" },
+            local_confirmation_required_for_risk = _approvalPolicy?.Mode != ToolPermissionMode.FullAccess });
         Query("recovery.summary", "读取恢复摘要，不提供恢复密码接口", _ => _recovery?.Summary);
         Query("updates.status", "读取当前和已发现的版本", _ => new { current = ClientUpdates.CurrentVersion.ToString(), available = _availableUpdate?.Version.ToString() });
         Add("updates.check", "从既有公开版本服务查询", DesktopApiBackend.EmptySchema, async (_, _, t) =>
