@@ -130,6 +130,10 @@ print('PY_CLIENT_OK')
         }
     }
     Check(!File.Exists(System.IO.Path.Combine(directory, "connection.json")), "disposing only the owning instance removes its connection file");
+    var malformed=ApiConnectionLease.Publish(directory,host);File.WriteAllText(malformed.Path,"[]");malformed.Dispose();
+    using(var successor=ApiConnectionLease.Publish(directory,host))
+        Check(JsonDocument.Parse(File.ReadAllText(successor.Path)).RootElement.GetProperty("instance_id").GetString()==host.InstanceId,
+            "a malformed descriptor cannot prevent releasing the instance lease");
 }
 await host.DisposeAsync();
 try { await client.GetAsync("/v1/info"); Check(false,"disposed listener remained reachable"); }

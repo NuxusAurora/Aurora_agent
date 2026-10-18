@@ -45,7 +45,9 @@ public sealed class ApiConnectionLease : IDisposable
             if (File.Exists(Path) && new FileInfo(Path).Length < 8192)
             {
                 using var document = JsonDocument.Parse(File.ReadAllText(Path));
-                if (document.RootElement.TryGetProperty("instance_id", out var id) && id.GetString() == _instance) File.Delete(Path);
+                if (document.RootElement.ValueKind == JsonValueKind.Object &&
+                    document.RootElement.TryGetProperty("instance_id", out var id) && id.ValueKind == JsonValueKind.String &&
+                    id.GetString() == _instance) File.Delete(Path);
             }
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException) { }

@@ -102,10 +102,12 @@ Shell 仍按原合同接收完整 PowerShell 与工作目录；没有自动提�
 
 ## 验证与交付记录（2026-10-18）
 
-源码验证已通过：29 项 API 合同检查（含 Python 客户端真实 HTTP 联调）、24 项桌面 API 集成、231 项原生工具、149 项 AgentLoop、141 项 Core、23 项 Light/Pro 隔离；Desktop Release 构建零警告/零错误。API 集成实际验证文件读写、组件提交、草稿/模式保留、审批等待归属、取消、受保护路径、错误/部分结果、令牌轮换与停用清理；完整目录自动对比 NativeToolCatalog 与 Actions.Kinds。设置窗口已目检。
+源码验证已通过：30 项 API 合同检查（含 Python 客户端真实 HTTP 联调及损坏连接文件释放）、24 项桌面 API 集成、231 项原生工具、149 项 AgentLoop、141 项 Core、23 项 Light/Pro 隔离；Desktop Release 构建零警告/零错误。API 集成实际验证文件读写、组件提交、草稿/模式保留、审批等待归属、取消、受保护路径、错误/部分结果、令牌轮换与停用清理；完整目录自动对比 NativeToolCatalog 与 Actions.Kinds。设置窗口已目检。
 
 解耦复查通过，范围为本次直接调用链：Aurora.ControlApi 仅依赖后端合同与 ASP.NET，不依赖 WPF/Tools/Core/账号文件；Desktop 组合层连接现有 Hub/Session、NativeToolRuntime 和 Controller。Light、Pro 与 API 共用实际工具执行门锁及桌面提交协调；专用工具上下文保留跨调用短期 ID，结束/失败/取消各自释放。原有 WPF 组合层耦合保留，不扩大为全仓重构；Tools/Core 无 HTTP 反向依赖，封存恢复内核未修改。
 
 回归使用隔离目录和测试规划器/HTTP 供应商；没有用真实账号请求付费模型，也没有通过 API 实际恢复用户数据或安装服务器版本。危险脚本只分类并拒绝，未执行。目录覆盖不表示每项外部软件都已在本机逐个验收，实际平台/角色不可用时能力目录会明确说明。
 
 独立发布包统一验证：`scripts/deliver-candidate.ps1 -Action Validate -CandidateDirectory <候选> -ValidationScript scripts/validate-control-api-candidate.ps1`。该脚本串行运行原生工具/连接/消息基础检查，再执行 API、审批、项目、模式、结果链接、模式说明和更新专项，临时项目在程序目录外，证据返回候选批准目录。最终 main 检查、载荷摘要和正式安装结果将在实际完成后记录。
+
+首次候选的项目标题栏检查因屏幕截图被其他前台程序遮挡而失败，未批准安装；WorkWindowProbe 的原生边框截图已改为 PrintWindow 捕获目标 HWND，避免读取无关前台内容。修复后项目探针 61 项通过，保留首次失败回执并用新候选重新验证。另有失败回归复现连接 JSON 根节点损坏导致 Dispose 抛错，已增加类型检查，损坏文件不阻止释放实例锁，仍仅删除归属可核实的连接文件。
