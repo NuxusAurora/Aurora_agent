@@ -69,3 +69,11 @@ rtk proxy powershell -NoProfile -File win/scripts/measure-release-step.ps1 -Stag
 解耦复查：通过，安装器拥有成功完成时机、安装锁和警告；保留工具仅消费备份清单与文件系统，复用现有快照/摘要工具；不依赖客户端、账号领域或恢复内核，不写实际用户数据。句柄由安装器finally释放，删除前验证两份存活副本，未知副本不自动推断为完成。
 
 实际清理：删除19个旧client-install目录（包括一个未完成旧副本），保留最近两份22783e2c898a48a690d7730e5a0d4256、747c3d0ebd9b4fef87aa5454e1046d65。两份均有原安装成功/数据保持回执，本次完成全载荷稳定摘要与复核，并导入完成标记；未通过实际回退安装重新运行旧版。清理释放约34.62 GiB，C盘可用约35.77 GiB（系统同时运行，余量会变动）。账号、聊天及其他持久文件清理前后SHA-256清单摘要一致；不含正在占用的.lock、工作区及WebView缓存。未退出/替换现用客户端，未修改账号和聊天。实际删除计划/结果在artifacts/backup-retention-20261015/cleanup-{plan,result}.json；它们是本机证据，不提交备份内容。
+
+## 跨PowerShell备份摘要兼容（2026-10-18）
+
+2.0.11本机安装后的保留检查误报程序备份摘要不符：旧清单使用`Sort-Object -CaseSensitive`，Windows PowerShell 5.1（.NET Framework/NLS）与PowerShell 7（.NET/ICU）的排序不同。只读核对三个现有安装备份发现：每份程序备份均匹配原生成环境保存的摘要，两环境按Ordinal重新排序后的摘要逐份一致，未发现程序文件内容损坏。
+
+`backup-retention.ps1`的新完成标记为`schema=2, manifest_format=ordinal-v1`，清单所有记录按`StringComparer.Ordinal`排序后再算SHA-256，包含文件大小、内容摘要、目录及空目录。旧schema 1标记保持原样：先匹配本环境原排序摘要，不符时用另一原PowerShell环境只对已读取的清单重新排序并计算摘要，仍须精确匹配原标记。助手通过标准输入接收清单，隐藏运行、禁用Profile、有20秒上限，不读取备份路径或修改文件；缺少原环境、摘要仍不符或未知格式时停止清理。快照复制及安装器生命周期不变，不改客户端、ClearDesk或恢复内核。
+
+`tests/BackupRetentionCompatibilityChecks.ps1 -TestDirectory <全新目录>`先在修复前复现跨版本核验失败；修复后双向新/旧格式、保留原标记、程序/数据损坏拒绝、三种区域设置及未知格式拒绝共26项通过。原保留策略测试及14项`BackupSnapshotChecks.ps1`分别在5.1和7通过。解耦复查通过，范围为安装器→完成标记/保留检查→既有完整快照读取；旧格式助手仅处理排序/摘要，没有删除或用户数据入口，删除仍由保留模块在安装锁及原路径边界内执行。真实备份清理和main复验结果完成后补记。

@@ -1,5 +1,7 @@
 # Handoff
 
+- 2026-10-18 安装备份保留的跨PowerShell摘要兼容已修复；根因、回归及正式清理状态集中见[备份摘要兼容](docs/update-pipeline-verification.md#跨powershell备份摘要兼容2026-10-18)。仅安装工具，无需重装客户端。
+
 - 2026-10-18 头像右侧快捷更新：静默检查元数据，发现新版后显示下载按钮，单击复用原下载/校验/安装重启流程。实现、验证与本机交付状态集中见[快捷更新](docs/more-functions-verification.md#头像右侧快捷更新2026-10-18)。
 
 - 2026-10-15 聊天结果增加文件/网址可点击链接及参考图中的深色右键菜单，源码、验证与交付状态见[结果链接](docs/result-links-verification.md)。
