@@ -70,7 +70,11 @@ internal static class ThinkingThrottleProbe
             var independentThrottle = new ThinkingThrottle();
             for (var gear = 1; gear <= 4; gear++)
             {
-                main.Throttle.SelectGear(gear); await Task.Delay(350); main.UpdateLayout();
+                main.Throttle.SelectGear(gear);
+                var settle = System.Diagnostics.Stopwatch.StartNew();
+                while (main.Throttle.IsAnimating && settle.ElapsedMilliseconds < 2000) await Task.Delay(20);
+                main.UpdateLayout();
+                Check(!main.Throttle.IsAnimating, "the " + displayNames[gear - 1] + " handle finishes seating before checking its fixed fill ratio");
                 var label = main.Throttle.CurrentGearLabel;
                 var labelBounds = label.TransformToAncestor(main.Throttle).TransformBounds(new Rect(label.RenderSize));
                 var gateBounds = main.Throttle.Gate.TransformToAncestor(main.Throttle).TransformBounds(new Rect(main.Throttle.Gate.RenderSize));
@@ -83,7 +87,7 @@ internal static class ThinkingThrottleProbe
                 var fillTop = Canvas.GetTop(main.Throttle.TrackFill);
                 Check(Math.Abs(main.Throttle.TrackFill.Height / (main.Throttle.TrackBottom - main.Throttle.TrackTop) - gear / 4d) < .001
                     && Math.Abs(fillTop + main.Throttle.TrackFill.Height - main.Throttle.TrackBottom) < .01,
-                    "the " + displayNames[gear - 1] + " fill rises from the bottom and leaves the upper rail empty");
+                    $"the {displayNames[gear - 1]} fill rises from the bottom and leaves the upper rail empty (position={main.Throttle.Position:R}, fill={main.Throttle.TrackFill.Height:R}, rail={main.Throttle.TrackBottom - main.Throttle.TrackTop:R}, animating={main.Throttle.IsAnimating})");
                 Check(Math.Abs(fillTop - main.Throttle.LeverTravel.Y - main.Throttle.Lever.Height * .272) < .01,
                     "the " + displayNames[gear - 1] + " fill stops at the moving gemstone");
                 Capture(main.Throttle, "level-" + displayNames[gear - 1]);

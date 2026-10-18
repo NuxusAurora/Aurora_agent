@@ -6,7 +6,7 @@
 
 左侧小箭头折叠拉杆并释放宽度，保留展开入口；折叠仅是本次窗口状态，不修改强度或中断任务，Light隐藏整个区域。每个Pro ConversationSession拥有自己的ThinkingPreferences，文件位于原会话目录thinking-gear.txt，默认high；切换恢复对应文字、背景和填色。自定义强度的空对话保留注册。App给Pro Planner的委托只读所属session，后台对话不读取当前选中或Light的全局档位。Light维持自己的原偏好，保存失败继续沿用原原子回退。
 
-阈值回归先在旧0.92实现出现预期失败；修改后198项逻辑检查通过，含三个中点的上下/精确边界、双会话并发强度、独立重载与默认隔离。Release构建零警告错误；WPF拉杆82项、项目对话66项通过，新增收起宽度/音效释放、切换与重开恢复检查，截图已目检。旧项目探针曾用HasAnimatedProperties判断思考转动，与现有逐帧GearSpinFrame实现不符，已改为检查实际正转角度和非零转速，保留可观察运动要求。正式候选验收器追加project，检查project-checks.json的passed字段。
+阈值回归先在旧0.92实现出现预期失败；修改后198项逻辑检查通过，含三个中点的上下/精确边界、双会话并发强度、独立重载与默认隔离。Release构建零警告错误；WPF拉杆/项目探针覆盖收起宽度、音效释放、切换与重开恢复，截图已目检。旧项目探针曾用HasAnimatedProperties判断思考转动，与现有逐帧GearSpinFrame实现不符，已改为检查实际正转角度和非零转速，保留可观察运动要求。拉杆固定比例检查曾在回冲未结束（位置3.028、IsAnimating=true）时采样，改为至多2秒等待实际落档完成，仍要求正确比例；没有修改产品动画。正式候选验收器追加project，检查project-checks.json的passed字段。
 
 直接调用链解耦复查通过：机械阈值仅在模型，档位持久化仅在会话偏好，App只组装所属会话的只读委托；视图经ActiveThinkingPreferences消费当前会话。折叠状态局限窗口，不写模型/会话；隐藏/卸载继续停止反馈与释放声音，无新增定时器或事件订阅。源码、main复验、候选和安装回执集中到win/artifacts/throttle-midpoint-20261018，完成后补记实际交付。
 
