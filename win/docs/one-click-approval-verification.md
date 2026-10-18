@@ -12,7 +12,9 @@ Windows 2.0.15区分需要审查的脚本执行与已识别的重大风险。截
 
 正式候选`2.0.15+1e9ee77`为216925873字节，SHA-256 `4BCDFA75E8F1F535D92EEDE10645927FCF7A57FD1BD946057218C9E1E9AB893E`，同一EXE通过原生工具29项、连接54项、消息界面及上述16项审批检查；候选、全部探针证据、Stage交付目录和main回归日志已保存。验证样本从一开始放在程序目录外的独立缓存，未放宽路径保护。
 
-正式安装未完成：`install-client-candidate.ps1`正常退出阶段等待31.33秒后返回“Official Aurora did not exit normally; replacement stopped.”，`program_replaced=false`，未开始程序/数据备份和替换；现用文件版本仍为`2.0.14+25ed51b`。遵守安装失败即停止规则，未强杀或再次安装；用户正常退出Aurora后可复用同一已验证delivery继续。未完成的受限目录`client-install-baa2d84800da48379dab00dcad089a1a`保留，不进入完整备份保留清理。安装失败回执在本证据目录的installation子目录；未部署服务器。
+首次安装曾因正常退出阶段超时31.33秒停止，`program_replaced=false`，当时未开始备份和替换，旧2.0.14文件摘要保持。失败回执在本证据目录的installation子目录，未完成受限目录`client-install-baa2d84800da48379dab00dcad089a1a`按规则保留，未纳入完整备份清理。
+
+用户随后确认已退出并明确要求继续安装2.0.15，复用同一已验证delivery执行`install-client-candidate.ps1`成功，无需重建或重跑成功测试。正式目录`C:/Users/jacky/AppData/Local/Programs/Aurora/Aurora.exe`已为`2.0.15+1e9ee77`，PID40772窗口可见、响应正常；安装后独立复核版本、正式路径、进程和SHA-256均匹配候选。完整程序/数据备份位于受限目录`client-install-27309adc5e734f2a89e3ea3ec2bf08ed`，启动前ClearDesk数据摘要保持一致。两份完整可恢复备份保留策略成功，保留本次及2.0.14备份`client-install-5a9d411d67f34e39a1e2c9a23aed3875`；安装、备份保留和后续健康回执在installation-resumed-20261018子目录。源码未再修改，未部署服务器；交接保存后清理本任务临时缓存及登记。
 
 ## 2026-10-18 普通PowerShell误报复查
 
