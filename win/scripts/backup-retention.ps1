@@ -25,6 +25,58 @@ function Get-InstallSnapshotPath([string]$Backup,[string]$Relative,[string]$Kind
     if(-not (Test-Path -LiteralPath $path -PathType Container)){throw 'Snapshot missing.'}
     return $path
 }
+function Get-InstallManifestDigest([string]$Manifest) {
+    # Ordinal ordering is identical on .NET Framework/NLS and .NET/ICU.
+    $records=$Manifest.Split([char]10)
+    [Array]::Sort($records,[StringComparer]::Ordinal)
+    return Get-TextDigest ($records -join "`n")
+}
+function Test-LegacyInstallManifest([string]$Manifest,[string]$Expected) {
+    if((Get-TextDigest $Manifest) -ceq $Expected){return $true}
+    # Schema 1 used Sort-Object's runtime-dependent collation. Reproduce the
+    # other original runtime's ordering without rewriting or trusting new hashes.
+    $peer=if($PSVersionTable.PSVersion.Major -ge 6){
+        Join-Path $env:WINDIR 'System32/WindowsPowerShell/v1.0/powershell.exe'
+    }else{(Get-Command pwsh.exe -CommandType Application -ErrorAction SilentlyContinue|Select-Object -First 1).Source}
+    if(-not $peer -or -not (Test-Path -LiteralPath $peer -PathType Leaf)){throw 'Original legacy backup ordering runtime is unavailable.'}
+    $script=@'
+$ErrorActionPreference='Stop'
+$payload=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadToEnd()))|ConvertFrom-Json
+[Threading.Thread]::CurrentThread.CurrentCulture=[Globalization.CultureInfo]::GetCultureInfo($payload.culture)
+$manifest=($payload.manifest.Split([char]10)|Sort-Object -CaseSensitive) -join "`n"
+$sha=[Security.Cryptography.SHA256]::Create()
+try{[Console]::Write([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($manifest))).Replace('-','').ToLowerInvariant())}finally{$sha.Dispose()}
+'@
+    $start=[Diagnostics.ProcessStartInfo]::new()
+    $start.FileName=$peer;$start.Arguments='-NoLogo -NoProfile -NonInteractive -EncodedCommand '+[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script))
+    $start.UseShellExecute=$false;$start.CreateNoWindow=$true
+    $start.RedirectStandardInput=$true;$start.RedirectStandardOutput=$true;$start.RedirectStandardError=$true
+    $process=[Diagnostics.Process]::new();$process.StartInfo=$start;$started=$false
+    $payload=@{manifest=$Manifest;culture=[Globalization.CultureInfo]::CurrentCulture.Name}|ConvertTo-Json -Compress
+    $encoded=[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($payload))
+    $watch=[Diagnostics.Stopwatch]::StartNew()
+    try{
+        if(-not $process.Start()){throw 'Legacy backup ordering helper could not start.'}
+        $started=$true
+        $output=$process.StandardOutput.ReadToEndAsync();$errors=$process.StandardError.ReadToEndAsync()
+        $writing=$process.StandardInput.WriteAsync($encoded)
+        if(-not $writing.Wait(20000)){throw 'Legacy backup ordering input timed out.'}
+        $null=$writing.GetAwaiter().GetResult();$process.StandardInput.Close()
+        $remaining=[Math]::Max(1,20000-[int]$watch.ElapsedMilliseconds)
+        if(-not $process.WaitForExit($remaining)){throw 'Legacy backup ordering verification timed out.'}
+        $digest=$output.GetAwaiter().GetResult();$null=$errors.GetAwaiter().GetResult()
+        if($process.ExitCode -ne 0 -or $digest -cnotmatch '^[a-f0-9]{64}$'){throw 'Legacy backup ordering verification failed.'}
+        return $digest -ceq $Expected
+    }finally{if($started -and -not $process.HasExited){$process.Kill();$process.WaitForExit()};$process.Dispose()}
+}
+function Assert-InstallBackupMarker($Marker) {
+    if($Marker.schema -notin @(1,2)){throw 'Unsupported backup marker.'}
+    if($Marker.schema -eq 2 -and $Marker.manifest_format -cne 'ordinal-v1'){throw 'Unsupported backup manifest format.'}
+}
+function Test-InstallManifest([string]$Manifest,[string]$Expected,$Marker) {
+    if($Marker.schema -eq 1){return Test-LegacyInstallManifest $Manifest $Expected}
+    return (Get-InstallManifestDigest $Manifest) -ceq $Expected
+}
 function Complete-InstallBackup {
     param([string]$BackupRoot,[string]$Backup,[string]$ProgramPath,[AllowNull()][string]$DataPath,
           [DateTimeOffset]$CompletedUtc=[DateTimeOffset]::UtcNow)
@@ -37,21 +89,21 @@ function Complete-InstallBackup {
     if($DataPath){
         $dataRelative=$DataPath.Substring($path.Length+1)
         $dataSnapshot=Get-InstallSnapshotPath $path $dataRelative 'data'
-        $dataDigest=Get-TextDigest (Get-StableBackupManifest $dataSnapshot)
+        $dataDigest=Get-InstallManifestDigest (Get-StableBackupManifest $dataSnapshot)
     }
     Write-CandidateJson (Join-Path $path 'complete.json') @{
-        schema=1;completed_utc=$CompletedUtc.ToString('o');program=$programRelative;data=$dataRelative
-        program_manifest_sha256=(Get-TextDigest $programManifest);data_manifest_sha256=$dataDigest
+        schema=2;manifest_format='ordinal-v1';completed_utc=$CompletedUtc.ToString('o');program=$programRelative;data=$dataRelative
+        program_manifest_sha256=(Get-InstallManifestDigest $programManifest);data_manifest_sha256=$dataDigest
     }
 }
 function Test-CompleteInstallBackup([string]$Path,$Marker) {
-    if($Marker.schema -ne 1){throw 'Unsupported backup marker.'}
+    Assert-InstallBackupMarker $Marker
     $program=Get-InstallSnapshotPath $Path $Marker.program 'program'
     if(-not (Test-Path -LiteralPath (Join-Path $program 'Aurora.exe') -PathType Leaf) -or
-       (Get-TextDigest (Get-BackupManifest $program)) -cne $Marker.program_manifest_sha256){throw 'Retained program backup digest mismatch.'}
+       -not (Test-InstallManifest (Get-BackupManifest $program) $Marker.program_manifest_sha256 $Marker)){throw 'Retained program backup digest mismatch.'}
     if($Marker.data){
         $dataSnapshot=Get-InstallSnapshotPath $Path $Marker.data 'data'
-        if((Get-TextDigest (Get-BackupManifest $dataSnapshot)) -cne $Marker.data_manifest_sha256){throw 'Retained data backup digest mismatch.'}
+        if(-not (Test-InstallManifest (Get-BackupManifest $dataSnapshot) $Marker.data_manifest_sha256 $Marker)){throw 'Retained data backup digest mismatch.'}
     }elseif($Marker.data_manifest_sha256){throw 'Invalid absent-data marker.'}
 }
 function Invoke-InstallBackupRetention {
@@ -62,7 +114,7 @@ function Invoke-InstallBackupRetention {
         $markerPath=Join-Path $path 'complete.json'
         if(-not (Test-Path -LiteralPath $markerPath -PathType Leaf)){continue}
         $marker=Get-Content -LiteralPath $markerPath -Raw|ConvertFrom-Json
-        if($marker.schema -ne 1){throw 'Unsupported backup marker.'}
+        Assert-InstallBackupMarker $marker
         [pscustomobject]@{Path=$path;Marker=$marker;Time=[DateTimeOffset]::Parse($marker.completed_utc)}
     })
     $ordered=@($complete|Sort-Object @{Expression='Time';Descending=$true},Path)

@@ -1,5 +1,7 @@
 # 运行说明
 
+- 安装备份摘要跨PowerShell兼容及`BackupRetentionCompatibilityChecks.ps1`入口见[备份摘要兼容](docs/update-pipeline-verification.md#跨powershell备份摘要兼容2026-10-18)。单独执行保留清理时必须持有`AuroraDeploymentBackups/.candidate.lock`。
+
 - 头像右侧下载图标、静默版本检查与`--quick-update-smoke`入口见[快捷更新](docs/more-functions-verification.md#头像右侧快捷更新2026-10-18)；更新专项统一使用`scripts/validate-update-candidate.ps1`。
 
 - 结果文件/网页链接、右键打开和另存为，以及 `--result-links-smoke` 入口见[结果链接](docs/result-links-verification.md)。
