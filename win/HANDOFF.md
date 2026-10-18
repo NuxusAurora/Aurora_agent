@@ -1,5 +1,7 @@
 # Handoff
 
+- 2026-10-18 PowerShell普通命令误报复查：2.0.14改为按实际命令/参数分类，修复文本、路径和跨调用参数误判；危险及未知调用继续确认。222项回归、边界审查与本机交付见[Shell误报复查](docs/one-click-approval-verification.md#2026-10-18-普通powershell误报复查)。
+
 - 2026-10-18 修复Format-Table/Format-List等普通输出命令的磁盘重大风险误报，危险操作保留单次确认；Windows 2.0.13验证与本机交付见[Format误报修复](docs/one-click-approval-verification.md#2026-10-18-format输出命令误报修复)。
 
 - 2026-10-18 修复模型/工具状态反复跳“正在连接模型”：Windows 2.0.12按真实事件显示等待、思考、生成、检查及具体工具操作，兼容旧网关；验证与本机交付见[实际活动状态](docs/streaming-steering-verification.md#实际活动状态修复2026-10-18)。

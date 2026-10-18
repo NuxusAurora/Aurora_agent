@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace Aurora.Tools;
@@ -40,28 +39,11 @@ public sealed class ToolApprovalPolicy(Func<ToolApproval, CancellationToken, Tas
     };
 
     // Conservative local screening, not an OS sandbox or a proof of safety.
-    internal static string SevereRisk(string tool, JsonElement arguments, string details, string? path = null)
+    internal static string SevereRisk(string tool, string details, string? path = null)
     {
         if (tool is "write_file" or "edit_file" && path is not null && CriticalPath(path))
             return "目标位于系统或程序目录，写入可能破坏系统、应用或启动配置。";
-        if (tool == "run_shell")
-        {
-            var script = arguments.GetProperty("script").GetString()!;
-            var text = script.Replace("`", "");
-            // A hyphen continues a PowerShell command name: Format-Table/List
-            // are output formatters, not the disk command format/Format-Volume.
-            if (Matches(text, @"\b(format(-volume)?(?![\w-])|diskpart|clear-disk|initialize-disk|remove-partition|bcdedit|bcdboot|bootrec|cipher\s+/w|vssadmin|wbadmin|manage-bde)\b"))
-                return "可能破坏磁盘、分区、启动配置或备份，造成大量数据丢失或系统无法启动。";
-            if ((Matches(text, @"\b(remove-item|del|erase|rd|rmdir|rm|ri)\b") &&
-                Matches(text, @"(-r(ec(urse)?)?\b|/s\b|\*|\$env:(userprofile|homedrive)|\$home\b|[a-z]:\\['""\s;]*(?:$|;))")) || Matches(text, @"\b(Delete(File|Directory)?|DeleteSubKey(Tree)?)\s*\("))
-                return "删除操作可能不可恢复；批量或递归删除可能造成大量数据丢失。";
-            if (Matches(text, @"\b(set-mppreference|add-mppreference|disable-.+|stop-service|set-service|reg(\.exe)?\s+(add|delete|import|restore)|netsh|takeown|icacls)\b") || Matches(text, @"(HKLM|HKCU|HKEY_|Registry(LocalMachine|Key)|PhysicalDrive|\\Windows\\|\\Program Files|\$env:(windir|systemroot|programfiles)|[a-z]:\\(bootmgr|boot\.ini|ntldr|Boot\\))"))
-                return "可能修改系统、安全保护或关键权限，导致计算机受损或失去保护。";
-            if (Matches(text, @"\b(iex|invoke-expression|invoke-command|start-process|powershell|pwsh|cmd|wscript|cscript|mshta|rundll32|regsvr32|python|node|bash|wsl)\b") ||
-                Matches(text, @"(-e(nc(odedcommand)?)?\b|frombase64string|scriptblock|assembly\s*\]::load|add-type|downloadstring|\.ps1\b|\.exe\b|[&]|\.\s+['""\w$])"))
-                return "命令会执行其他程序、脚本或动态内容，无法排除重大破坏风险，请核对完整命令。";
-        }
-        else if (tool is "invoke_control" or "set_control_value" or "click_window" or "key_window" or "type_window" or "drag_window" or "browser_click" or "browser_key" or "browser_type" or "browser_select")
+        if (tool is "invoke_control" or "set_control_value" or "click_window" or "key_window" or "type_window" or "drag_window" or "browser_click" or "browser_key" or "browser_type" or "browser_select")
         {
             if (Matches(details, @"(格式化|清空磁盘|删除所有|全部删除|永久删除|恢复出厂|重置此电脑|关闭.{0,8}(防护|防火墙)|擦除|format\s+(disk|drive|volume)|delete\s+all|permanent.{0,5}delet|factory\s+reset|disable.{0,12}(security|firewall|protection))"))
                 return "目标操作可能大量删除数据、重置系统或关闭安全保护。";

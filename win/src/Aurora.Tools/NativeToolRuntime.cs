@@ -112,9 +112,9 @@ public sealed class NativeToolRuntime : INativeLocalToolRuntime, IDisposable
                 else if (NativeToolCatalog.IsBrowser(call.Name)) details = await _browser!.DescribeAsync(call.Name, arguments, token) + details;
                 else if (NativeToolCatalog.IsOrganization(call.Name)) details = _organization!.Describe(call.Name, arguments) + details;
                 else if (_desktop is not null && !NativeToolCatalog.IsWork(call.Name) && !NativeToolCatalog.DesktopCreationTools.Contains(call.Name)) details = await _desktop.DescribeAsync(call.Name, arguments, token) + details;
-                var risk = _approvalPolicy is not null ? ToolApprovalPolicy.SevereRisk(call.Name, arguments, details, path) : "";
-                if (_approvalPolicy?.Enabled == true && call.Name == "run_shell" && risk.Length == 0)
-                    risk = await ShellRiskInspection.InspectAsync(path!, arguments.GetProperty("script").GetString()!, token);
+                var risk = _approvalPolicy is null ? "" : call.Name == "run_shell"
+                    ? await ShellRiskInspection.InspectAsync(path!, arguments.GetProperty("script").GetString()!, token)
+                    : ToolApprovalPolicy.SevereRisk(call.Name, details, path);
                 var operation = new ToolApproval(userRequest, call.Name, details, risk, _approvalContext);
                 var allowed = _approvalPolicy is not null
                     ? await _approvalPolicy.ApproveAsync(operation, needsApproval, _approve, token)

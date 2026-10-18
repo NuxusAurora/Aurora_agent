@@ -5,28 +5,36 @@ namespace Aurora.Tools;
 
 internal static class ShellRiskInspection
 {
-    // Parse the original text as data, never invoke it during inspection. Unknown
-    // commands and member calls cannot be proven harmless and need one approval.
+    // Parse source as data. Only closed classifications cross back from the
+    // isolated parser; neither parser output nor original source is invoked.
     internal static async Task<string> InspectAsync(string directory, string script, CancellationToken cancellation)
     {
-        var encoded = Convert.ToBase64String(Encoding.UTF8.GetBytes(script));
-        var inspection = """
-            $text = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__SCRIPT__'))
-            $tokens = $null; $errors = $null
-            $ast = [Management.Automation.Language.Parser]::ParseInput($text, [ref]$tokens, [ref]$errors)
-            $allowed = @('Get-Content','Get-ChildItem','Get-Item','Get-ItemProperty','Get-Location','Get-Date','Get-Process','Get-Service','Get-Command','Get-Help','Get-FileHash','Test-Path','Join-Path','Split-Path','Resolve-Path','Select-Object','Where-Object','ForEach-Object','Sort-Object','Group-Object','Measure-Object','Compare-Object','Select-String','Format-Table','Format-List','Out-String','Write-Output','Write-Host','Write-Error','Start-Sleep','New-Item','Set-Content','Add-Content','Out-File','Remove-Item','ConvertTo-Json','ConvertFrom-Json','ConvertTo-Csv','ConvertFrom-Csv','Export-Csv','Import-Csv','echo','cat','dir','ls','gc','gci','pwd','select','where','sort','measure','ft','fl','rm','ri','del','erase','rd','rmdir','%','?')
-            $unknown = $ast.FindAll({ param($node)
-                ($node -is [Management.Automation.Language.CommandAst] -and ($node.GetCommandName() -notin $allowed)) -or
-                ($node -is [Management.Automation.Language.InvokeMemberExpressionAst]) -or
-                ($node -is [Management.Automation.Language.FunctionDefinitionAst]) -or
-                ($node -is [Management.Automation.Language.TypeDefinitionAst]) -or
-                ($node -is [Management.Automation.Language.UsingStatementAst])
-            }, $true)
-            if ($errors.Count -gt 0 -or $unknown.Count -gt 0) { Write-Output 'manual' } else { Write-Output 'transparent' }
-            """.Replace("__SCRIPT__", encoded, StringComparison.Ordinal);
-        var result = await ShellTool.RunAsync(directory, JsonSerializer.SerializeToElement(new { script = inspection, timeout_seconds = 10 }), cancellation);
-        using var json = JsonDocument.Parse(result);
-        return json.RootElement.GetProperty("stdout").GetString()?.Trim() == "transparent" ? ""
-            : "命令包含未识别程序、函数或方法调用，无法排除重大破坏风险，请核对完整命令。";
+        string kind;
+        try
+        {
+            using var source = typeof(ShellRiskInspection).Assembly.GetManifestResourceStream("Aurora.Tools.ShellRiskInspection")
+                ?? throw new InvalidDataException("Shell inspection resource missing.");
+            using var reader = new StreamReader(source, Encoding.UTF8);
+            var packet = JsonSerializer.Serialize(new { inspector = await reader.ReadToEndAsync(cancellation), source = Convert.ToBase64String(Encoding.UTF8.GetBytes(script)) });
+            const string bootstrap = "$inspectionPacket = [Console]::In.ReadToEnd() | ConvertFrom-Json; & ([ScriptBlock]::Create($inspectionPacket.inspector))";
+            var result = await ShellTool.RunAsync(directory, JsonSerializer.SerializeToElement(new { script = bootstrap, timeout_seconds = 10 }), cancellation, packet);
+            using var json = JsonDocument.Parse(result);
+            kind = json.RootElement.GetProperty("stdout").GetString()?.Trim() ?? "unknown";
+        }
+        catch (OperationCanceledException) when (!cancellation.IsCancellationRequested) { kind = "unknown"; }
+        catch (Exception error) when (error is IOException or InvalidOperationException or JsonException)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            kind = "unknown";
+        }
+        return kind switch
+        {
+            "transparent" => "",
+            "disk" => "可能破坏磁盘、分区、启动配置或备份，造成大量数据丢失或系统无法启动。",
+            "delete" => "删除操作可能不可恢复；批量、递归或目标不明的删除可能造成大量数据丢失。",
+            "system" => "可能修改系统、安全保护或关键权限，导致计算机受损或失去保护。",
+            "execution" => "命令会执行其他程序、脚本或动态内容，无法排除重大破坏风险，请核对完整命令。",
+            _ => "命令包含无法确定的程序、调用或操作目标，请核对完整命令后单次确认。"
+        };
     }
 }

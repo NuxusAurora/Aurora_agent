@@ -4,9 +4,17 @@ using System.Text.Json;
 using Aurora.Tools;
 using ClearDesk.GatewayProtocol;
 
-var root = Path.GetFullPath(args.Single()); Directory.CreateDirectory(root);
+var shellRiskOnly = args is ["--shell-risk", _];
+var root = Path.GetFullPath(shellRiskOnly ? args[1] : args.Single()); Directory.CreateDirectory(root);
 var checks = new List<string>();
 void Check(bool valid, string name) { if (!valid) throw new Exception(name); checks.Add(name); Console.WriteLine("PASS " + name); }
+if (shellRiskOnly)
+{
+    await ShellRiskRegressionChecks.Run(root, Check);
+    File.WriteAllText(Path.Combine(root, "checks.json"), JsonSerializer.Serialize(new { passed = checks.Count, checks }));
+    Console.WriteLine($"{checks.Count} shell-risk checks passed.");
+    return;
+}
 LocalToolCall Call(string name, object arguments) => new(Guid.NewGuid().ToString("N"), name, JsonSerializer.Serialize(arguments,
     new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
 var approvalCount = 0; var allow = true; ToolApproval? observedApproval = null;
@@ -103,6 +111,7 @@ Check(!Directory.EnumerateFiles(runtime.Workspace, ".aurora-*.tmp", SearchOption
 await WallpaperChecks.Run(root, Check);
 await OrganizationChecks.Run(root, Check);
 await OneClickApprovalChecks.Run(root, Check);
+await ShellRiskRegressionChecks.Run(root, Check);
 await ProjectWorkspaceChecks.Run(root, Check);
 File.WriteAllText(Path.Combine(root, "checks.json"), JsonSerializer.Serialize(new { passed = checks.Count, checks, codex_called = false }, new JsonSerializerOptions { WriteIndented = true }));
 Console.WriteLine($"{checks.Count} native checks passed.");

@@ -68,6 +68,10 @@ internal static class ToolApprovalProbe
             var external = Path.Combine(output, "external.txt"); File.WriteAllText(external, "original");
             var result = await runtime.ExecuteAsync("读取验收文件", new("read", "read_file", JsonSerializer.Serialize(new { path = external })), default);
             Check(result.Success && notices == 1 && main.ChatHistory.Last().Text.Contains("私人数据"), "automatic tool shows nonblocking risk in chat");
+            File.WriteAllText(Path.Combine(runtime.Workspace, "read-only.ps1"), "format diskpart node.exe");
+            var shell = await runtime.ExecuteAsync("读取脚本文件与格式化输出", new("shell", "run_shell",
+                JsonSerializer.Serialize(new { script = "Get-Content './read-only.ps1'; Get-Item . | Format-Wide Name", working_directory = "." })), default);
+            Check(shell.Success && notices == 2, "packaged embedded shell parser treats file contents and output formatting as ordinary operations");
             var active = main.RunRequestAsync("等待"); await Task.Delay(80);
             main.MoreFunctions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); main.OneClickApproval.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); main.MoreFunctionsMenu.IsOpen = false;
             Check(!policy.Enabled && main.OneClickApproval.Content.ToString() == "一键批准：关", "approval can be disabled during an active request");

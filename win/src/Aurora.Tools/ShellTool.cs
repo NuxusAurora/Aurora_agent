@@ -9,7 +9,7 @@ internal sealed class ShellCommandException(string output) : IOException("命令
 
 internal static class ShellTool
 {
-    internal static async Task<string> RunAsync(string directory, JsonElement arguments, CancellationToken cancellation)
+    internal static async Task<string> RunAsync(string directory, JsonElement arguments, CancellationToken cancellation, string? standardInput = null)
     {
         if (!OperatingSystem.IsWindows()) throw new InvalidOperationException("此版本终端工具仅支持Windows PowerShell。");
         if (!Directory.Exists(directory)) throw new DirectoryNotFoundException("终端工作目录不存在。");
@@ -28,9 +28,11 @@ internal static class ShellTool
         if (!process.Start()) throw new InvalidOperationException("无法启动PowerShell。");
         try
         {
-            job.Attach(process); process.StandardInput.Close();
+            job.Attach(process);
             var stdout = DrainAsync(process.StandardOutput, CancellationToken.None);
             var stderr = DrainAsync(process.StandardError, CancellationToken.None);
+            if (standardInput is not null) await process.StandardInput.WriteAsync(standardInput.AsMemory(), timeout.Token);
+            process.StandardInput.Close();
             var timedOut = false;
             try { await process.WaitForExitAsync(timeout.Token); }
             catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)

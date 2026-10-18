@@ -1,5 +1,17 @@
 # 一键批准 · 2026-10-14
 
+## 2026-10-18 普通PowerShell误报复查
+
+Windows 2.0.14将Shell风险分类收口到`ShellRiskInspection`。新增内嵌`ShellRiskInspection.ps1`按PowerShell AST中的实际命令、参数和重定向检查；注释、字符串、文件名不会被当成命令，删除范围只看本条删除调用。修复读取`.ps1/.exe`、读取Windows/Program Files目录、输出/搜索危险关键词、另一条调用的通配符造成的误报，并补充已审查的常见只读命令和别名（例如Format-Wide、Get-Member、Get-PSDrive、Out-Null、gi/gcm/sls）。有明确本地目标的既有文件操作仍可一键批准，无法确定目标的写入不自动放行。
+
+分类始终在本地审批前进行，开关关闭时保留普通确认但不误标磁盘风险。真正磁盘/分区/启动、安全配置、递归/通配符删除、关键路径写入、链接目标、嵌套命令、动态执行、脚本块转换、成员方法/赋值、命令覆盖及解析失败仍需人工确认。整个脚本先完成分类及确认，前半段普通命令不能提前执行。未知程序或复杂形式保留确认，没有按Get-*等前缀泛化放行。
+
+原文只作为Base64数据传给本机解析器，不调用待检脚本。内嵌可信检查程序和原文数据分别在JSON字段内经stdin传输，固定启动程序仅运行内嵌检查器；避免8000字符原文经过多层编码后超过Windows命令行上限。ShellTool复用原进程树、超时、取消和输出限制，stdin可选参数只由检查器使用，实际命令不接受新增模型字段。
+
+已先复现旧版拒绝读取普通脚本文件；初版171项通过后，直接代码复查发现需保守处理的ForEach-Object方法参数缩写、间接脚本块及成员赋值，新增回归后修正。最终222项完整原生回归通过（包含91项新增Shell专项）：普通样本真实运行、约8000字符原文、默认关闭、取消和原进程树测试；危险新增样本仅解析并传入拒绝的审批回调，断言完整原文及零执行，未执行破坏性命令。专项可执行`dotnet run --project win/tests/Aurora.ToolChecks/Aurora.ToolChecks.csproj -c Release --artifacts-path <独立构建目录> -- --shell-risk <独立数据目录>`。
+
+解耦复查通过（Tools内部检查→审批→Shell执行及WPF状态）：AST分类与封闭风险说明只在Tools内，UI和Protocol不认识解析细节；原文/检查资源不由模型替换，测试只向Aurora.ToolChecks开放内部检查入口以免执行危险样本。无新增共享可变状态或反向引用；stdin、取消、解析失败及默认手动确认均有证据。保留项：这仍是保守本地检查，不是OS沙箱，也不证明所有PowerShell代码安全。设计核对参考[ForEach-Object成员调用](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/foreach-object?view=powershell-5.1)与[动态参数发现](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_functions_advanced_parameters?view=powershell-5.1#dynamic-parameters)。main/正式包/本机交付待完成；证据目录`win/artifacts/shell-risk-audit-20261018/`。
+
 ## 2026-10-18 Format输出命令误报修复
 
 Windows 2.0.13修复普通输出命令被误判为磁盘格式化：原正则词边界把`Format-Table`、`Format-List`的连字符视作`format`结束。现在`format`/`Format-Volume`分支要求后续不能是命令名字符或连字符，完整普通命令不再进入磁盘重大风险；没有新增全局放行或执行器旁路。`ShellRiskInspection`原有AST检查、普通操作风险告知、默认逐次审批和未知命令确认保持。
