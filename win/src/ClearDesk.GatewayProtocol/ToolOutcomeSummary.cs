@@ -8,8 +8,8 @@ public static class ToolOutcomeSummary
     public static string Describe(LocalToolCall call, LocalToolResult result)
     {
         if (!result.Success) return "未完成（" + call.Name + "）：" + result.Output;
-        if (call.Name is not ("pin_recent_apps" or "set_taskbar_autohide" or "set_wallpaper" or "run_shell" or "download_image")) return "";
-        if (call.Name == "run_shell") return "终端操作已执行并返回成功；具体效果以随后读回为准。";
+        // Generic shell success stays in tool history, not in the final reply.
+        if (call.Name is not ("pin_recent_apps" or "set_taskbar_autohide" or "set_wallpaper" or "download_image")) return "";
         try
         {
             using var json = JsonDocument.Parse(result.Output); var value = json.RootElement;

@@ -33,6 +33,7 @@ await MarkdownMemoryChecks.Run(root, Check);
 await SteeringChecks.Run(root, Check);
 await ActivityProgressChecks.Run(root, Check);
 await ApprovalContextChecks.Run(root, Check);
+await ToolSummaryChecks.Run(root, Check);
 MechanicalThrottleChecks.Run(Check);
 await ExternalApiSourceChecks.Run(root, Check);
 await ProjectConversationChecks.Run(root, Check);

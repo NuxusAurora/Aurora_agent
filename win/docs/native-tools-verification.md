@@ -74,3 +74,13 @@ rtk proxy dotnet publish src/ClearDesk.Desktop/ClearDesk.Desktop.csproj -c Relea
 ```
 
 工具调用格式采用 [DeepSeek Tool Calls](https://api-docs.deepseek.com/guides/tool_calls/)，Windows控件采用 [Microsoft UI Automation InvokePattern](https://learn.microsoft.com/en-us/dotnet/api/system.windows.automation.invokepattern.pattern?view=windowsdesktop-10.0)；源码和实测结果才是此版本能力依据。
+
+## 终端成功摘要修复（2.0.23，2026-10-18）
+
+`ToolOutcomeSummary.Describe` 不再为成功的 `run_shell` 返回通用完成提示，避免 `GatewayPlanner` 收集多次相同文案后由聊天层整批追加。正常执行和恢复已成功的任务步骤共用此规则；原始工具输出、执行次数、任务持久记录及失败优先分支保持。任务栏、壁纸等已有可验证结果摘要保留。
+
+回归入口：`tests/Aurora.AgentLoopChecks/ToolSummaryChecks.cs`，通过现有 GatewayPlanner → ConversationSession 链测试十次成功命令、旧任务恢复且不重放、成功输出持久保留、失败详情进入最终聊天，以及普通失败/command_failed/denied/timeout 摘要和其他工具摘要。使用替换 HTTP/执行器，不调用收费模型或真实终端。旧 Protocol 程序集使十次成功命令的最终回复断言失败；修复后完整任务循环检查 208 项通过。
+
+解耦复查通过，限 Protocol 摘要 → Planner 收集 → 会话拼接直接链：显示规则保持单一归属，不在两处聊天入口添加过滤或去重，不改变执行器、失败策略、任务状态/格式、取消或恢复生命周期，没有新增接口、共享状态或反向依赖。
+
+客户端版本为 2.0.23。本机交付沿用 `scripts/publish.ps1` → `deliver-candidate.ps1` → `install-client-candidate.ps1`。main 检查、基线对照、单文件候选批准及正式安装的实际结果集中保存于 `artifacts/shell-summary/`，以对应 JSON 回执为准；无服务器发布。
