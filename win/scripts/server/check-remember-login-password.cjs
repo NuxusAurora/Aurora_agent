@@ -15,7 +15,6 @@ const {chromium} = require(process.env.AURORA_PLAYWRIGHT || 'playwright');
   const syntax = spawnSync(process.execPath, ['--input-type=module', '--check'], {input: app, encoding: 'utf8'});
   assert.equal(syntax.status, 0, syntax.stderr);
   const browser = await chromium.launch({channel: 'msedge', headless: true});
-  const staticCache = new Map();
   const results = [];
   const email = 'fixture@example.test', password = ' fixture-password 8 ';
   try {
@@ -80,11 +79,7 @@ const {chromium} = require(process.env.AURORA_PLAYWRIGHT || 'playwright');
         assert.equal(request.method(), 'GET', 'No production writes');
         if (!live && url.pathname === '/') return route.fulfill({contentType: 'text/html', body: html});
         if (!live && url.pathname === '/portal/app.js') return route.fulfill({contentType: 'text/javascript', body: app});
-        if (!staticCache.has(request.url())) {
-          const response = await route.fetch();
-          staticCache.set(request.url(), {status: response.status(), headers: response.headers(), body: await response.body()});
-        }
-        return route.fulfill(staticCache.get(request.url()));
+        return route.continue();
       });
       await page.goto('https://nuxusaurora.cn/');
       await page.locator('#auth-form').waitFor({state: 'visible'});
