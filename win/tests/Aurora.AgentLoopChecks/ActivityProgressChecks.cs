@@ -38,6 +38,7 @@ internal static class ActivityProgressChecks
             Path.Combine(root, "actual-activity"), () => AgentVariant.Light, tools: runtime);
         var progress = new List<string>();
         await planner.PlanAsync("读取文件", DesktopState.Initial, new(0, 0, 1600, 1000), default, progress.Add);
+        check(planner.LastRequestTokenUsage == new RequestTokenUsage(3), "streaming sums tool, correction and final model token receipts exactly once");
         check(progress[0] == "正在等待模型回复…" && !progress.Any(value => value.Contains("正在连接模型")),
             "planner starts with a truthful wait instead of a connection or planning claim");
         check(progress.Count(value => value == "正在读取文件…") == 1 && runtime.Calls == 2,
@@ -51,6 +52,7 @@ internal static class ActivityProgressChecks
         planner.ReportExecution("读取文件", true, "完成");
         var next = new List<string>();
         await planner.PlanAsync("另一个请求", DesktopState.Initial, new(0, 0, 1600, 1000), default, next.Add);
+        check(planner.LastRequestTokenUsage == new RequestTokenUsage(1), "new gateway request resets the prior request's token count");
         check(next[0] == "正在等待模型回复…", "a new planner request starts without inherited continuation state");
 
         using var stageHttp = new HttpClient(new Handler());

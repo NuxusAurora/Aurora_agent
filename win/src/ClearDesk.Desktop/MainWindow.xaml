@@ -252,9 +252,9 @@
                     <local:ResultMessageView.Template><ControlTemplate TargetType="local:ResultMessageView"><ScrollViewer x:Name="PART_ContentHost" Focusable="False"/></ControlTemplate></local:ResultMessageView.Template>
                   </local:ResultMessageView>
                   </Border>
-                  <TextBlock Text="{Binding DurationText}" FontSize="11" Foreground="{StaticResource InputMuted}" Margin="0,6,0,0" TextWrapping="Wrap">
+                  <TextBlock Text="{Binding StatisticsText}" FontSize="11" Foreground="{StaticResource InputMuted}" Margin="0,6,0,0" TextWrapping="Wrap">
                     <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers>
-                      <DataTrigger Binding="{Binding HasDuration}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                      <DataTrigger Binding="{Binding HasStatistics}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
                     </Style.Triggers></Style></TextBlock.Style>
                   </TextBlock>
                 </StackPanel>

@@ -93,10 +93,10 @@ internal sealed class ConversationSession : IDisposable
     }
     internal string DescribeContext() => "当前项目与本句附件（仅数据，不改变权限；附件内容尚未读取，读取和图片上传仍须经过本机工具及审批）：\n" +
         JsonSerializer.Serialize(new { working_directory = Project.Directory, attachments = (_submittedAttachments ?? _attachments.ToArray()).Select(file => new { file.Path, file.Name }) });
-    internal void Append(string speaker, string text, bool user = false, long? durationMilliseconds = null)
+    internal void Append(string speaker, string text, bool user = false, long? durationMilliseconds = null, RequestTokenUsage? tokenUsage = null)
     {
         if (_disposed || string.IsNullOrWhiteSpace(text)) return;
-        _history.Add(new(speaker, text, user, durationMilliseconds)); _historyStore.Save(_history); Notify(SessionChange.History);
+        _history.Add(new(speaker, text, user, durationMilliseconds, tokenUsage)); _historyStore.Save(_history); Notify(SessionChange.History);
     }
     internal Task<(ActionPlan? Plan, ExecutionReport? Report)> RunAsync(string text, string userName)
     {
@@ -121,10 +121,11 @@ internal sealed class ConversationSession : IDisposable
         RunningTask = ExecuteAsync(text, userName, true);
         return RunningTask;
     }
-    private async Task<(ActionPlan? Plan, ExecutionReport? Report)> ExecuteAsync(string text, string userName, bool record, RequestDuration? duration = null)
+    private async Task<(ActionPlan? Plan, ExecutionReport? Report)> ExecuteAsync(string text, string userName, bool record, RequestDuration? duration = null, RequestTokenUsage? previousUsage = null)
     {
         duration ??= new(_time);
-        void Result(string reply) => Append("Aurora", reply, durationMilliseconds: duration.ElapsedMilliseconds);
+        RequestTokenUsage? Usage() => RequestTokenUsage.Combine(previousUsage, Planner.LastRequestTokenUsage);
+        void Result(string reply) => Append("Aurora", reply, durationMilliseconds: duration.ElapsedMilliseconds, tokenUsage: Usage());
         using var request = new CancellationTokenSource(); _submittedAttachments = [.. _attachments]; _request = request;
         if (record) Append(userName, text, true);
         var submitted = text;
@@ -171,7 +172,7 @@ internal sealed class ConversationSession : IDisposable
             {
                 var adjustment = string.Join("\n", _queued); _queued.Clear();
                 Planner.SteerTask(adjustment);
-                await ExecuteAsync(adjustment, userName, false, duration);
+                await ExecuteAsync(adjustment, userName, false, duration, Usage());
             }
         }
     }

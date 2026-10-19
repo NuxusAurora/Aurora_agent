@@ -73,7 +73,7 @@ public partial class MainWindow : Window
     }
     public async Task<(ActionPlan? Plan, ExecutionReport? Report)> RunRequestAsync(string text)
         => await RunRequestAsync(text, true);
-    private async Task<(ActionPlan? Plan, ExecutionReport? Report)> RunRequestAsync(string text, bool recordUser, RequestDuration? duration = null)
+    private async Task<(ActionPlan? Plan, ExecutionReport? Report)> RunRequestAsync(string text, bool recordUser, RequestDuration? duration = null, RequestTokenUsage? previousUsage = null)
     {
         if (_projectHub is not null) return await RunProjectRequestAsync(text);
         RecordIdleHintActivity();
@@ -107,7 +107,8 @@ public partial class MainWindow : Window
         }
         ClearFeedback();
         duration ??= new(RequestTimeProvider);
-        void RecordResult(string reply) => RecordChat("Aurora", reply, duration.ElapsedMilliseconds);
+        RequestTokenUsage? Usage() => RequestTokenUsage.Combine(previousUsage, _planner.LastRequestTokenUsage);
+        void RecordResult(string reply) => RecordChat("Aurora", reply, duration.ElapsedMilliseconds, Usage());
         using var request = new CancellationTokenSource();
         var quitting = false;
         var acceptingProgress = true;
@@ -176,7 +177,7 @@ public partial class MainWindow : Window
                     try
                     {
                         if (adjustment.StartsWith("新任务：", StringComparison.Ordinal)) await RunRequestAsync(adjustment["新任务：".Length..], false);
-                        else { _planner.SteerTask(adjustment); await RunRequestAsync(adjustment, false, duration); }
+                        else { _planner.SteerTask(adjustment); await RunRequestAsync(adjustment, false, duration, Usage()); }
                     }
                     catch (Exception error) { ShowExternalError(error.Message); }
                 }

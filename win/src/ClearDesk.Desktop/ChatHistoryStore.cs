@@ -1,13 +1,21 @@
 using System.IO;
+using ClearDesk.Core;
 
 namespace ClearDesk.Desktop;
 
 public sealed record ChatMessage(string Speaker, string Text,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool IsUser = false,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? DurationMilliseconds = null)
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? DurationMilliseconds = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] RequestTokenUsage? TokenUsage = null)
 {
     [System.Text.Json.Serialization.JsonIgnore] public bool IsUserMessage => IsUser || Speaker == "你";
     [System.Text.Json.Serialization.JsonIgnore] public bool HasDuration => !IsUserMessage && DurationMilliseconds is >= 0;
+    [System.Text.Json.Serialization.JsonIgnore] public bool HasTokenUsage => !IsUserMessage && TokenUsage is { TotalTokens: >= 0 };
+    [System.Text.Json.Serialization.JsonIgnore] public bool HasStatistics => HasDuration || HasTokenUsage;
+    [System.Text.Json.Serialization.JsonIgnore] public string TokenUsageText => !HasTokenUsage ? "" :
+        TokenUsage is { IsComplete: false, TotalTokens: 0 } ? "Token 未返回" :
+        (TokenUsage!.IsComplete ? "Token " : "Token 已知 ") + TokenUsage.TotalTokens.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+    [System.Text.Json.Serialization.JsonIgnore] public string StatisticsText => string.Join(" · ", new[] { DurationText, TokenUsageText }.Where(value => value.Length > 0));
     [System.Text.Json.Serialization.JsonIgnore] public string DurationText
     {
         get

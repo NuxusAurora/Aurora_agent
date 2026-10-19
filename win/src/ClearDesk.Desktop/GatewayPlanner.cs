@@ -36,6 +36,7 @@ public sealed class GatewayPlanner : IPlanner
     private string? _pendingSteering;
     private readonly List<string> _toolOutcomes = [];
     public string ToolExecutionSummary => string.Join("\n", _toolOutcomes);
+    public RequestTokenUsage LastRequestTokenUsage { get; private set; } = new(0);
     public GatewayPlanner(GatewayClient client, string dataRoot, Func<AgentVariant> variant,
         Func<string>? icons = null, Func<string>? looks = null, Func<string[]>? dockIds = null, TimeSpan? timeout = null, ILocalToolRuntime? tools = null, Func<string>? displayName = null, Func<bool>? approvalEnabled = null, Func<ToolPermissionMode>? permissionMode = null, Func<string>? reasoningEffort = null)
     {
@@ -93,6 +94,7 @@ public sealed class GatewayPlanner : IPlanner
         => await PlanAsync(request, state, screen, cancellation, null);
     public async Task<ActionPlan> PlanAsync(string request, DesktopState state, ScreenArea screen, CancellationToken cancellation, Action<string>? progress)
     {
+        LastRequestTokenUsage = new(0);
         var externalRequest = request.Contains(ExternalRequestPrefix, StringComparison.Ordinal);
         cancellation.ThrowIfCancellationRequested();
         var steering = _pendingSteering == request;
@@ -191,9 +193,11 @@ public sealed class GatewayPlanner : IPlanner
                     history.Count > 0 ? "正在等待模型处理工具结果…" : GatewayStreaming.Describe("connecting"));
                 try
                 {
+                    LastRequestTokenUsage = LastRequestTokenUsage with { IsComplete = false };
                     result = await _client.PlanAsync(input with { Conversation = context, LookConfiguration = _looks?.Invoke() ?? input.LookConfiguration,
                         DockItemIds = _dockIds?.Invoke() ?? input.DockItemIds, ToolHistory = history.Count == 0 ? null : [.. history],
                         ReasoningEffort = _reasoningEffort?.Invoke() }, timeout.Token, progress is null ? null : ModelActivity);
+                    LastRequestTokenUsage = new(checked(LastRequestTokenUsage.TotalTokens + result.UsedTokens));
                 }
                 catch (System.Net.Http.HttpRequestException error) when (ConnectionRefused(error))
                 { throw new InvalidOperationException("请先登陆", error); }

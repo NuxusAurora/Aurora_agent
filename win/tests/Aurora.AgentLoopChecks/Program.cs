@@ -38,6 +38,7 @@ MechanicalThrottleChecks.Run(Check);
 await ExternalApiSourceChecks.Run(root, Check);
 await ProjectConversationChecks.Run(root, Check);
 await TaskDurationChecks.Run(root, Check);
+await TaskTokenUsageChecks.Run(root, Check);
 ReplyChoiceChecks.Run(Check);
 var first = new TaskJournal(data); first.Start("原始目标"); first.Before(new("c1", "read_file", "{\"path\":\"a.txt\"}"));
 var restored = new TaskJournal(data); var resumed = restored.Resume();

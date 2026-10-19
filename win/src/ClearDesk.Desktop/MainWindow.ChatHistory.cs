@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Input;
+using ClearDesk.Core;
 
 namespace ClearDesk.Desktop;
 
@@ -29,17 +30,17 @@ public partial class MainWindow
             ShowFeedback(_fullFeedback.Length > 0 ? _fullFeedback + " " + text : text);
     }
 
-    private void RecordChat(string speaker, string text, long? durationMilliseconds = null)
+    private void RecordChat(string speaker, string text, long? durationMilliseconds = null, RequestTokenUsage? tokenUsage = null)
     {
         if (_messageClosed || string.IsNullOrWhiteSpace(text)) return;
         if (_projectHub is not null)
         {
-            _projectHub.Active.Append(speaker == "你" ? UserDisplayName : speaker, text, speaker == "你", durationMilliseconds); return;
+            _projectHub.Active.Append(speaker == "你" ? UserDisplayName : speaker, text, speaker == "你", durationMilliseconds, tokenUsage); return;
         }
         if (speaker == "Aurora") EndActivity();
         // Preserve a reader's position when they are browsing older messages.
         _historyScrollToEnd |= !_historyExpanded || HistoryScroll.ScrollableHeight - HistoryScroll.VerticalOffset < 24;
-        _chatHistory.Add(new(speaker == "你" && _personalization is not null ? UserDisplayName : speaker, text, speaker == "你", durationMilliseconds));
+        _chatHistory.Add(new(speaker == "你" && _personalization is not null ? UserDisplayName : speaker, text, speaker == "你", durationMilliseconds, tokenUsage));
         _chatStore?.Save(_chatHistory.Where(message => !ReferenceEquals(message, _activityMessage)));
         ShowConversationWarning();
         QueueMessageRefresh();

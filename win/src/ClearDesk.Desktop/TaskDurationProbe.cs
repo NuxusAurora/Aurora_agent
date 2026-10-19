@@ -31,7 +31,7 @@ internal static class TaskDurationProbe
             main.BindVariantHost(standalone => layer.SetStandalone(main, standalone));
             await main.RunRequestAsync("画 SVG");
             Check(main.ChatHistory.Last().DurationMilliseconds == 303000 && main.ChatHistory.Last().Text == "SVG 已保存。", "Light request records measured elapsed time separately from reply");
-            Check(store.Load().Last().DurationText == "耗时 5分03秒", "Light duration survives restart storage");
+            Check(store.Load().Last().StatisticsText == "耗时 5分03秒 · Token 12,345", "Light duration and token usage survive restart storage");
             main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(650); await Render();
             Check(main.HistoryExpanded, "Light transcript expanded for duration review");
             CheckDuration("Light"); Capture("light");
@@ -53,7 +53,7 @@ internal static class TaskDurationProbe
         async Task Render() { await Task.Delay(120); await main.Dispatcher.InvokeAsync(main.UpdateLayout, DispatcherPriority.ApplicationIdle); }
         void CheckDuration(string mode)
         {
-            var footer = Descendants(main.HistoryItems).OfType<TextBlock>().Single(t => t.Text == "耗时 5分03秒");
+            var footer = Descendants(main.HistoryItems).OfType<TextBlock>().Single(t => t.Text == "耗时 5分03秒 · Token 12,345");
             Check(footer.IsVisible && footer.ActualHeight > 0 && footer.ActualWidth > 50, mode + " real WPF template renders duration footer");
         }
         void Capture(string name)
@@ -78,6 +78,7 @@ internal static class TaskDurationProbe
     }
     private sealed class TimedPlanner(ManualTime time) : IPlanner
     {
+        public RequestTokenUsage? LastRequestTokenUsage => new(12345);
         internal TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public async Task<ActionPlan> PlanAsync(string text, DesktopState state, ScreenArea screen, CancellationToken cancellation)
         {

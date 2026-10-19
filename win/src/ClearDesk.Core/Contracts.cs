@@ -26,6 +26,8 @@ public sealed record ExecutionReport(ActionResult[] Results)
 
 public interface IPlanner
 {
+    // Last PlanAsync execution segment, including every received model/correction turn.
+    RequestTokenUsage? LastRequestTokenUsage => null;
     Task<ActionPlan> PlanAsync(string request, DesktopState state, ScreenArea screen, CancellationToken cancellation);
     Task<ActionPlan> PlanAsync(string request, DesktopState state, ScreenArea screen, CancellationToken cancellation, Action<string>? progress)
         => PlanAsync(request, state, screen, cancellation);
@@ -41,6 +43,12 @@ public interface IPlanner
     void BeginTask() => ResetConversation();
     string ConversationWarning => "";
     string ToolExecutionSummary => "";
+}
+public sealed record RequestTokenUsage(long TotalTokens, bool IsComplete = true)
+{
+    public static RequestTokenUsage? Combine(RequestTokenUsage? previous, RequestTokenUsage? current) =>
+        previous is null ? current : current is null ? previous with { IsComplete = false } :
+        new(checked(previous.TotalTokens + current.TotalTokens), previous.IsComplete && current.IsComplete);
 }
 public interface IStateStore { void Save(DesktopState state); }
 public interface IWidgetHost { void Apply(DesktopState state); }
