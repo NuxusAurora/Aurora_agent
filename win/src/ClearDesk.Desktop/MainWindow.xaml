@@ -100,7 +100,7 @@
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <TextBlock x:Name="LightTitle" Text="Aurora-light" FontSize="12" VerticalAlignment="Center" Foreground="{StaticResource InputMuted}"/>
 
-            <Button x:Name="MoreFunctions" Grid.Column="1" Content="更多功能" Margin="4,0,0,0" Height="36" Click="MoreFunctions_OnClick" AutomationProperties.Name="更多功能">
+            <Button x:Name="MoreFunctions" Grid.Column="1" Content="更多功能" Margin="4,0,0,0" MinWidth="68" Height="36" Click="MoreFunctions_OnClick" AutomationProperties.Name="更多功能">
               <Button.Style><Style TargetType="Button" BasedOn="{StaticResource MoreButton}"><Style.Triggers>
                 <!-- Let the captured outside click dismiss the menu without clicking this button again. -->
                 <DataTrigger Binding="{Binding IsOpen, ElementName=MoreFunctionsMenu}" Value="True"><Setter Property="IsHitTestVisible" Value="False"/></DataTrigger>
