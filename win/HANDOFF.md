@@ -1,6 +1,6 @@
 # Handoff
 
-- 2026-10-18 Windows 2.0.25新增每次任务Token用量，与耗时同一行显示，累计本次全部模型轮次，未完整回传时明确显示已知部分；开发238项及实际WPF通过，main候选和本机交付状态集中见[任务统计](docs/task-duration-verification.md#token用量验证2025)。
+- 2026-10-18 Windows 2.0.25已正式安装启动：每次任务Token用量与耗时同一行显示，累计本次全部模型轮次，未完整回传时显示已知部分；main逻辑238/最终单文件统计9/项目66/连接54项及数据保留通过。解耦复查与交付回执集中见[任务统计](docs/task-duration-verification.md#token用量验证2025)；origin/main已有TLS失败记录，本轮按规则未自动重试推送。
 
 - 2026-10-18 Windows 2.0.24已正式安装并启动：Light/Pro每次任务结果下显示「耗时 5分03秒」，历史持久化并兼容旧记录；main逻辑225项、最终单文件耗时9/项目66/连接54项通过，数据保留及解耦结论、交付回执集中见[任务耗时](docs/task-duration-verification.md)。
 

@@ -31,4 +31,8 @@ rtk proxy powershell -NoProfile -File win/scripts/validate-task-duration-candida
 
 开发逻辑238项通过，新增覆盖JSON和流式多轮回执、纠错轮累计、新任务归零、已知部分/未返回/真实0、内部补充合并、回复原文及持久化兼容。开发构建0警告/0错误，实际WPF耗时与Token合并行、项目66项及连接54项通过；Light/窄Pro截图已目检。
 
-解耦复查通过，限Core只读用量契约→GatewayPlanner聚合→Light/Pro请求结果→历史/模板直接链。账本、网关接口和工具执行不读取UI元数据；没有Core到Desktop的反向引用、全局共享计数、额外订阅或资源。缺少回执仅影响完整性标记，不推测扣费值，取消/失败后已收到值仍可保存。最终main候选及本机交付回执待本轮完成后补入。
+解耦复查通过，限Core只读用量契约→GatewayPlanner聚合→Light/Pro请求结果→历史/模板直接链。账本、网关接口和工具执行不读取UI元数据；没有Core到Desktop的反向引用、全局共享计数、额外订阅或资源。缺少回执仅影响完整性标记，不推测扣费值，取消/失败后已收到值仍可保存。
+
+正式交付：`32ffe46`排队快进并入main后复验238项；干净源码worktree发布的2.0.25单文件通过统计9/项目66/连接54项。候选SHA-256为`5BFE4E0F1A0CCC9BCC1751D276CB1EE62092AC58DDC93DA1EAD95C56D7DBFE50`，同文件批准/交付位于`artifacts/task-duration/candidate-2.0.25` / `delivery-2.0.25`；汇总`evidence/summary-token.json`。
+
+已用既有安装脚本更新正式路径并启动`2.0.25+32ffe46`、PID32500；安装回执确认摘要一致、窗口可见且有响应、替换后启动前数据摘要不变，完整备份一次通过，最近两份完整安装备份经核验保留。回执集中在`evidence/install-2.0.25/`。本轮未发布服务器；main源码/交付交接已本地提交，同一origin/main已有TLS unexpected EOF失败记录，按项目规则未自动重试推送。自身源码worktree和临时缓存回收，持久候选/证据保留；后续仅在用户明确要求重试后同步main。
