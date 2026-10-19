@@ -235,6 +235,7 @@ internal static class MoreFunctionsProbe
         finally
         {
             if (traceInput is not null) System.Windows.Input.InputManager.Current.PreProcessInput -= traceInput;
+            if (main is not null) { main.MoreFunctionsMenu.IsOpen = false; main.ToolPermissionsMenu.IsOpen = false; }
             main?.Close(); host?.Dispose();
             File.WriteAllText(Path.Combine(output, "mouse-trace.json"), JsonSerializer.Serialize(inputTrace));
             Application.Current.Shutdown(File.Exists(Path.Combine(output, "error.txt")) ? 1 : 0);

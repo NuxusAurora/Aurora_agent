@@ -143,7 +143,7 @@ internal static class TypingMotionProbe
                 Check(main.TypingMotionClean, "history click takes priority");
                 for (var attempt = 0; !main.MessageMotionClean && attempt < 100; attempt++) await Task.Delay(20);
                 Check(main.MessageMotionClean, "history click finishes before typing resumes");
-                main.LightTitle.Focus();
+                main.MoreFunctions.Focus();
                 Check(main.TypingMotionClean, "focus loss immediately releases timer");
                 main.Request.Focus(); Type("q"); await Task.Delay(80);
                 main.Request.IsReadOnly = true; await Task.Delay(80);
