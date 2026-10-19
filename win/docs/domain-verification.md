@@ -1,5 +1,15 @@
 # 域名入口（2026-10-14）
 
+## 作品分区隔离（2026-10-19）
+
+主页作品展示现按分类同时筛选卡片与快速跳转：游戏仅元气、Fold-Castle，工具仅 LinkOS、MP3 轻剪，小组件仅小白。默认游戏区；其他分类初始隐藏，切换时隐藏空容器并暂停离开分区的视频，不自动恢复播放。原作品内容、权限及下载接口保持。
+
+补丁 `win/scripts/server/isolate-showcase-categories.py`，回归 `win/scripts/server/check-isolated-showcase.cjs`。补丁以 `--prepare <含 app.js/index.html 的目录> --output <新候选目录>` 生成候选；回归接收 `<候选目录> <临时截图目录>`，`AURORA_PLAYWRIGHT` 指向已安装的 Playwright；加 `--live` 时直接验收公网资源，账号接口使用内存模拟且拒绝所有非 GET 请求。
+
+已在既有发布锁内更新线上 app.js 与 index.html，入口版本 `20261019-isolated-showcase1`；HTTP 200 且与候选逐字节一致。app.js SHA-256 `a37eacb95b258872ebadb454ece826e36e60b99d3fcd04dd03572c42e1028501`，index.html SHA-256 `3cf399e6ab4a128014a4baf7f60ae427352155c8356e5a995da27565d3d0c5a4`。1440/390px、登录及游客分类切换、键盘跳转、视频暂停调用、路由卸载后重建、无横向溢出及无运行时错误检查通过，截图已目检；未验收视频音画内容。
+
+解耦复查通过（限导航与卡片/媒体直接调用链）：分类由既有导航函数拥有，直接设置元素 hidden 并调用原生 pause，沿用媒体事件和 AbortController 清理；不新增全局状态或账号/下载/小屋依赖。收尾按空间规则删除本次快照、截图、上传脚本及临时回退副本，仅保留源码、摘要和文字结论，原始证据不再保留。
+
 Windows 公网登录和更新统一使用 `https://nuxusaurora.cn/`。DNS A记录已实际解析到原服务器111.229.103.70；独立Nginx站点 `scripts/server/aurora-domain.conf` 负责域名TLS并转发既有5286回环业务。根路径部署用户指定的v16个人主页，Aurora个人页保留在 `/client/`，管理员不对公网开放。原IP入口保留供旧客户端手动升级；现有Aurora账号、额度与供应商配置不迁移。
 
 服务器站点为 `/etc/nginx/sites-available/aurora-domain.conf`，通过同名sites-enabled链接启用；证书位于 `/etc/letsencrypt/live/nuxusaurora.cn/`，到期2027-01-13，Certbot已配置自动续期及Nginx检查/reload钩子。旧站点和网关二进制未修改。
