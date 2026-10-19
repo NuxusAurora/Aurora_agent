@@ -53,7 +53,7 @@ internal static class EditRecoveryChecks
                 using var http = new HttpClient();
                 using var runtime = new NativeToolRuntime(Path.Combine(directory, "runtime"));
                 File.WriteAllText(Path.Combine(runtime.Workspace, "target.txt"), "same same");
-                var planner = new GatewayPlanner(new(http, new(app.Urls.Single()), token.Token), Path.Combine(directory, "planner"), () => AgentVariant.Pro, tools: runtime);
+                var planner = new GatewayPlanner(new(http, new(app.Urls.Single()), token.Token), Path.Combine(directory, "planner"), tools: runtime);
                 var plan = await planner.PlanAsync("将target.txt内容改为fixed并读回验证", DesktopState.Initial, new(0, 0, 1600, 1000), default, _ => { });
                 Check(plan.Reply == "verified" && File.ReadAllText(Path.Combine(runtime.Workspace, "target.txt")) == "fixed", "edit conflict rereads and corrects without ending task: " + mode);
                 Check(!File.Exists(Path.Combine(runtime.Workspace, "must-not-run.txt")), "rest of failed batch remains unexecuted: " + mode);

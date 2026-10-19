@@ -45,7 +45,7 @@ internal static class TypingMotionProbe
                 var observed = Stopwatch.StartNew();
                 var previousAngle = main.TypingRotation.Angle;
                 var previousSpeed = main.TypingSpeed;
-                var interval = main.SelectedVariant == AgentVariant.Pro ? 60 : 120;
+                var interval = 120;
                 var forward = true; var slowing = true; var continuous = true;
                 for (var i = 0; i < 130; i++)
                 {
@@ -67,9 +67,9 @@ internal static class TypingMotionProbe
             await ThinkingStopProbe.RunAsync(output, main);
             if (SystemParameters.ClientAreaAnimation)
             {
-                foreach (var variant in new[] { AgentVariant.Light, AgentVariant.Pro })
+                foreach (var variant in new[] { "Light" })
                 {
-                    main.SelectAgentVariant(variant, false);
+
                     main.Request.Clear(); main.Request.Focus();
                     Type("连续发送"); await Task.Delay(100);
                     var angle = main.TypingRotation.Angle;
@@ -108,7 +108,7 @@ internal static class TypingMotionProbe
             }
             main.Request.Focus();
             Check(main.Request.IsKeyboardFocusWithin, "actual desktop input owns keyboard focus");
-            main.SelectAgentVariant(AgentVariant.Light, false);
+
             main.Request.Text = "assigned";
             await Task.Delay(80);
             Check(main.TypingMotionClean, "programmatic assignment does not trigger typing");
@@ -143,18 +143,7 @@ internal static class TypingMotionProbe
                 Check(main.TypingMotionClean, "history click takes priority");
                 for (var attempt = 0; !main.MessageMotionClean && attempt < 100; attempt++) await Task.Delay(20);
                 Check(main.MessageMotionClean, "history click finishes before typing resumes");
-                Type("x"); await Task.Delay(80);
-                main.SelectAgentVariant(AgentVariant.Pro, true);
-                Check(main.TypingMotionClean && main.IsVariantTransitioning, "mode switch takes priority");
-                Type("y"); await Task.Delay(80);
-                Check(main.TypingMotionClean, "typing cannot overlay mode switch");
-                await Task.Delay(900);
-                Type("光"); await Task.Delay(120); await Render("pro-typing");
-                Check(!main.TypingMotionClean, "pro mark also responds to typing");
-                await ObserveNaturalStop("pro-stop");
-                Check(main.TypingRotation.Angle == 0, "pro returns to original sun symmetry");
-                Type("z"); await Task.Delay(80);
-                main.ProVariant.Focus();
+                main.LightTitle.Focus();
                 Check(main.TypingMotionClean, "focus loss immediately releases timer");
                 main.Request.Focus(); Type("q"); await Task.Delay(80);
                 main.Request.IsReadOnly = true; await Task.Delay(80);

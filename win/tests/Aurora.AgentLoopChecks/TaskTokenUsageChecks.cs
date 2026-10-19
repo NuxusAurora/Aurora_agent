@@ -26,25 +26,18 @@ internal static class TaskTokenUsageChecks
         {
             var data = Path.Combine(root, "task-token-usage", name);
             using var http = new HttpClient(new Handler(interrupt));
-            var planner = new GatewayPlanner(new(http, new("https://fixture.invalid/"), "fixture"), data, () => AgentVariant.Light, tools: new Runtime());
-            using var session = new ConversationSession(new("chat", "project", "用量"), new("project", "fixture", data), data,
-                new(0, 0, 1600, 1000), () => DesktopState.Initial, (_, _, _, _, _) => throw new InvalidOperationException("No actions."));
-            session.Bind(new(planner)); await session.RunAsync("读文件", "用户");
-            return session.History.Last();
+            var planner = new GatewayPlanner(new(http, new("https://fixture.invalid/"), "fixture"), data, tools: new Runtime());
+            var reply = "";
+            try { reply = (await planner.PlanAsync("读取", DesktopState.Initial, new(0,0,1600,1000), default)).Reply; }
+            catch (InvalidOperationException) when (interrupt) { }
+            return new ChatMessage("Aurora", reply, TokenUsage: planner.LastRequestTokenUsage);
+
         }
         var completed = await RunGateway("complete", false);
         check(completed.TokenUsage == new RequestTokenUsage(150) && completed.Text.Contains("最终结果"), "JSON gateway tool loop aggregates every model response into the saved result");
         var partial = await RunGateway("partial", true);
         check(partial.TokenUsage == new RequestTokenUsage(100, false) && partial.TokenUsageText == "Token 已知 100", "network interruption preserves received usage without claiming missing rounds are zero");
 
-        var steeringData = Path.Combine(root, "task-token-steering"); var waiting = new SteeringPlanner();
-        using var steered = new ConversationSession(new("chat", "project", "补充"), new("project", "fixture", steeringData), steeringData,
-            new(0, 0, 1600, 1000), () => DesktopState.Initial, (_, _, _, _, _) => throw new InvalidOperationException("No actions."));
-        steered.Bind(new(waiting)); var pending = steered.RunAsync("开始", "用户"); await waiting.Started.Task;
-        await steered.RunAsync("补充", "用户"); await pending;
-        check(steered.History.Last().TokenUsage == new RequestTokenUsage(150, false), "session steering combines prior and replacement execution segments exactly once");
-        await steered.RunAsync("新一轮", "用户");
-        check(steered.History.Last().TokenUsage == new RequestTokenUsage(50), "subsequent independent request has its own token total");
     }
     private sealed class Handler(bool interrupt) : HttpMessageHandler
     {
@@ -67,16 +60,5 @@ internal static class TaskTokenUsageChecks
         public Task<IAsyncDisposable> OpenRequestAsync(CancellationToken cancellation) => Task.FromResult<IAsyncDisposable>(new Scope());
         private sealed class Scope : IAsyncDisposable { public ValueTask DisposeAsync() => ValueTask.CompletedTask; }
     }
-    private sealed class SteeringPlanner : IPlanner
-    {
-        internal TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public RequestTokenUsage? LastRequestTokenUsage { get; private set; }
-        private int _calls;
-        public async Task<ActionPlan> PlanAsync(string text, DesktopState state, ScreenArea screen, CancellationToken cancellation)
-        {
-            LastRequestTokenUsage = ++_calls == 1 ? new(100, false) : new(50);
-            if (_calls == 1) { Started.TrySetResult(); await Task.Delay(Timeout.Infinite, cancellation); }
-            return new("补充完成", []);
-        }
-    }
+
 }

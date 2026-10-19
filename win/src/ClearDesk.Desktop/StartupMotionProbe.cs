@@ -112,20 +112,16 @@ internal static class StartupMotionProbe
             main.Request.Clear(); await Render(main);
             Check(main.WelcomeText.Visibility == Visibility.Collapsed, "clearing input does not bring greeting back");
 
-            MainWindow Create(string id, StartupGreetingPreferences store, AgentVariant variant = AgentVariant.Light)
+            MainWindow Create(string id, StartupGreetingPreferences store)
             {
                 var window = new MainWindow(controller, host, new InputProbe.Planner(), screen, "", history: new ChatHistoryStore(Path.Combine(output, id)));
                 fixtures.Add(window);
                 window.PreviewTextInput += (_, e) => e.Handled = true;
                 window.PreviewKeyDown += (_, e) => e.Handled = true;
-                window.BindProWindowSize(new WindowSizePreferences(Path.Combine(output, id), "pro-chat"));
-                window.SelectAgentVariant(variant, false);
                 // App prepares the optional launch presentation only for Light.
-                if (variant == AgentVariant.Light) window.PrepareStartup(store, "测试用户");
+                window.PrepareStartup(store, "测试用户");
                 window.Show();
                 desktop.AttachStandalone(window, window.Left, window.Top, window.PresentedHeight, avoidTaskbar: true);
-                window.BindSurfaceResize((width, height, x, y) => desktop.ResizeSurface(window, width, height, x, y));
-                window.BindVariantHost(standalone => desktop.SetStandalone(window, standalone));
                 window.BindInputReveal(height => desktop.Reveal(window, height, window.PresentedWidth));
                 Check(desktop.IsStandalone(window) && DesktopLayer.VerifyStandalone(window), id + " uses production standalone registration");
                 return window;
@@ -133,21 +129,13 @@ internal static class StartupMotionProbe
             var named = Create("named", reloaded);
             named.StartStartup(width => desktop.Reveal(named, named.PresentedHeight, width), false);
             await Render(named, "named-light");
-            Check(named.StartupMotionClean && named.SelectedVariant == AgentVariant.Light
+            Check(named.StartupMotionClean && named.Title == "Aurora-light"
                 && named.WelcomeText.Text == "欢迎，测试用户。" && named.WelcomeText.Visibility == Visibility.Visible,
                 "reduced motion completes immediately with Light and named welcome");
             named.ShowExternalError("测试错误"); await Render(named);
             Check(named.WelcomeText.Visibility == Visibility.Collapsed && named.FeedbackScroll.Opacity == 1,
                 "new errors take precedence over greeting");
             named.Close();
-
-            var pro = Create("pro", reloaded, AgentVariant.Pro);
-            await Render(pro, "pro-frame");
-            Check(pro.StartupMotionClean && !pro.IsStartupAnimating && pro.WelcomeText.Visibility != Visibility.Visible,
-                "Pro follows production startup without the Light presentation");
-            Check(pro.WindowStyle == WindowStyle.SingleBorderWindow && Viewport(pro) == NativeBounds(pro),
-                "Pro native caption and resize frame remain outside Light clipping");
-            pro.Close();
 
             var interrupted = Create("interrupted", new());
             interrupted.StartStartup(width => desktop.Reveal(interrupted, interrupted.PresentedHeight, width), true);

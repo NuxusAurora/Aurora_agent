@@ -87,7 +87,7 @@ public partial class MainWindow
         // Existing notice popups keep priority without depending on their data or names.
         var noticeOpen = Content is Panel root && root.Children.OfType<Popup>().Any(popup => popup.IsOpen);
         var available = IsVisible && IsLoaded && !_messageClosed && !IsBusy && _connectionWindow is null
-            && Request.Text.Length == 0 && !_historyExpanded && !IsStartupAnimating && !IsVariantTransitioning
+            && Request.Text.Length == 0 && !_historyExpanded && !IsStartupAnimating
             && TypingMotionClean && MarkToggle.ContextMenu?.IsOpen != true && !noticeOpen;
         var text = _idleHints.Poll(available);
         _idleHintPopup.IsOpen = text is not null;

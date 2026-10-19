@@ -43,7 +43,7 @@ internal static class ControlApiProbe
     {
         Directory.CreateDirectory(output);
         var checks = new List<string>(); MainWindow? window = null; WidgetHost? widgets = null;
-        LocalControlApiController? manager = null; ProjectConversationHub? hub = null;
+        LocalControlApiController? manager = null;
         var desktops = new Dictionary<string, Desktop>(); var approvals = new List<ToolApproval>();
         TaskCompletionSource<bool>? approvalWait = null;
         TaskCompletionSource? approvalStarted = null;
@@ -54,7 +54,7 @@ internal static class ControlApiProbe
             var root = Path.Combine(output, "data"); var screen = new ScreenArea(0,0,1280,800);
             widgets = new(new TestMusicViewSource(), new DesktopLayer());
             var planner = new Planner(); var controller = new DesktopController(new(1,0,[]),screen,new StateStore(root,screen),widgets,new External());
-            window = new(controller, widgets, planner, screen, "", new AgentVariantPreferences(root)); window.SelectAgentVariant(AgentVariant.Light,false);
+            window = new(controller, widgets, planner, screen, "", history: new ChatHistoryStore(root));
             Application.Current.MainWindow = window; window.Show();
             var policy = new ToolApprovalPolicy((_,_)=>Task.CompletedTask); policy.SetEnabled(true); window.BindToolApproval(policy);
             async Task<bool> Approve(ToolApproval operation, CancellationToken token)
@@ -64,18 +64,16 @@ internal static class ControlApiProbe
                 { approvalStarted!.TrySetResult(); return await approvalWait.Task.WaitAsync(token); }
                 return allowSafeSave && operation.Tool == "results.save";
             }
-            hub = new(Path.Combine(root,"pro"),Path.Combine(output,"project"),controller,screen,null,(_,_)=>new(planner),window.DesktopOperations);
-            window.BindProjectConversations(hub);
+            window.BindLightAccount();
             async Task<ApiToolSession> Factory(ApiTarget target,string id,CancellationToken token)
             {
                 var desktop = new Desktop(); desktops[id] = desktop;
                 var workRoot=Path.Combine(root,"api-tools",id);
                 var workspace=Path.Combine(output,"tools",id);
-                var work = target.Mode=="pro" ? new Aurora.Work.WorkWorkspace(workRoot,workspace) : null;
                 NativeToolRuntime Create(Func<ToolApproval,CancellationToken,Task<bool>> prompt)
                 {
-                    var runtime=new NativeToolRuntime(workRoot,prompt,desktop:desktop,protectedRoots:[root],approvalPolicy:policy,workspaceRoot:workspace,work:work);
-                    runtime.BindWork(id,"API fixture",target.Mode=="pro",id[..8]); return runtime;
+                    var runtime=new NativeToolRuntime(workRoot,prompt,desktop:desktop,protectedRoots:[root],approvalPolicy:policy,workspaceRoot:workspace);
+                    return runtime;
                 }
                 return await ApiToolSession.OpenAsync(id,target,Create,Approve,()=>Task.CompletedTask,token);
             }
@@ -106,9 +104,9 @@ internal static class ControlApiProbe
             var capabilities=JsonDocument.Parse(await client.GetStringAsync("/v1/capabilities?mode=light")).RootElement;
             File.WriteAllText(Path.Combine(output,"capabilities.json"),capabilities.GetRawText());
             var names=capabilities.EnumerateArray().Select(x=>x.GetProperty("name").GetString()).ToHashSet();
-            var nativeNames=NativeToolCatalog.DefinitionsFor(true,browser:true,visual:true,task:true,organization:true,work:true,largeFiles:true)
+            var nativeNames=NativeToolCatalog.DefinitionsFor(true,browser:true,visual:true,task:false,organization:true,work:false,largeFiles:true)
                 .Select(x=>ApiJson.Schema(x).GetProperty("function").GetProperty("name").GetString());
-            Check(nativeNames.All(name=>names.Contains("tools."+name)),"every registered native tool has a discoverable schema");
+            Check(!names.Contains("preferences.mode.set") && !names.Any(n=>n is not null && (n.StartsWith("projects.") || n.StartsWith("conversations."))) && nativeNames.All(name=>names.Contains("tools."+name)),"every registered native tool has a discoverable schema");
             Check(Actions.Kinds.All(kind=>names.Contains("desktop."+kind)),"every Core desktop action is registered without a second allowlist");
             Check(!names.Contains("approvals.approve")&&!names.Contains("approvals.enable"),"no API endpoint can approve danger or enable one-click approval");
             Check(!names.Any(name => name is not null && name.StartsWith("approvals.") && name is not ("approvals.status" or "approvals.settings.open")),
@@ -137,7 +135,7 @@ internal static class ControlApiProbe
             Check(protectedRead.GetProperty("state").GetString()=="failed" && !protectedRead.GetRawText().Contains(secret),"API credentials remain protected from file tools");
             using(var wrong=await client.PostAsync("/v1/operations",new StringContent(ApiJson.Element(new{
                 operation="tools.read_file",arguments=new{path="sample.txt"},target=new{mode="pro",tool_session_id=session}}).GetRawText(),Encoding.UTF8,"application/json")))
-                Check(wrong.StatusCode==HttpStatusCode.Conflict,"tool session identity cannot be reused in another target");
+                Check(wrong.StatusCode==HttpStatusCode.BadRequest,"retired mode is rejected before a tool session can be reused");
             approvalWait=new(TaskCreationOptions.RunContinuationsAsynchronously); approvalStarted=new(TaskCreationOptions.RunContinuationsAsynchronously);
             using(var waiting=await client.PostAsync("/v1/operations",new StringContent(ApiJson.Element(new{operation="tools.run_shell",
                 arguments=new{script="node render-check.js",working_directory="."},target}).GetRawText(),Encoding.UTF8,"application/json")))
@@ -155,14 +153,7 @@ internal static class ControlApiProbe
                 Check(state.GetProperty("state").GetString()=="cancelled","cancelling a pending native confirmation stops its actual request");
             }
             approvalWait=null;approvalStarted=null;
-            var first=hub.Store.SelectedChat;
-            var created=await Call("conversations.new",new {project_id=hub.Store.Projects[0].Id});
-            var chatId=created.GetProperty("result").GetProperty("id").GetString()!;
-            Check(hub.Store.SelectedChat==first,"creating an API conversation leaves current selection intact");
             window.Request.Text="keep draft";
-            var reply=await Call("chat.send",new {text="hello"},new {mode="pro",conversation_id=chatId});
-            Check(reply.GetProperty("state").GetString()=="succeeded" && planner.LastRequest.StartsWith(GatewayPlanner.ExternalRequestPrefix) &&
-                window.SelectedVariant==AgentVariant.Light && window.Request.Text=="keep draft","background Pro requests preserve Light mode and draft and identify external provenance");
             var lightReply=await Call("chat.send",new{text="light hello"},light);
             Check(lightReply.GetProperty("state").GetString()=="succeeded" && window.Request.Text=="keep draft" &&
                 planner.LastRequest.StartsWith(GatewayPlanner.ExternalRequestPrefix),"Light API requests preserve the local draft and external provenance");
@@ -196,7 +187,7 @@ internal static class ControlApiProbe
         catch(Exception error){File.WriteAllText(Path.Combine(output,"error.txt"),error.ToString());}
         finally
         {
-            if(manager is not null)await manager.StopAsync();window?.Close();hub?.Dispose();widgets?.Dispose();
+            if(manager is not null)await manager.StopAsync();window?.Close();widgets?.Dispose();
             Application.Current.Shutdown(File.Exists(Path.Combine(output,"error.txt"))?1:0);
         }
     }

@@ -117,8 +117,7 @@ public sealed class ControlApiHost : IAsyncDisposable
     private static void ValidateTarget(ApiTarget? target)
     {
         if (target is null) return;
-        if (target.Mode is not ("light" or "pro") ||
-            target.ConversationId is { } chat && !Guid.TryParseExact(chat, "N", out _) ||
+        if (target.Mode != "light" || target.ConversationId is not null ||
             target.ToolSessionId is { } session && !Guid.TryParseExact(session, "N", out _))
             throw new ApiException("invalid_target", "模式或目标身份无效。");
     }
@@ -145,8 +144,7 @@ public sealed class ControlApiHost : IAsyncDisposable
     };
     private static object[] TargetParameters() => new object[]
     {
-        new {name="mode",@in="query",required=false,schema=new{type="string",@enum=new[]{"light","pro"}}},
-        new {name="conversation_id",@in="query",required=false,schema=new{type="string",pattern="^[0-9a-fA-F]{32}$"}},
+        new {name="mode",@in="query",required=false,schema=new{type="string",@enum=new[]{"light"}}},
         new {name="tool_session_id",@in="query",required=false,schema=new{type="string",pattern="^[0-9a-fA-F]{32}$"}}
     };
     public async ValueTask DisposeAsync()

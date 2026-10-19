@@ -4,7 +4,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 & (Join-Path $PSScriptRoot 'validate-client-candidate.ps1') -Executable $Executable -EvidenceDirectory $EvidenceDirectory
-foreach ($mode in @('input', 'project')) {
+foreach ($mode in @('input', 'light-only')) {
     $output = Join-Path $EvidenceDirectory $mode
     $process = Start-Process -FilePath $Executable -ArgumentList @('--'+$mode+'-smoke', ('"'+$output+'"')) -WindowStyle Hidden -PassThru
     if (-not $process.WaitForExit(120000)) {

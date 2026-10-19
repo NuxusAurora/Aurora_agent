@@ -8,24 +8,13 @@ internal static class ApprovalContextChecks
 {
     public static async Task Run(string root, Action<bool, string> check)
     {
-        var prefsRoot = Path.Combine(root, "thinking-preferences");
-        var preference = new ThinkingPreferences(prefsRoot); preference.Select(4);
-        check(new ThinkingPreferences(prefsRoot).Gear == 4 && preference.Effort == "max", "last selected thinking gear survives restart");
-        File.WriteAllText(Path.Combine(prefsRoot, "thinking-gear.txt"), "0");
-        check(new ThinkingPreferences(prefsRoot).Gear == 1 && new ThinkingPreferences(prefsRoot).Effort == "low", "legacy P preference migrates to forward one");
-        try { preference.Select(0); check(false, "P is not a selectable gear"); }
-        catch (ArgumentOutOfRangeException) { check(preference.Gear == 4, "removed P cannot change the selected gear"); }
-        var blocked = Path.Combine(root, "thinking-blocked"); File.WriteAllText(blocked, "fixture");
-        var failed = new ThinkingPreferences(blocked);
-        try { failed.Select(4); check(false, "thinking storage failure"); }
-        catch (IOException) { check(failed.Gear == 3, "failed thinking save never publishes an unsaved choice"); }
-        foreach (var variant in new[] { AgentVariant.Light, AgentVariant.Pro })
+        foreach (var variant in new[] { "Light" })
         {
             var enabled = true;
             using var handler = new Handler(() => enabled = false);
             using var http = new HttpClient(handler);
             var planner = new GatewayPlanner(new(http, new("https://fixture.invalid/"), "fixture"),
-                Path.Combine(root, "approval-" + variant), () => variant, tools: new Runtime(), approvalEnabled: () => enabled);
+                Path.Combine(root, "approval-" + variant), tools: new Runtime(), approvalEnabled: () => enabled);
             await planner.PlanAsync("读取文件并完成", DesktopState.Initial, new(0, 0, 1600, 1000), default);
             check(handler.Contexts.All(context => context.Contains("客户端结果链接呈现") && context.Contains("Windows绝对路径") && context.Contains("不编造地址")),
                 variant + " result links and verified destinations reach model on every tool round");
@@ -38,17 +27,17 @@ internal static class ApprovalContextChecks
         using var defaultHandler = new Handler(() => { });
         using var defaultHttp = new HttpClient(defaultHandler);
         var defaultPlanner = new GatewayPlanner(new(defaultHttp, new("https://fixture.invalid/"), "fixture"),
-            Path.Combine(root, "approval-default"), () => AgentVariant.Light, tools: new Runtime());
+            Path.Combine(root, "approval-default"), tools: new Runtime());
         await defaultPlanner.PlanAsync("读取文件", DesktopState.Initial, new(0, 0, 1600, 1000), default);
         check(defaultHandler.Contexts.All(value => value.Contains("一键批准已关闭")), "unbound planners retain manual approval by default");
-        foreach (var variant in new[] { AgentVariant.Light, AgentVariant.Pro })
+        foreach (var variant in new[] { "Light" })
         {
             var mode = ToolPermissionMode.FullAccess;
             var effort = "low";
             using var fullHandler = new Handler(() => { mode = ToolPermissionMode.Manual; effort = "max"; });
             using var fullHttp = new HttpClient(fullHandler);
             var fullPlanner = new GatewayPlanner(new(fullHttp, new("https://fixture.invalid/"), "fixture"),
-                Path.Combine(root, "full-access-" + variant), () => variant, tools: new Runtime(), permissionMode: () => mode, reasoningEffort: () => effort);
+                Path.Combine(root, "full-access-" + variant), tools: new Runtime(), permissionMode: () => mode, reasoningEffort: () => effort);
             await fullPlanner.PlanAsync("运行项目预览并验证", DesktopState.Initial, new(0, 0, 1600, 1000), default);
             check(fullHandler.Contexts[0].Contains("完全访问已开启") && fullHandler.Contexts[0].Contains("直接调用工具执行并验证") &&
                 fullHandler.Contexts[0].Contains("只能由本人在客户端界面选择"), variant + " full-access context reflects client authority and direct execution");

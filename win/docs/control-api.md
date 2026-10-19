@@ -1,6 +1,6 @@
 # Aurora Windows 本机控制 API
 
-实现版本：2.0.16；已并入 main，正式安装到 C:/Users/jacky/AppData/Local/Programs/Aurora 并启动。API 默认关闭。
+当前2.0.26仅支持Light；项目/Pro对话、模式切换、模式说明及Office工作工具已移除。原始实现版本：2.0.16；已并入 main，正式安装到 C:/Users/jacky/AppData/Local/Programs/Aurora 并启动。API 默认关闭。
 
 在 Aurora 中打开“更多功能 → 本机 API”，勾选“启用本机 API”。默认关闭，只监听 127.0.0.1。窗口显示实际接口地址与连接文件路径；复制/更换令牌均由本人在该窗口操作。关闭 API 会取消其未完成请求并释放它创建的工具上下文；已完成的外部影响不会回滚。
 
@@ -12,7 +12,7 @@
 
 ```powershell
 rtk proxy python win/scripts/aurora_api.py application.status
-rtk proxy python win/scripts/aurora_api.py --list --mode pro
+rtk proxy python win/scripts/aurora_api.py --list --mode light
 rtk proxy python win/scripts/aurora_api.py --openapi
 ```
 
@@ -31,20 +31,17 @@ from aurora_api import AuroraAPI
 
 api = AuroraAPI()
 print(api.call("application.status")["result"])
-chats = api.call("conversations.list")["result"]["chats"]
-chat = chats[0]["id"]  # 只使用实际列表返回的 ID
-scope = api.call("tools.session.open", mode="pro", conversation_id=chat)
+scope = api.call("tools.session.open", mode="light")
 session = scope["result"]["tool_session_id"]
 try:
     result = api.call("tools.list_files", {"path": "."},
-                      mode="pro", conversation_id=chat, tool_session_id=session)
+                      mode="light", tool_session_id=session)
     print(result["result"]["output"])
 finally:
-    api.call("tools.session.close", mode="pro",
-             conversation_id=chat, tool_session_id=session)
+    api.call("tools.session.close", mode="light", tool_session_id=session)
 ```
 
-工具上下文用于跨请求保留窗口/浏览器元素及最近软件候选；不要为每条调用新建上下文。每个上下文独立，空闲十分钟可过期，调用中不主动过期；结束时显式关闭。Pro 使用指定对话的真实项目目录，Light 使用该 API 上下文独立的 Documents/Aurora/api-workspaces 目录。实际目录从 session.open 的 workspace 返回，不猜路径。
+工具上下文用于跨请求保留窗口/浏览器元素及最近软件候选；不要为每条调用新建上下文。每个上下文独立，空闲十分钟可过期，调用中不主动过期；结束时显式关闭。Light 使用该 API 上下文独立的 Documents/Aurora/api-workspaces 目录。实际目录从 session.open 的 workspace 返回，不猜路径。
 
 ## HTTP 合同
 
@@ -68,8 +65,7 @@ finally:
 {
   "operation": "tools.list_files",
   "target": {
-    "mode": "pro",
-    "conversation_id": "<列表返回的32位ID>",
+    "mode": "light",
     "tool_session_id": "<session.open返回的32位ID>"
   },
   "arguments": { "path": "." }
@@ -82,14 +78,13 @@ finally:
 
 ## 功能目录
 
-以 capabilities 返回内容为准，可附 mode、conversation_id、tool_session_id 查询当前目标。未接入、缺少对象或不适用于所选角色时 available=false 并提供原因，不能靠添加 target 字段获得额外权限。
+以 capabilities 返回内容为准，可附 mode=light、tool_session_id 查询当前目标。未接入、缺少对象或不适用于所选角色时 available=false 并提供原因，不能靠添加 target 字段获得额外权限。
 
-- application.status/exit/restart；ui.show/hide/chat.expand/chat.collapse/help.open。
-- projects.list/add；conversations.list/new/select/rename、draft.get/set、attachments.add/remove。新建后台对话不切换当前选中项。
-- chat.send/steer/status/history/cancel/pause/new、draft.get/set。Pro 可后台操作指定对话；Light 聊天须当前处于 Light，接口可先显式 preferences.mode.set。外部请求带来源标记，不发布长期记忆变更。
-- tools.session.open/list/close；tools.<注册工具名> 完整导出原生工具 schema，包含文件/Shell、网络、窗口/浏览器、图片/壁纸、桌面整理、Office/PDF 和成果。可用性仍取决于模式与真实适配器，旧隐藏能力不伪装成已启用。
+- application.status/exit/restart；ui.show/hide/chat.expand/chat.collapse。
+- chat.send/steer/status/history/cancel/pause/new、draft.get/set。目标仅接受Light，不接受conversation_id或模式切换。外部请求带来源标记，不发布长期记忆变更。
+- tools.session.open/list/close；tools.<注册工具名> 完整导出原生工具 schema，包含文件/Shell、网络、窗口/浏览器、图片/壁纸、桌面整理。可用性仍取决于模式与真实适配器，旧隐藏能力不伪装成已启用。
 - desktop.state/plan 和 desktop.<Actions.Kinds 中每项>，包括组件、字体/颜色/布局、自编组件、模板/底栏、图标、媒体/LRC、应用与网页、撤销和退出。写入提供 state 返回的 revision，版本冲突先重读，不绕过整批布局校验。
-- preferences.get/personalization.set/mode.set/window_pin.set；results.copy/open/save。
+- preferences.get/personalization.set/window_pin.set；results.copy/open/save。
 - account.status/login.open/key.open/logout.open/quota.open；quota.get/reminder.show/reminder.hide。
 - updates.status/check/open、recovery.summary/open、approvals.status/settings.open。
 
@@ -101,7 +96,7 @@ finally:
 revision = api.call("desktop.state")["result"]["state"]["revision"]
 api.call("desktop.set_clock_count", {"revision": revision, "count": 1}, mode="light")
 submitted = api.submit("chat.send", {"text": "检查当前项目"},
-                       mode="pro", conversation_id=chat)
+                       mode="light")
 print(api.events(submitted["id"], after=0))
 completed = api.wait(submitted["id"])  # awaiting_user 时请在 Aurora 窗口处理
 ```

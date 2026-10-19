@@ -13,22 +13,17 @@ public partial class App
             return await Dispatcher.InvokeAsync(async () =>
             {
                 cancellation.ThrowIfCancellationRequested();
-                if (target.Mode=="light" && target.ConversationId is not null) throw new ApiException("invalid_target","Light 不接受 Pro 对话。");
+                if (target is not { Mode: "light", ConversationId: null }) throw new ApiException("invalid_target", "当前客户端仅支持 Light。");
                 var scopeRoot=Path.Combine(dataRoot,"control-api","sessions",id);
-                var project=target.Mode=="pro"
-                    ? _projectConversations?.Get(target.ConversationId ?? throw new ApiException("invalid_target","Pro 需要对话 ID。")).Project.Directory ?? throw new ApiException("unavailable","项目尚未接入。",409)
-                    : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),"Aurora","api-workspaces",id);
+                var project=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),"Aurora","api-workspaces",id);
                 project=NativeToolRuntime.ValidateProjectWorkspace(project,ToolProtectedRoots().Append(dataRoot));
-                var light=target.Mode=="light";
-                var browser=light?new BrowserTools(scopeRoot,project,Dispatcher):null;
-                var work=light?null:new Aurora.Work.WorkWorkspace(scopeRoot,project); work?.LoadLatest();
+                var browser=new BrowserTools(scopeRoot,project,Dispatcher);
                 NativeToolRuntime CreateRuntime(Func<ToolApproval,CancellationToken,Task<bool>> prompt)
                 {
-                    var runtime=new NativeToolRuntime(scopeRoot,prompt,desktop:light?new IsolatedDesktopTools(project):null,
-                    protectedRoots:ToolProtectedRoots().Append(dataRoot),wallpaper:light?wallpaper:null,recovery:_recovery,browser:browser,
-                    organization:light?new DesktopOrganizationTools(entries,_looks!,Dispatcher,_recovery):null,work:work,
+                    var runtime=new NativeToolRuntime(scopeRoot,prompt,desktop:new IsolatedDesktopTools(project),
+                    protectedRoots:ToolProtectedRoots().Append(dataRoot),wallpaper:wallpaper,recovery:_recovery,browser:browser,
+                    organization:new DesktopOrganizationTools(entries,_looks!,Dispatcher,_recovery),
                     approvalPolicy:_toolApprovalPolicy,workspaceRoot:project,approvalContext:target.ConversationId,executionGate:_conversationTools);
-                    runtime.BindWork(id,GatewayPlanner.ExternalRequestPrefix+" 原生工具工作",!light,id[..8]);
                     return runtime;
                 }
                 return await ApiToolSession.OpenAsync(id,target,CreateRuntime,ApproveToolAsync,

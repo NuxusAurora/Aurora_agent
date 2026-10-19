@@ -3,7 +3,6 @@ using System.Net;
 using System.Net.Http.Json;
 using Aurora.Gateway;
 using Aurora.Tools;
-using Aurora.Work;
 using ClearDesk.Core;
 using ClearDesk.Desktop;
 using ClearDesk.GatewayProtocol;
@@ -48,8 +47,6 @@ internal static class OrdinaryRecoveryChecks
             Check(GatewayCorrections.Valid(correction)&&correction.Fingerprint==GatewayCorrections.Create("invalid_tool_arguments",second.RootElement).Fingerprint,"unchanged invalid proposal fingerprint ignores IDs and private reasoning");
             Check(!GatewayCorrections.Valid(correction with{Fingerprint="x"})&&!GatewayCorrections.Valid(correction with{Code="execute_anyway"})&&!GatewayCorrections.Valid(correction with{Tool="unknown"}),"correction feedback accepts only closed validated data");
         }
-        var work=new WorkWorkspace(Path.Combine(root,"work"));work.Bind(Guid.NewGuid().ToString("N"),"create report");
-        try{work.Define("{}");throw new Exception("Expected work validation");}catch(WorkInputException){Check(work.Snapshot?.Stages.Length==0,"invalid work definition is correctable without state mutation");}
         if(OperatingSystem.IsWindows())
         {
             var shell=new LocalToolCall("shell","run_shell",JsonSerializer.Serialize(new{working_directory=".",script="[IO.File]::WriteAllText('partial.txt','retained'); Write-Output ('x' * 2000); [Console]::Error.WriteLine('TAIL-DIAGNOSTIC'); exit 7",timeout_seconds=10}));
@@ -87,7 +84,7 @@ internal static class OrdinaryRecoveryChecks
                     var failure=await tools.ExecuteAsync("read actual.txt",oldEdit,default);
                     var oldTask=new TaskJournal(Path.Combine(directory,"planner"));oldTask.Start("read actual.txt");oldTask.Before(oldEdit);oldTask.After(failure,"");oldTask.Set("interrupted");
                 }
-                var planner=new GatewayPlanner(new(http,new(app.Urls.Single()),token.Token),Path.Combine(directory,"planner"),()=>AgentVariant.Pro,tools:tools);
+                var planner=new GatewayPlanner(new(http,new(app.Urls.Single()),token.Token),Path.Combine(directory,"planner"),tools:tools);
                 if(mode=="repeated")
                 {
                     try{await planner.PlanAsync("read actual.txt",DesktopState.Initial,new(0,0,1600,1000),default,_=>{});throw new Exception("Expected stalled correction");}

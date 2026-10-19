@@ -12,7 +12,7 @@ public partial class MainWindow
 
     private void InitializeUpdateAvailability()
     {
-        foreach (var view in new[] { ProjectBrowser.Account, LightAccountTop, LightAccountCompact })
+        foreach (var view in new[] { LightAccountTop, LightAccountCompact })
             view.QuickUpdateRequested += () => OpenUpdateWindow(_availableUpdate);
         Loaded += (_, _) => { if (_updateAvailabilityLifetime is not null) _ = ObserveUpdateAvailabilityAsync(_updateAvailabilityLifetime.Token); };
         Closed += (_, _) =>
@@ -64,14 +64,14 @@ public partial class MainWindow
         if (_messageClosed) return;
         _availableUpdate = release;
         RefreshMoreFunctions();
-        RefreshProLayout();
+        RefreshLightLayout();
     }
 
     private void RefreshQuickUpdate()
     {
         var enabled = _createUpdateWindow is not null && !IsBusy && !AnyRequestRunning && _connectionWindow is null
             && _personalizationWindow is null && _updateWindow is null && !_applicationActionPending;
-        foreach (var view in new[] { ProjectBrowser.Account, LightAccountTop, LightAccountCompact })
+        foreach (var view in new[] { LightAccountTop, LightAccountCompact })
             view.UpdateAvailability(_availableUpdate?.Version, enabled);
     }
 }

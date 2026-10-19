@@ -12,13 +12,6 @@ public interface INativeLocalToolRuntime : ILocalToolRuntime
     bool DesktopOrganizationAvailable => false;
     bool BrowserToolsAvailable => false;
     bool VisualToolsAvailable => false;
-    bool WorkToolsAvailable => false;
-    bool IsWorkTask(string id) => false;
-    void BindWork(string id, string goal, bool enabled, string runId = "") { }
-    bool IsWorkObservation(string uncertainTool, string uncertainId, string uncertainJson, string observationTool, string observationJson) => false;
-    string WorkContext => "";
-    void RequireWorkCompletion() { }
-    void SetWorkStatus(string status) { }
     string PendingVerification => "";
     void ModelTurnCompleted() { }
     void RestoreVerification(string value) { }

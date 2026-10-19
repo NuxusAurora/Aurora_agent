@@ -114,17 +114,9 @@ internal static class MoreFunctionsProbe
             main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(400);
             main.MoreFunctions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await main.Dispatcher.InvokeAsync(main.UpdateLayout, DispatcherPriority.ApplicationIdle);
             Check(main.MoreFunctions.Content.ToString() == "更多功能" && main.MoreFunctions.IsVisible, "entry uses requested name and is visible");
-            Check(main.MoreFunctionsMenu.IsOpen && main.MoreFunctionsMenu.Items.OfType<MenuItem>().Select(item => item.Header.ToString()).SequenceEqual(new[] { "登录", "个性化", "窗口置顶", "恢复", "本机 API", "Light / Pro 区别", "更新", "重启", "退出Aurora" }) && main.OneClickApproval.IsVisible, "menu actions include local API while approval stays in composer");
+            Check(main.MoreFunctionsMenu.IsOpen && main.MoreFunctionsMenu.Items.OfType<MenuItem>().Select(item => item.Header.ToString()).SequenceEqual(new[] { "登录", "个性化", "窗口置顶", "恢复", "本机 API", "更新", "重启", "退出Aurora" }) && main.OneClickApproval.IsVisible, "menu actions include local API while approval stays in composer");
             Check(main.TokenSettings.IsEnabled && !main.RecoverySettings.IsEnabled && !main.ControlApiSettings.IsEnabled && main.UpdateApplication.IsEnabled && main.RestartApplication.IsEnabled && main.CloseApplication.IsEnabled, "unbound API and recovery stay unavailable while connected menu actions remain available");
             Capture(main.ChatSurface, "expanded"); Capture((FrameworkElement)VisualTreeHelper.GetChild(main.MoreFunctionsMenu, 0), "menu");
-            foreach (var choice in new[] { main.LightVariant, main.ProVariant })
-            {
-                var panel = (StackPanel)choice.Content;
-                var text = panel.Children.OfType<TextBlock>().Single();
-                var origin = text.TransformToAncestor(choice).Transform(new Point());
-                Check(origin.X >= 0 && origin.X + text.ActualWidth <= choice.ActualWidth - 4,
-                    "full mode label fits its button: " + text.Text);
-            }
             Check(main.MoreFunctions.ActualWidth >= 68, "more functions retains its readable width");
             main.MoreFunctionsMenu.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, PresentationSource.FromVisual(main.MoreFunctionsMenu), 0, System.Windows.Input.Key.Escape) { RoutedEvent = System.Windows.Input.Keyboard.KeyDownEvent });
             Check(!main.MoreFunctionsMenu.IsOpen, "Escape dismisses native menu");
@@ -151,7 +143,7 @@ internal static class MoreFunctionsProbe
                 Check(System.Windows.Input.Mouse.Captured is null, "menu dismissal releases mouse capture cycle " + cycle);
             }
             await ClickAsync(main.MoreFunctions);
-            await ClickAsync(main.ProSidebar);
+            await ClickAsync(main.ChatSurface);
             await main.Dispatcher.InvokeAsync(main.UpdateLayout, DispatcherPriority.ApplicationIdle);
             Check(!main.MoreFunctionsMenu.IsOpen, "real outside click dismisses menu");
             Check(main.MoreGestureClean, "outside mouse dismissal leaves input guard clean");

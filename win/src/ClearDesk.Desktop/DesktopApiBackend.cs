@@ -73,15 +73,14 @@ internal sealed class DesktopApiBackend(Dispatcher dispatcher, Dictionary<string
     });
     internal static object Text(int? maximum = null) => maximum is { } max ? new { type = "string", maxLength = max } : new { type = "string" };
     private static JsonElement[] NativeDefinitions => NativeToolCatalog.DefinitionsFor(true, browser: true, visual: true,
-        task: true, organization: true, work: true, largeFiles: true).Select(ApiJson.Schema).ToArray();
+        task: false, organization: true, work: false, largeFiles: true).Select(ApiJson.Schema).ToArray();
     public Task<IReadOnlyList<ApiOperation>> DescribeAsync(ApiTarget? target, CancellationToken cancellation)
         => dispatcher.InvokeAsync<IReadOnlyList<ApiOperation>>(() =>
         {
             cancellation.ThrowIfCancellationRequested();
             var list = ui.Values.Select(item => { var reason=item.Unavailable?.Invoke(target); return item.Definition with { Available=reason is null, Reason=reason }; }).ToList();
-            var openReason = target is null ? "需要明确 light/pro 目标。" : target.ToolSessionId is not null ? "新上下文不能携带旧 tool_session_id。" :
-                target.Mode == "light" && target.ConversationId is not null ? "Light 不接受 Pro 对话。" :
-                target.Mode == "pro" ? ui["chat.status"].Unavailable?.Invoke(target) : null;
+            var openReason = target is not { Mode: "light", ConversationId: null } ? "需要明确 Light 目标。" :
+                target.ToolSessionId is not null ? "新上下文不能携带旧 tool_session_id。" : null;
             list.Add(new("tools.session.open", "建立独立工具上下文", EmptySchema, Available: openReason is null, Reason: openReason));
             list.Add(new("tools.session.close", "结束指定工具上下文", EmptySchema, Available: HasSession(target), Reason: HasSession(target) ? null : "需要有效工具上下文。"));
             list.Add(new ApiOperation("tools.session.list", "查询本实例工具上下文", EmptySchema) { MayChangeState = false });
@@ -89,9 +88,9 @@ internal sealed class DesktopApiBackend(Dispatcher dispatcher, Dictionary<string
             foreach (var definition in NativeDefinitions)
             {
                 var function = definition.GetProperty("function"); var name = function.GetProperty("name").GetString()!;
-                var role = target?.Mode is { } mode && AgentRolePolicy.AllowsTool(mode, name);
+                var role = target is { Mode: "light", ConversationId: null } && AgentRolePolicy.AllowsTool("light", name);
                 var available = session is not null && role && !NativeToolCatalog.IsTask(name) &&
-                    (!NativeToolCatalog.IsWork(name) || session.Runtime.WorkToolsAvailable) &&
+                    !NativeToolCatalog.IsWork(name) &&
                     (!NativeToolCatalog.IsBrowser(name) || session.Runtime.BrowserToolsAvailable) &&
                     (!NativeToolCatalog.IsVisual(name) || session.Runtime.VisualToolsAvailable) &&
                     (!NativeToolCatalog.IsOrganization(name) || target!.Mode == "light") &&
@@ -111,6 +110,8 @@ internal sealed class DesktopApiBackend(Dispatcher dispatcher, Dictionary<string
     public async Task<object?> ExecuteAsync(ApiRequest request, ApiExecutionContext context, CancellationToken cancellation)
     {
         cancellation.ThrowIfCancellationRequested(); _closing.Token.ThrowIfCancellationRequested();
+        if (request.Target is not null && request.Target is not { Mode: "light", ConversationId: null })
+            throw new ApiException("invalid_target", "当前客户端仅支持 Light。");
         if (request.Operation == "tools.session.open")
         {
             await _registration.WaitAsync(cancellation);

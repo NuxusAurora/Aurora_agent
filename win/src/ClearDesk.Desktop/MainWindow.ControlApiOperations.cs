@@ -25,17 +25,10 @@ public partial class MainWindow
         }
         static JsonElement Shape(params (string, object, bool)[] fields) => DesktopApiBackend.Shape(fields);
         static string Text(ApiRequest request, string name) => request.Arguments.GetProperty(name).GetString()!;
-        ProjectConversationHub Hub() => _proProjectHub ?? throw new ApiException("unavailable", "项目会话尚未就绪。", 409);
-        ConversationSession Chat(ApiRequest request)
-        {
-            if (request.Target is not { Mode: "pro", ConversationId: { } id }) throw new ApiException("invalid_target", "需要明确 Pro 对话。");
-            if (!Hub().Store.Chats.Any(chat => chat.Id == id)) throw new ApiException("not_found", "对话不存在。", 404);
-            return Hub().Get(id);
-        }
         void Light(ApiRequest r)
         {
-            if (r.Target is not { Mode: "light", ConversationId: null } || SelectedVariant != AgentVariant.Light)
-                throw new ApiException("unavailable", "此操作需要当前处于 Light 模式；可先显式切换模式。", 409);
+            if (r.Target is not { Mode: "light", ConversationId: null })
+                throw new ApiException("unavailable", "需要明确 Light 目标。", 409);
         }
         void Idle() { if (IsBusy || AnyRequestRunning || _messageClosed) throw new ApiException("busy", "请等当前任务结束。", 409); }
         object Account()
@@ -43,39 +36,16 @@ public partial class MainWindow
             var settings = GatewaySettings.Load(dataRoot);
             return new { connected = settings is not null, username = settings?.Username, connection_kind = settings is null ? "none" : settings.Username is null ? "api_key" : "account" };
         }
-        Query("application.status", "应用和版本状态", _ => new { version = ClientUpdates.CurrentVersion.ToString(), mode = SelectedVariant.ToString().ToLowerInvariant(), visible = IsVisible, busy = AnyRequestRunning });
-        Query("projects.list", "读取真实项目目录", _ => Hub().Store.Projects);
-        Add("projects.add", "登记本地项目目录", Shape(("directory", DesktopApiBackend.Text(2048), true)), (r, _, t) =>
-        {
-            t.ThrowIfCancellationRequested();
-            var path = NativeToolRuntime.ValidateProjectWorkspace(Text(r, "directory"), App.ToolProtectedRoots().Append(dataRoot));
-            return Task.FromResult<object?>(Hub().AddBackgroundProject(path));
-        });
-        Query("conversations.list", "读取项目对话目录", _ => new { chats = Hub().Store.Chats, selected_chat = Hub().Store.SelectedChat });
-        Add("conversations.new", "创建后台对话，不切换当前会话", Shape(("project_id", DesktopApiBackend.Text(32), true)), (r, _, t) =>
-        { t.ThrowIfCancellationRequested(); return Task.FromResult<object?>(Hub().NewBackgroundChat(Text(r, "project_id")).Definition); });
-        Add("conversations.select", "显式选择 Pro 会话", DesktopApiBackend.EmptySchema, (r, _, t) =>
-        { t.ThrowIfCancellationRequested(); var session = Chat(r); Hub().Select(session.Definition.Id); return Task.FromResult<object?>(session.Definition); });
-        Add("conversations.rename", "保存对话标题", Shape(("title", DesktopApiBackend.Text(120), true)), (r, _, t) =>
-        { t.ThrowIfCancellationRequested(); var session = Chat(r); Hub().RenameChat(session.Definition.Id, Text(r, "title")); return Task.FromResult<object?>(session.Definition); });
-        Query("conversations.draft.get", "读取对话草稿和附件", r => { var chat = Chat(r); return new { text = chat.Draft, attachments = chat.Attachments }; });
-        Add("conversations.draft.set", "保存指定对话草稿", Shape(("text", DesktopApiBackend.Text(), true)), (r, _, t) =>
-        { t.ThrowIfCancellationRequested(); Chat(r).SetDraft(Text(r, "text")); return Task.FromResult<object?>(new { saved = true }); });
-        Add("conversations.attachments.add", "登记对话附件，读取仍经过原工具审批", Shape(("path", DesktopApiBackend.Text(2048), true)), (r, _, t) =>
-        { t.ThrowIfCancellationRequested(); var chat = Chat(r); if (chat.IsBusy) throw new ApiException("busy", "请等对话停止。", 409); chat.AddAttachment(Text(r, "path")); return Task.FromResult<object?>(chat.Attachments); });
-        Add("conversations.attachments.remove", "移除指定附件引用", Shape(("id", DesktopApiBackend.Text(32), true)), (r, _, t) =>
-        { t.ThrowIfCancellationRequested(); var chat = Chat(r); if (chat.IsBusy) throw new ApiException("busy", "请等对话停止。", 409); chat.RemoveAttachment(Text(r, "id")); return Task.FromResult<object?>(chat.Attachments); });
+        Query("application.status", "应用和版本状态", _ => new { version = ClientUpdates.CurrentVersion.ToString(), mode = "light", visible = IsVisible, busy = AnyRequestRunning });
         Query("chat.status", "读取指定模式/会话的真实任务状态", r =>
         {
-            if (r.Target?.Mode == "pro") { var chat = Chat(r); return new { busy = chat.IsBusy, status = chat.Status, task = chat.Planner.TaskStatus }; }
             Light(r); return new { busy = IsBusy, status = Status.Text, task = _planner.TaskStatus };
         });
         Add("chat.history", "分页读取指定会话的显示记录", Shape(("start", new { type = "integer", minimum = 0 }, false),
             ("count", new { type = "integer", minimum = 1, maximum = 1000 }, false)), (r, _, t) =>
         {
             t.ThrowIfCancellationRequested();
-            IReadOnlyList<ChatMessage> history;
-            if (r.Target?.Mode == "pro") history = Chat(r).History; else { Light(r); history = _chatHistory.ToArray(); }
+            Light(r); IReadOnlyList<ChatMessage> history = _chatHistory.ToArray();
             var start = r.Arguments.TryGetProperty("start", out var s) ? s.GetInt32() : 0;
             var count = r.Arguments.TryGetProperty("count", out var c) ? c.GetInt32() : 200;
             return Task.FromResult<object?>(new { total = history.Count, start, messages = history.Skip(start).Take(count).ToArray() });
@@ -86,23 +56,6 @@ public partial class MainWindow
                 Shape(("text", new { type = "string", minLength = 1 }, true)), async (r, c, t) =>
             {
                 var text = GatewayPlanner.ExternalRequestPrefix + " " + Text(r, "text");
-                if (r.Target?.Mode == "pro")
-                {
-                    var chat = Chat(r);
-                    if (chat.IsBusy && r.Operation == "chat.send") throw new ApiException("busy", "对话正在运行，请使用 chat.steer。", 409);
-                    void Changed(ConversationSession _, SessionChange change) { if (change.HasFlag(SessionChange.Status)) c.Report(chat.Status); }
-                    chat.Changed += Changed;
-                    try
-                    {
-                        var task = chat.RunAsync(text, "外部 API");
-                        using var registration = t.Register(() => Dispatcher.BeginInvoke(() => { if (ReferenceEquals(chat.RunningTask, task)) chat.Cancel(); }));
-                        var result = await task; t.ThrowIfCancellationRequested();
-                        if (r.Operation == "chat.steer") return new { status = "submitted", conversation_id = chat.Definition.Id };
-                        if (result.Plan is null) throw new ApiException("interrupted", "对话执行已中断，请读取当前状态。", 409);
-                        return new ApiOutcome(new { result.Plan.Reply, report = result.Report, task_status = chat.Status }, result.Report?.Success ?? true);
-                    }
-                    finally { chat.Changed -= Changed; }
-                }
                 Light(r);
                 if (_request is not null && r.Operation == "chat.send") throw new ApiException("busy", "Light 正在运行，请使用 chat.steer。", 409);
                 ExternalActivity += c.Report;
@@ -122,24 +75,19 @@ public partial class MainWindow
             Add(operation, "停止指定模式/会话，保留已完成的外部影响", DesktopApiBackend.EmptySchema, (r, _, t) =>
             {
                 t.ThrowIfCancellationRequested();
-                if (r.Target?.Mode == "pro") { var chat = Chat(r); if (r.Operation == "chat.pause") chat.Planner.PauseTask(); else chat.Planner.CancelTask(); chat.Cancel(); }
-                else { Light(r); if (r.Operation == "chat.pause") _planner.PauseTask(); else _planner.CancelTask(); _queuedSteering.Clear(); _request?.Cancel(); }
+                Light(r); if (r.Operation == "chat.pause") _planner.PauseTask(); else _planner.CancelTask(); _queuedSteering.Clear(); _request?.Cancel();
                 return Task.FromResult<object?>(new { status = "cancellation_requested", effects_may_remain = true });
             });
         Add("chat.new", "开始新对话", DesktopApiBackend.EmptySchema, (r, _, t) =>
         {
             t.ThrowIfCancellationRequested();
-            if (r.Target?.Mode == "pro") { var chat = Chat(r); return Task.FromResult<object?>(Hub().NewBackgroundChat(chat.Project.Id).Definition); }
             Light(r); Idle(); _planner.BeginTask(); ClearCurrentTranscript(); return Task.FromResult<object?>(new { started = true });
         });
         Query("desktop.state", "读取当前桌面快照和版本", _ => new { state = _controller.Snapshot, can_undo = _controller.CanUndo, screen = _screen });
         string FilePath(ApiRequest r, string path)
         {
-            if (r.Target?.Mode == "pro")
-                return NativeToolRuntime.ValidateFilePath(Chat(r).DataRoot, App.ToolProtectedRoots().Append(dataRoot),
-                    NativeToolRuntime.ValidateProjectWorkspace(Chat(r).Project.Directory, App.ToolProtectedRoots().Append(dataRoot)), path);
-            if (r.Target is not { Mode: "light", ConversationId: null }) throw new ApiException("invalid_target", "文件链接需要明确模式或项目会话。");
-            return NativeToolRuntime.ValidateFilePath(AgentModePaths.DataRoot(dataRoot, AgentVariant.Light), App.ToolProtectedRoots().Append(dataRoot), null, path);
+            if (r.Target is not { Mode: "light", ConversationId: null }) throw new ApiException("invalid_target", "文件链接需要明确 Light 目标。");
+            return NativeToolRuntime.ValidateFilePath(LightPaths.DataRoot(dataRoot), App.ToolProtectedRoots().Append(dataRoot), null, path);
         }
         async Task Permit(string name, ApiRequest r, string risk, ApiExecutionContext c, CancellationToken t, ToolRiskLevel level = ToolRiskLevel.Unassessed)
         {
@@ -207,11 +155,9 @@ public partial class MainWindow
                 return await ApiDesktopPlan(r, [single], c, t, approve);
             });
         }
-        Query("preferences.get", "读取界面个性化和窗口状态", _ => new { mode = SelectedVariant.ToString().ToLowerInvariant(), pinned = Topmost, personalization = _personalization?.For(_loginName) });
+        Query("preferences.get", "读取界面个性化和窗口状态", _ => new { mode = "light", pinned = Topmost, personalization = _personalization?.For(_loginName) });
         Add("preferences.personalization.set", "保存昵称和颜色", Shape(("nickname", DesktopApiBackend.Text(), true), ("color", DesktopApiBackend.Text(9), true)), (r, _, t) =>
         { t.ThrowIfCancellationRequested(); Idle(); if (_personalization is null) throw new ApiException("unavailable", "个性化尚未接入。", 409); _personalization.Save(_loginName, Text(r, "nickname"), Text(r, "color")); ApplyPersonalization(_loginName); return Task.FromResult<object?>(_personalization.For(_loginName)); });
-        Add("preferences.mode.set", "显式切换 Light/Pro", Shape(("mode", new { type = "string", @enum = new[] { "light", "pro" } }, true)), (r, _, t) =>
-        { t.ThrowIfCancellationRequested(); Idle(); var target = Text(r, "mode") == "pro" ? AgentVariant.Pro : AgentVariant.Light; SelectAgentVariant(target, true); if (SelectedVariant != target) throw new ApiException("conflict", "模式未切换。", 409); return Task.FromResult<object?>(new { mode = Text(r, "mode") }); });
         Add("preferences.window_pin.set", "保存窗口置顶状态", Shape(("enabled", new { type = "boolean" }, true)), (r, _, t) =>
         { t.ThrowIfCancellationRequested(); var value = r.Arguments.GetProperty("enabled").GetBoolean(); _windowPin?.Save(value); Topmost = value; RefreshWindowPin(); return Task.FromResult<object?>(new { pinned = Topmost }); });
         foreach (var op in new[] { "ui.show", "ui.hide", "ui.chat.expand", "ui.chat.collapse" })
@@ -254,7 +200,7 @@ public partial class MainWindow
         Add("account.quota.open", "打开账号额度面板", DesktopApiBackend.EmptySchema, async (_, _, t) =>
         {
             t.ThrowIfCancellationRequested(); await RefreshTokenReminderAsync(); t.ThrowIfCancellationRequested(); Show();
-            var view = SelectedVariant == AgentVariant.Pro ? ProjectBrowser.Account : LightAccountTop;
+            var view = LightAccountTop;
             view.AccountPopup.IsOpen = true;
             return new { status = "interaction_opened" };
         }, "local_ui");
@@ -262,24 +208,14 @@ public partial class MainWindow
         { t.ThrowIfCancellationRequested(); _tokenReminderDismissed = true; TokenReminderPopup.IsOpen = false; return Task.FromResult<object?>(new { hidden = true }); });
         Add("quota.reminder.show", "按真实新额度恢复显示提醒", DesktopApiBackend.EmptySchema, async (_, _, t) =>
         { t.ThrowIfCancellationRequested(); _tokenReminderDismissed = false; await RefreshTokenReminderAsync(); t.ThrowIfCancellationRequested(); return new { visible = TokenReminderPopup.IsOpen }; });
-        Query("chat.draft.get", "读取当前 Light 或指定 Pro 对话草稿", r =>
-        { if (r.Target?.Mode == "pro") return new { text = Chat(r).Draft }; Light(r); return new { text = Request.Text }; });
+        Query("chat.draft.get", "读取 Light 草稿", r =>
+        { Light(r); return new { text = Request.Text }; });
         Add("chat.draft.set", "保存草稿，不能覆盖运行中的请求", Shape(("text", DesktopApiBackend.Text(), true)), (r, _, t) =>
         {
             t.ThrowIfCancellationRequested();
-            if (r.Target?.Mode == "pro") Chat(r).SetDraft(Text(r, "text"));
-            else { Light(r); Idle(); Request.Text = Text(r, "text"); if (_modeApplicationRoot is not null && !ModeDraft(AgentVariant.Light).TrySave(Request.Text)) throw new ApiException("save_failed", "草稿未保存。"); }
+            Light(r); Idle(); Request.Text = Text(r, "text"); if (_draft is not null && !_draft.TrySave(Request.Text)) throw new ApiException("save_failed", "草稿未保存。");
             return Task.FromResult<object?>(new { saved = true });
         });
-        Add("ui.help.open", "显示 Light/Pro 说明", DesktopApiBackend.EmptySchema, async (_, c, t) =>
-        {
-            t.ThrowIfCancellationRequested(); Show(); c.AwaitingUser();
-            var previous = _modeIntroductionWindow;
-            if (previous is not null) { previous.Activate(); await ApiWaitWindow(previous, false, t); return new { interaction_closed = true }; }
-            using var cancel = t.Register(() => Dispatcher.BeginInvoke(() => { if (previous is null) _modeIntroductionWindow?.Close(); }));
-            if (!ShowModeIntroduction()) throw new ApiException("busy", "说明窗口未打开。", 409);
-            t.ThrowIfCancellationRequested(); return new { interaction_closed = true };
-        }, "local_ui");
         Add("approvals.settings.open", "显示审批开关供本人操作", DesktopApiBackend.EmptySchema, (_, _, t) =>
         { t.ThrowIfCancellationRequested(); Show(); MoreFunctionsMenu.PlacementTarget = MoreFunctions; MoreFunctionsMenu.IsOpen = true; return Task.FromResult<object?>(new { status = "interaction_opened" }); }, "local_ui");
         Add("updates.open", "打开原生更新窗口；安装仍须本人点击", DesktopApiBackend.EmptySchema, async (_, c, t) =>
@@ -349,15 +285,8 @@ public partial class MainWindow
     }
     private string? ApiUnavailable(string operation, ApiTarget? target)
     {
-        if (operation.StartsWith("projects.") || operation.StartsWith("conversations.") ||
-            operation.StartsWith("chat.") && target?.Mode == "pro")
-        {
-            if (_proProjectHub is null) return "项目会话尚未接入。";
-            if (!operation.StartsWith("projects.") && operation is not ("conversations.list" or "conversations.new") &&
-                (target?.ConversationId is not { } id || !_proProjectHub.Store.Chats.Any(chat => chat.Id == id))) return "需要存在的 Pro 对话。";
-        }
-        if (operation.StartsWith("chat.") && target?.Mode != "pro" &&
-            (target is not { Mode: "light", ConversationId: null } || SelectedVariant != AgentVariant.Light)) return "需要明确当前 Light 或 Pro 会话。";
+        if (target is not null && target is not { Mode: "light", ConversationId: null }) return "需要明确 Light 目标。";
+        if (operation.StartsWith("chat.") && target is not { Mode: "light", ConversationId: null }) return "需要明确 Light 目标。";
         if (operation.StartsWith("desktop.") && operation != "desktop.state" && target is not { Mode: "light", ConversationId: null }) return "桌面动作需要 light 目标。";
         if (operation.StartsWith("recovery.") && _recovery is null) return "恢复未接入。";
         if (operation is "updates.open" && _createUpdateWindow is null || operation is "updates.check" && _checkUpdateAvailability is null) return "更新未接入。";

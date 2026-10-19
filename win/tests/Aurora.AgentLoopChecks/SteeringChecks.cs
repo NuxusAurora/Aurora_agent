@@ -12,7 +12,7 @@ internal static class SteeringChecks
         using var http = new HttpClient(handler);
         var data = Path.Combine(root, "steering");
         var runtime = new Runtime();
-        var planner = new GatewayPlanner(new(http, new("https://fixture.invalid/"), "fixture"), data, () => AgentVariant.Light, tools: runtime);
+        var planner = new GatewayPlanner(new(http, new("https://fixture.invalid/"), "fixture"), data, tools: runtime);
         var progress = new List<string>();
         using var cancellation = new CancellationTokenSource();
         var pending = planner.PlanAsync("读取文件后继续整理桌面", DesktopState.Initial, new(0, 0, 1600, 1000), cancellation.Token, progress.Add);

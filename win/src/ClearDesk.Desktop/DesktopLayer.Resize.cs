@@ -6,7 +6,7 @@ namespace ClearDesk.Desktop;
 
 public sealed partial class DesktopLayer
 {
-    // Explicit Pro mode/resize command only. Chat folding still updates clips without resizing HWNDs.
+    // Explicit surface allocation only. Chat folding updates clips without resizing HWNDs.
     internal void ResizeSurface(Window window, double width, double height, double x, double y)
     {
         if (!_hosts.TryGetValue(window, out var host)) throw new InvalidOperationException("桌面窗口尚未挂载。");

@@ -34,9 +34,7 @@ await SteeringChecks.Run(root, Check);
 await ActivityProgressChecks.Run(root, Check);
 await ApprovalContextChecks.Run(root, Check);
 await ToolSummaryChecks.Run(root, Check);
-MechanicalThrottleChecks.Run(Check);
 await ExternalApiSourceChecks.Run(root, Check);
-await ProjectConversationChecks.Run(root, Check);
 await TaskDurationChecks.Run(root, Check);
 await TaskTokenUsageChecks.Run(root, Check);
 ReplyChoiceChecks.Run(Check);
@@ -62,7 +60,7 @@ Reject(() => new TaskJournal(Path.Combine(root, "corrupt")).Start("不要覆盖"
 using var handler = new PlanningHandler(70);
 using var http = new HttpClient(handler);
 var runtime = new FixtureRuntime();
-var planner = new GatewayPlanner(new(http, new("https://gateway.test/"), "synthetic"), Path.Combine(root, "long"), () => AgentVariant.Light, tools: runtime);
+var planner = new GatewayPlanner(new(http, new("https://gateway.test/"), "synthetic"), Path.Combine(root, "long"), tools: runtime);
 var plan = await planner.PlanAsync("执行十一步并验证", DesktopState.Initial, new(0, 0, 1600, 1000), default);
 Check(runtime.Calls == 70 && handler.Requests == 71 && plan.Reply == "完成", "more than sixty-four tool rounds reach a verified final plan");
 Check(handler.MaximumHistory == 70 && handler.SawDurableSummary, "full tool history reaches the provider without window rotation");
@@ -72,20 +70,20 @@ planner.CancelTask(); Check(planner.TaskStatus.Contains("已完成"), "later can
 var requests = handler.Requests; await planner.PlanAsync("任务状态", DesktopState.Initial, new(0, 0, 1600, 1000), default);
 Check(requests == handler.Requests, "status query needs no model request");
 using var duplicateHandler = new PlanningHandler(3) { Duplicate = true }; using var duplicateHttp = new HttpClient(duplicateHandler);
-var duplicateRuntime = new FixtureRuntime(); var duplicatePlanner = new GatewayPlanner(new(duplicateHttp, new("https://gateway.test/"), "synthetic"), Path.Combine(root, "duplicate"), () => AgentVariant.Light, tools: duplicateRuntime);
+var duplicateRuntime = new FixtureRuntime(); var duplicatePlanner = new GatewayPlanner(new(duplicateHttp, new("https://gateway.test/"), "synthetic"), Path.Combine(root, "duplicate"), tools: duplicateRuntime);
 try { await duplicatePlanner.PlanAsync("防止重放", DesktopState.Initial, new(0, 0, 1600, 1000), default); Check(false, "duplicate rejected"); }
 catch (InvalidDataException) { Check(duplicateRuntime.Calls == 1, "duplicate provider call is rejected before a second execution"); }
 using var waitingHandler = new PlanningHandler(0) { Complete = false }; using var waitingHttp = new HttpClient(waitingHandler);
-var waitingPlanner = new GatewayPlanner(new(waitingHttp, new("https://gateway.test/"), "synthetic"), Path.Combine(root, "waiting"), () => AgentVariant.Light);
+var waitingPlanner = new GatewayPlanner(new(waitingHttp, new("https://gateway.test/"), "synthetic"), Path.Combine(root, "waiting"));
 await waitingPlanner.PlanAsync("需要补充", DesktopState.Initial, new(0, 0, 1600, 1000), default); waitingPlanner.ReportExecution("需要补充", true, "等待输入");
 Check(new TaskJournal(Path.Combine(root, "waiting")).Current?.Status == "paused", "clarification cannot mark original goal complete");
 var unknownRoot = Path.Combine(root, "unknown"); var unknown = new TaskJournal(unknownRoot); unknown.Start("不能假定完成"); unknown.Before(new("pending", "read_file", "{\"path\":\"fixture.txt\"}"));
 using var unknownHandler = new PlanningHandler(0); using var unknownHttp = new HttpClient(unknownHandler);
-var unknownPlanner = new GatewayPlanner(new(unknownHttp, new("https://gateway.test/"), "synthetic"), unknownRoot, () => AgentVariant.Light, tools: new FixtureRuntime());
+var unknownPlanner = new GatewayPlanner(new(unknownHttp, new("https://gateway.test/"), "synthetic"), unknownRoot, tools: new FixtureRuntime());
 try { await unknownPlanner.PlanAsync("继续任务", DesktopState.Initial, new(0, 0, 1600, 1000), default); Check(false, "unknown completion rejected"); }
 catch (InvalidOperationException) { Check(true, "provider success cannot replace required post-interruption observation"); }
 using var observedHandler = new PlanningHandler(1); using var observedHttp = new HttpClient(observedHandler);
-var observedPlanner = new GatewayPlanner(new(observedHttp, new("https://gateway.test/"), "synthetic"), unknownRoot, () => AgentVariant.Light, tools: new FixtureRuntime());
+var observedPlanner = new GatewayPlanner(new(observedHttp, new("https://gateway.test/"), "synthetic"), unknownRoot, tools: new FixtureRuntime());
 await observedPlanner.PlanAsync("继续任务", DesktopState.Initial, new(0, 0, 1600, 1000), default);
 observedPlanner.ReportExecution("旧请求", true, "假完成"); Check(new TaskJournal(unknownRoot).Current is not null, "late report from a different request cannot complete current goal");
 observedPlanner.ReportExecution("继续任务", true, "已观测当前状态"); Check(new TaskJournal(unknownRoot).Current is null, "explicit resume completes only after fresh observation and matching feedback");
@@ -129,4 +127,3 @@ sealed class PlanningHandler(int rounds) : HttpMessageHandler
         return new(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(reply, JsonData.Options)) };
     }
 }
-namespace ClearDesk.Desktop { public enum AgentVariant { Light, Pro } }

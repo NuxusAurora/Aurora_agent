@@ -39,15 +39,5 @@ internal static class ProjectWorkspaceChecks
             catch (OperationCanceledException) { check(!File.Exists(Path.Combine(beta, "cancelled.py")), "cancelling a shared execution wait creates no file and leaves other sessions intact"); }
         }
         shared.Release();
-        var work = new Aurora.Work.WorkWorkspace(Path.Combine(data, "work"), alpha);
-        check(work.WorkspaceRoot == a.Workspace, "work artifacts and native file tools use the identical real project root");
-        work.Bind(Guid.NewGuid().ToString("N"), "核对项目成果");
-        work.Define(Aurora.Work.OfficeJson.Write(new Aurora.Work.WorkDefinition("报告", ["制作"], [new("报告", "docx", ["fixture"])])));
-        work.Produce("报告", "fixture.docx", Aurora.Work.OfficeJson.Write(new Aurora.Work.OfficeSpec("fixture", Blocks: [new("paragraph", "fixture")])), null, default);
-        using var export = new NativeToolRuntime(Path.Combine(data, "work"), (approval, _) => { observed = approval; return Task.FromResult(false); },
-            protectedRoots: [data], workspaceRoot: alpha, work: work, approvalContext: "conversation-export", executionGate: shared);
-        var destination = Path.Combine(root, "export-denied.docx");
-        try { await export.ExportFromWindowAsync(work.Snapshot!.Artifacts.Single().Id, destination, default); throw new Exception("Export denial ignored."); }
-        catch (InvalidOperationException) { check(!File.Exists(destination) && observed?.Context == "conversation-export" && observed.UserRequest == "核对项目成果", "manual artifact export keeps conversation identity and denial creates no file"); }
     }
 }

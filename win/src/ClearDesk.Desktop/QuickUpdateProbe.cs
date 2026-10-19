@@ -51,29 +51,19 @@ internal static class QuickUpdateProbe
         void Capture(MainWindow view, string name)
         {
             BitmapSource bitmap = view.CapturePanel();
-            if (view.HasProSizing)
-            {
-                // The Light viewport crop excludes the native Pro caption and cuts its header.
-                var surface = view.ChatSurface;
-                var visual = new DrawingVisual();
-                using (var drawing = visual.RenderOpen()) drawing.DrawRectangle(new VisualBrush(surface), null, new Rect(surface.RenderSize));
-                var render = new RenderTargetBitmap((int)Math.Ceiling(surface.ActualWidth), (int)Math.Ceiling(surface.ActualHeight), 96, 96, PixelFormats.Pbgra32);
-                render.Render(visual); bitmap = render;
-            }
             var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
             using var file = File.Create(Path.Combine(output, name + ".png")); encoder.Save(file);
         }
         var screen = new ScreenArea(0, 0, 1280, 800); var data = Path.Combine(output, "data");
         using var host = new WidgetHost(new TestMusicViewSource(), new DesktopLayer());
         var controller = new DesktopController(DesktopState.Initial, screen, new StateStore(data, screen), host, new External());
-        using var hub = new ProjectConversationHub(AgentModePaths.DataRoot(data, AgentVariant.Pro), Path.Combine(output, "project"), controller, screen, null, (_, _) => new(new Planner()));
         var main = new MainWindow(controller, host, new Planner(), screen, "", new(data));
         MainWindow? lateMain = null;
         using var handler = new Handler(); using var http = new HttpClient(handler);
         try
         {
             Application.Current.MainWindow = main;
-            main.BindAgentModes(data, _ => new Planner()); main.BindProWindowSize(new(data, "pro-chat")); main.BindProjectConversations(hub);
+            main.BindDraft(data); main.BindLightAccount();
             var bytes = File.ReadAllBytes(Path.Combine(output, "download-fixture.exe")); handler.Bytes = bytes;
             var version = ClientUpdates.CurrentVersion;
             var release = new ClientRelease(new(version.Major, version.Minor, version.Build), new(ClientUpdates.DefaultServer, $"updates/windows/{version.Major}.{version.Minor}.{version.Build}/{ClientUpdates.AssetName}"), bytes.Length, Convert.ToHexString(SHA256.HashData(bytes)));
@@ -102,11 +92,8 @@ internal static class QuickUpdateProbe
             main.Width = 360; await Render(main);
             var top = main.LightAccountTop.QuickUpdateButton;
             var topBounds = top.TransformToAncestor(main.ChatSurface).TransformBounds(new Rect(top.RenderSize));
-            Check(topBounds.Right <= main.ChatSurface.ActualWidth && main.LightVariant.ActualWidth >= 95 && main.ProVariant.ActualWidth >= 88, "360-wide Light retains readable mode labels and unclipped update button");
+            Check(topBounds.Right <= main.ChatSurface.ActualWidth && main.LightTitle.ActualWidth >= 70, "360-wide Light retains readable Light title and unclipped update button");
             Capture(main, "light-expanded-narrow");
-            main.SelectAgentVariant(AgentVariant.Pro, false); await Render(main);
-            topBounds = top.TransformToAncestor(main.ChatSurface).TransformBounds(new Rect(top.RenderSize));
-            Check(main.LightAccountTop.QuickUpdateButton.IsVisible && new Rect(main.ChatSurface.RenderSize).Contains(topBounds), "Pro exposes the update button beside its top avatar without clipping"); Capture(main, "pro");
             reply = _ => Task.FromException<ClientRelease?>(new HttpRequestException("offline"));
             await main.RefreshUpdateAvailabilityAsync();
             Check(main.LightAccountTop.QuickUpdateButton.IsVisible && handler.Downloads == 0, "failed silent check preserves known availability and never starts a download");

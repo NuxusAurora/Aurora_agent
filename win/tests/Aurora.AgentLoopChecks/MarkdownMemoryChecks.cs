@@ -61,7 +61,7 @@ internal static class MarkdownMemoryChecks
         check(soul.Snapshot() == defaultSoul && soul.Warning.Contains("备份恢复"), "personality backup recovery is explicit");
         File.WriteAllText(soulPath, "# 人格\n称呼用户为船长。"); File.WriteAllText(memoryPath, beforeDamage);
         using var handler = new SnapshotHandler(data); using var http = new HttpClient(handler);
-        var planner = new GatewayPlanner(new(http, new("https://gateway.test/"), "synthetic"), data, () => AgentVariant.Light);
+        var planner = new GatewayPlanner(new(http, new("https://gateway.test/"), "synthetic"), data);
         await planner.PlanAsync("你好", DesktopState.Initial, new(0, 0, 1600, 1000), default);
         check(handler.Last!.Soul!.Contains("船长") && handler.Last.UserMemory!.Length == 2, "planner transports personality and Markdown memory as separate request snapshots");
         File.WriteAllText(soulPath, "# 人格\n称呼用户为领航员。");

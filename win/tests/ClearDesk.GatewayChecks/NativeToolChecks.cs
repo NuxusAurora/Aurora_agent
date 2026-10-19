@@ -20,7 +20,7 @@ internal static class NativeToolChecks
         var issued = ledger.Issue(new("native", 2_000_000, 1, ["light", "pro"]));
         var client = new GatewayClient(http, new(gateway.Urls.Single()), issued.Token);
         using var tools = new NativeToolRuntime(Path.Combine(root, "native-client"));
-        GatewayPlanner Planner(string name) => new(client, Path.Combine(root, name), () => AgentVariant.Light, tools: tools);
+        GatewayPlanner Planner(string name) => new(client, Path.Combine(root, name), tools: tools);
         var screen = new ScreenArea(0, 0, 1600, 1000);
         var plan = await Planner("native-loop").PlanAsync("创建验收文件，然后读回验证", DesktopState.Initial, screen, default);
         check(plan.Reply == "native verified" && plan.Actions.Length == 0 && File.ReadAllText(Path.Combine(tools.Workspace, "native.txt")) == "native verified", "provider named calls execute real Aurora files then return verified reply");

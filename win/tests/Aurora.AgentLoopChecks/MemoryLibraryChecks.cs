@@ -50,7 +50,7 @@ internal static class MemoryLibraryChecks
 
         using var handler = new MemoryHandler(); using var http = new HttpClient(handler);
         var clientData = Path.Combine(root, "memory-planner");
-        GatewayPlanner Planner() => new(new(http, new("https://gateway.test/"), "synthetic"), clientData, () => AgentVariant.Light);
+        GatewayPlanner Planner() => new(new(http, new("https://gateway.test/"), "synthetic"), clientData);
         var planner = Planner(); const string request = "请记住我喜欢安静的界面";
         handler.Change = new("upsert", "preference", "我喜欢安静的界面");
         await planner.PlanAsync(request, DesktopState.Initial, new(0, 0, 1600, 1000), default);

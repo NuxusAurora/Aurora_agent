@@ -64,7 +64,7 @@ public partial class MainWindow
 
     private bool CanAnimateTyping => !_typingClosed && IsVisible && Request.IsKeyboardFocusWithin
         && Request.IsEnabled && !Request.IsReadOnly && !IsBusy && !IsThinking
-        && !IsVariantTransitioning && _messageClickClock is null && SystemParameters.ClientAreaAnimation;
+        && _messageClickClock is null && SystemParameters.ClientAreaAnimation;
 
     private void NotifyTypingInput()
     {

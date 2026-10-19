@@ -2,7 +2,7 @@ using ClearDesk.Core;
 
 namespace ClearDesk.Desktop;
 
-// Shared by Light, Pro sessions and external API. The controller remains the
+// Shared by Light and the external API. The controller remains the
 // owner of validation/state; this boundary only serializes commits.
 internal sealed class DesktopOperationCoordinator(DesktopController controller)
 {

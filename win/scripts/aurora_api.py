@@ -87,11 +87,9 @@ class AuroraAPI:
             if conversation_id or tool_session_id:
                 raise ValueError("A target ID requires an explicit mode")
             return None
-        if mode not in ("light", "pro"):
-            raise ValueError("Mode must be light or pro")
+        if mode != "light" or conversation_id is not None:
+            raise ValueError("Only Light without a conversation ID is supported")
         result = {"mode": mode}
-        if conversation_id:
-            result["conversation_id"] = AuroraAPI._id(conversation_id)
         if tool_session_id:
             result["tool_session_id"] = AuroraAPI._id(tool_session_id)
         return result
@@ -158,8 +156,7 @@ def main():
     parser = argparse.ArgumentParser(description="Aurora 本机 API 客户端")
     parser.add_argument("operation", nargs="?")
     parser.add_argument("--connection")
-    parser.add_argument("--mode", choices=("light", "pro"))
-    parser.add_argument("--conversation")
+    parser.add_argument("--mode", choices=("light",))
     parser.add_argument("--session")
     parser.add_argument("--args", default="{}")
     parser.add_argument("--list", action="store_true")
@@ -170,7 +167,7 @@ def main():
     options = parser.parse_args()
     try:
         client = AuroraAPI(options.connection)
-        target = dict(mode=options.mode, conversation_id=options.conversation, tool_session_id=options.session)
+        target = dict(mode=options.mode, tool_session_id=options.session)
         if options.cancel:
             result = client.cancel(options.cancel)
         elif options.release:

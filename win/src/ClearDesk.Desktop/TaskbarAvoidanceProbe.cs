@@ -56,9 +56,6 @@ internal static class TaskbarAvoidanceProbe
             main = new MainWindow(controller, widgets, new InputProbe.Planner(), screen, "");
             main.Show();
             desktop.AttachStandalone(main, main.Left, main.Top, main.PresentedHeight, avoidTaskbar: true);
-            main.BindSurfaceResize((width, height, x, y) => desktop.ResizeSurface(main, width, height, x, y));
-            main.BindVariantHost(standalone => desktop.SetStandalone(main, standalone));
-            main.BindProWindowSize(new WindowSizePreferences(Path.Combine(output, "data"), "pro-window"));
             main.BindInputReveal(height => desktop.Reveal(main, height));
             var input = main;
             dock = new DockHost(desktop, screen, _ => desktop.LayoutBounds(input) is { } r
@@ -227,15 +224,6 @@ internal static class TaskbarAvoidanceProbe
             Check(shellEdges.All(edge => !Bounds(main).Intersects(edge) && !Bounds(dock.Window).Intersects(edge)), "真实系统任务栏读取和原生避让通过");
             frames.Add(new { phase = "real-shell", input = Bounds(main), dock = Bounds(dock.Window), taskbars = shellEdges });
             readReal = false; bars = []; desktop.RefreshTaskbarAvoidance();
-            main.SelectAgentVariant(AgentVariant.Pro, false);
-            var proBounds = Native(main);
-            bars = [bar]; locationChanged?.Invoke();
-            Check(Native(main) == proBounds && DesktopLayer.VerifyStandalone(main), "Pro不随任务栏移动且保留原生窗口");
-            main.SelectAgentVariant(AgentVariant.Light, false);
-            await Task.Delay(100);
-            Check(!Bounds(main).Intersects(bar) && DesktopLayer.VerifyStandalone(main), "返回Light立即恢复原生避让");
-            bars = []; locationChanged?.Invoke();
-            Check(Bounds(main) == originalMain, "模式切换后Light仍恢复原锚点");
             main.Hide(); bars = [bar]; locationChanged?.Invoke();
             Check(!DesktopLayer.IsWindowVisible(mainHandle), "任务栏移动不唤醒托盘隐藏窗口");
             bars = []; locationChanged?.Invoke(); main.Show();

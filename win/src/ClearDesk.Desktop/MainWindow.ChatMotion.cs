@@ -42,13 +42,6 @@ public partial class MainWindow
 
     private void UpdateChatBounds(double height, double inputHeight)
     {
-        if (HasProSizing)
-        {
-            StopChatBoundsMotion();
-            ApplyChatBounds(ProClientHeight, ProInputHeight(ProClientHeight));
-            RefreshChatPresentation();
-            return;
-        }
         var changed = Math.Abs(_chatTargetHeight - height) > 0.1 || Math.Abs(_chatTargetInputHeight - inputHeight) > 0.1;
         _chatTargetHeight = height;
         _chatTargetInputHeight = inputHeight;

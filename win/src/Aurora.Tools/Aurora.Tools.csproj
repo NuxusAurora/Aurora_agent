@@ -2,7 +2,6 @@
   <PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><TreatWarningsAsErrors>true</TreatWarningsAsErrors></PropertyGroup>
   <ItemGroup><ProjectReference Include="../ClearDesk.GatewayProtocol/ClearDesk.GatewayProtocol.csproj" /></ItemGroup>
   <ItemGroup><ProjectReference Include="../Aurora.Recovery/Aurora.Recovery.csproj" /></ItemGroup>
-  <ItemGroup><ProjectReference Include="../Aurora.Work/Aurora.Work.csproj" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="ShellRiskInspection.ps1" LogicalName="Aurora.Tools.ShellRiskInspection" /></ItemGroup>
   <ItemGroup><InternalsVisibleTo Include="Aurora.ToolChecks" /></ItemGroup>
 </Project>

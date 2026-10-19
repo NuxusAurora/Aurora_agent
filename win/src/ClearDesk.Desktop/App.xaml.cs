@@ -15,8 +15,7 @@ public partial class App : Application
     private System.Net.Http.HttpClient? _updateHttp;
     private readonly ClientVersionReporter _versionReporter = new(ClientUpdates.CurrentVersion);
     private BrowserTools? _browserTools;
-    private readonly Dictionary<AgentVariant, Aurora.Tools.NativeToolRuntime> _modeTools = [];
-    private ProjectConversationHub? _projectConversations;
+    private Aurora.Tools.NativeToolRuntime? _lightTools;
     private readonly SemaphoreSlim _conversationTools = new(1);
     private readonly SemaphoreSlim _approvalQueue = new(1);
     private ToolApprovalWindow? _toolApproval;
@@ -41,11 +40,6 @@ public partial class App : Application
             {
                 cancellation.ThrowIfCancellationRequested();
                 var window = new ToolApprovalWindow(approval, cancellation);
-                if (approval.Context is { } id && _projectConversations is { } hub)
-                {
-                    var session = hub.Get(id);
-                    window.Title = "Aurora · " + session.Project.Name + " / " + session.Definition.Title;
-                }
                 _toolApproval = window; window.Show(); return window;
             });
             try { return await dialog.Result; }
@@ -64,8 +58,8 @@ public partial class App : Application
         { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = QuickUpdateProbe.RunAsync(Path.GetFullPath(quickUpdateOutput)); return; }
         if (e.Args is ["--result-links-smoke", var linksOutput])
         { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = ResultLinksProbe.RunAsync(Path.GetFullPath(linksOutput)); return; }
-        if (e.Args is ["--mode-introduction-smoke", var introductionOutput])
-        { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = ModeIntroductionProbe.RunAsync(Path.GetFullPath(introductionOutput)); return; }
+        if (e.Args is ["--light-only-smoke", var introductionOutput])
+        { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = LightOnlyProbe.RunAsync(Path.GetFullPath(introductionOutput)); return; }
         if (e.Args is ["--recovery-restart" or "--app-restart", var previous] && int.TryParse(previous, out var previousId))
         {
             try { using var process = System.Diagnostics.Process.GetProcessById(previousId); if (!process.WaitForExit(60000)) { Shutdown(1); return; } }
@@ -73,31 +67,26 @@ public partial class App : Application
         }
         if (e.Args is ["--native-tools-worker", var toolWorkspace, var owner] && int.TryParse(owner, out var ownerId))
         { ShutdownMode = ShutdownMode.OnExplicitShutdown; IsolatedDesktopTools.Serve(Path.GetFullPath(toolWorkspace), ownerId); Shutdown(); return; }
-        if (e.Args is ["--native-tools-fixture", var fixture]) { NativeToolsProbe.ShowFixture(Path.GetFullPath(fixture)); return; }
         if (e.Args is ["--agent-visual-fixture", var visualFixture]) { AgentInteractionProbe.ShowFixture(Path.GetFullPath(visualFixture)); return; }
         if (e.Args is ["--agent-interaction-smoke", var interactionOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = AgentInteractionProbe.RunAsync(Path.GetFullPath(interactionOutput)); return; }
+        if (e.Args is ["--approval-smoke", var approvalOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = ToolApprovalProbe.RunAsync(Path.GetFullPath(approvalOutput)); return; }
+        if (e.Args is ["--native-tools-fixture", var fixture]) { NativeToolsProbe.ShowFixture(Path.GetFullPath(fixture)); return; }
         if (e.Args is ["--taskbar-smoke", var taskbarOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = TaskbarAvoidanceProbe.RunAsync(Path.GetFullPath(taskbarOutput)); return; }
-        if (e.Args is ["--work-smoke", var workOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = WorkWindowProbe.RunAsync(Path.GetFullPath(workOutput)); return; }
-        if (e.Args is ["--project-smoke", var projectOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = ProjectConversationProbe.RunAsync(Path.GetFullPath(projectOutput)); return; }
         if (e.Args is ["--idle-hints-smoke", var idleOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = IdleHintProbe.RunAsync(Path.GetFullPath(idleOutput)); return; }
         if (e.Args is ["--more-functions-smoke" or "--update-smoke", var moreOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = MoreFunctionsProbe.RunAsync(Path.GetFullPath(moreOutput), e.Args[0] != "--update-smoke"); return; }
-        if (e.Args is ["--approval-smoke", var approvalOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = ToolApprovalProbe.RunAsync(Path.GetFullPath(approvalOutput)); return; }
-        if (e.Args is ["--thinking-throttle-smoke", var throttleOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = ThinkingThrottleProbe.RunAsync(Path.GetFullPath(throttleOutput)); return; }
         if (e.Args is ["--streaming-steering-smoke", var streamingOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = StreamingSteeringProbe.RunAsync(Path.GetFullPath(streamingOutput)); return; }
         if (e.Args is ["--recovery-smoke", var recoveryOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = RecoveryProbe.RunAsync(Path.GetFullPath(recoveryOutput)); return; }
         if (e.Args is ["--native-tools-smoke", var toolOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = NativeToolsProbe.RunAsync(Path.GetFullPath(toolOutput)); return; }
         if (e.Args is ["--desktop-create-smoke", var createOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = DesktopCreationProbe.RunAsync(Path.GetFullPath(createOutput)); return; }
         if (e.Args is ["--desktop-organization-smoke", var organizationOutput]) { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = DesktopOrganizationProbe.RunAsync(Path.GetFullPath(organizationOutput)); return; }
         var dockHitTest = e.Args.Length == 2 && e.Args[0] == "--dock-hit-smoke";
-        var variantTest = e.Args.Length == 2 && e.Args[0] is "--variant-smoke" or "--light-mark-smoke";
-        var modeTest = e.Args.Length == 2 && e.Args[0] == "--mode-smoke";
         var typingTest = e.Args.Length == 2 && e.Args[0] == "--typing-smoke";
-        var startupTest = e.Args.Length == 2 && e.Args[0] == "--startup-smoke";
         var tokenReminderTest = e.Args.Length == 2 && e.Args[0] == "--token-reminder-smoke";
+        var startupTest = e.Args.Length == 2 && e.Args[0] == "--startup-smoke";
         var dockIconTest = e.Args.Length == 2 && e.Args[0] == "--dock-icon-smoke";
         var connectionTest = e.Args.Length == 2 && e.Args[0] == "--connection-smoke";
         var inputTest = e.Args.Length == 2 && e.Args[0] == "--input-smoke";
-        var messageTest = inputTest || modeTest || tokenReminderTest || startupTest || typingTest || variantTest || dockIconTest || connectionTest || e.Args.Length == 2 && e.Args[0] is "--message-smoke" or "--message-close-smoke";
+        var messageTest = tokenReminderTest || inputTest || startupTest || typingTest || dockIconTest || connectionTest || e.Args.Length == 2 && e.Args[0] is "--message-smoke" or "--message-close-smoke";
         var probeSuffix = messageTest ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(e.Args[1]))))[..12] : "";
         _instance = new Mutex(true, dockHitTest ? "Local\\ClearDeskDockHitProbe" : messageTest ? "Local\\ClearDeskMessageProbe-" + probeSuffix : "Local\\ClearDeskDesktopAgent", out var first);
         if (!first) { MessageBox.Show("Aurora已经在运行，请从任务栏或系统托盘打开。", "Aurora"); Shutdown(); return; }
@@ -150,11 +139,7 @@ public partial class App : Application
             }).OfType<ScreenArea>().ToArray();
             var controller = new DesktopController(state, screen, new RecoveryStateStore(store, dataRoot, settingsRecovery), _host, external, Reserved, () => WindowsWallpaper.CurrentLayout(screen));
             nativeWallpaper.BindLayout(() => controller.Snapshot, () => screen, Reserved);
-            var variants = new AgentVariantPreferences(dataRoot, _recovery);
-            var workFiles = new Aurora.Work.WorkWorkspace(AgentModePaths.DataRoot(dataRoot, AgentVariant.Pro));
             var personalization = new PersonalizationPreferences(dataRoot);
-            var thinking = new ThinkingPreferences(dataRoot);
-            try { workFiles.LoadLatest(); } catch (Exception error) when (error is IOException or InvalidDataException or System.Text.Json.JsonException) { warning += "\n工作记录无法读取；原文件保留。"; }
             _toolApprovalPolicy = new(async (operation, cancellation) =>
             {
                 await Dispatcher.InvokeAsync(() =>
@@ -165,29 +150,22 @@ public partial class App : Application
                 });
                 await Dispatcher.InvokeAsync(() => cancellation.ThrowIfCancellationRequested(), System.Windows.Threading.DispatcherPriority.Render);
             });
-            IPlanner CreateModePlanner(GatewaySettings? gateway, AgentVariant mode)
+            IPlanner CreatePlanner(GatewaySettings? gateway)
             {
                 if (gateway is null) return new UnavailableGatewayPlanner("请先登陆");
                 _gatewayHttp ??= new(new System.Net.Http.SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
                     { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
-                var modeRoot = AgentModePaths.DataRoot(dataRoot, mode);
-                var light = mode == AgentVariant.Light;
-                if (light) _browserTools ??= new(modeRoot, Path.Combine(modeRoot, "agent-workspace"), Dispatcher);
-                if (!_modeTools.TryGetValue(mode, out var tools))
-                {
-                    tools = new(modeRoot, ApproveToolAsync, light ? new IsolatedDesktopTools(Path.Combine(modeRoot, "agent-workspace")) : null,
-                        ToolProtectedRoots().Append(dataRoot), wallpaper: light ? wallpaper : null, recovery: _recovery, browser: light ? _browserTools : null,
-                        organization: light ? new DesktopOrganizationTools(entries, _looks, Dispatcher, _recovery) : null,
-                        work: light ? null : workFiles, approvalPolicy: _toolApprovalPolicy, executionGate: _conversationTools);
-                    _modeTools.Add(mode, tools);
-                }
-                return new GatewayPlanner(new(_gatewayHttp, gateway.Endpoint, gateway.Token), modeRoot,
-                    () => mode, icons.DescribeConfiguration, _looks.DescribeConfiguration, entries.Ids, tools: tools,
+                var lightRoot = LightPaths.DataRoot(dataRoot);
+                _browserTools ??= new(lightRoot, Path.Combine(lightRoot, "agent-workspace"), Dispatcher);
+                _lightTools ??= new(lightRoot, ApproveToolAsync, new IsolatedDesktopTools(Path.Combine(lightRoot, "agent-workspace")),
+                    ToolProtectedRoots().Append(dataRoot), wallpaper: wallpaper, recovery: _recovery, browser: _browserTools,
+                    organization: new DesktopOrganizationTools(entries, _looks, Dispatcher, _recovery),
+                    approvalPolicy: _toolApprovalPolicy, executionGate: _conversationTools);
+                return new GatewayPlanner(new(_gatewayHttp, gateway.Endpoint, gateway.Token), lightRoot,
+                    icons.DescribeConfiguration, _looks.DescribeConfiguration, entries.Ids, tools: _lightTools,
                     displayName: () => personalization.NameFor(gateway.Username), approvalEnabled: () => _toolApprovalPolicy?.Enabled == true,
-                    permissionMode: () => _toolApprovalPolicy?.Mode ?? ClearDesk.GatewayProtocol.ToolPermissionMode.Manual,
-                    reasoningEffort: () => thinking.Effort);
+                    permissionMode: () => _toolApprovalPolicy?.Mode ?? ClearDesk.GatewayProtocol.ToolPermissionMode.Manual);
             }
-            IPlanner CreatePlanner(GatewaySettings? gateway) => CreateModePlanner(gateway, variants.Current);
             IPlanner planner;
             GatewaySettings? startupSettings = null;
             if (messageTest || e.Args.Length == 2 && e.Args[0] == "--input-smoke") planner = new InputProbe.Planner();
@@ -197,15 +175,10 @@ public partial class App : Application
                 catch (InvalidOperationException error) { planner = new UnavailableGatewayPlanner(error.Message); }
             }
             var inputScreen = messageTest ? screen with { Height = Math.Max(240, screen.Height / 2) } : screen;
-            var window = new MainWindow(controller, _host, planner, inputScreen, warning, variants, new ChatHistoryStore(AgentModePaths.DataRoot(dataRoot, variants.Current)));
-            if (!messageTest && !(e.Args.Length == 2 && e.Args[0] == "--input-smoke"))
-                window.BindAgentModes(dataRoot, mode => CreateModePlanner(GatewaySettings.Load(dataRoot), mode));
-            if (modeTest) window.BindAgentModes(dataRoot, _ => new InputProbe.Planner());
-            window.BindProWindowSize(new(dataRoot, "pro-chat"));
+            var window = new MainWindow(controller, _host, planner, inputScreen, warning, new ChatHistoryStore(LightPaths.DataRoot(dataRoot)));
+            window.BindDraft(dataRoot);
             window.BindWindowPin(new(dataRoot));
-            window.BindThinkingPreferences(thinking);
             window.BindPersonalization(personalization, startupSettings?.Username);
-            window.BindWorkFiles(workFiles);
             dock.Bind(new DockInteractions(_looks, entries, launcher, () => window.IsBusy, window.ShowExternalError));
             MainWindow = window;
             window.BindToolApproval(_toolApprovalPolicy);
@@ -242,51 +215,21 @@ public partial class App : Application
                 if (GatewaySettings.Load(dataRoot) == connection) _versionReporter.Observe(_gatewayHttp, connection);
                 return quota;
             });
-            if (window.SelectedVariant == AgentVariant.Light && (e.Args.Length == 0 || e.Args[0] is "--recovery-restart" or "--app-restart"))
+            if (e.Args.Length == 0 || e.Args[0] is "--recovery-restart" or "--app-restart")
                 window.PrepareStartup(new StartupGreetingPreferences(dataRoot), personalization.NameFor(startupSettings?.Username));
             window.Show();
             if (e.Args.Length == 0 || e.Args[0] is "--recovery-restart" or "--app-restart")
                 _tray = new TrayIconHost(window, Shutdown);
             desktop.AttachStandalone(window, window.Left, window.Top, window.PresentedHeight, avoidTaskbar: true);
-            window.BindSurfaceResize((width, height, x, y) => desktop.ResizeSurface(window, width, height, x, y));
-            window.BindVariantHost(standalone => desktop.SetStandalone(window, standalone));
             desktop.BindPopup(window, window.TokenReminderPopup);
             window.BindInputReveal(height => desktop.Reveal(window, height, window.PresentedWidth));
             if (e.Args.Length == 0 || e.Args[0] is "--recovery-restart" or "--app-restart")
             {
-                var proRoot = AgentModePaths.DataRoot(dataRoot, AgentVariant.Pro);
-                var memory = new UserMemoryStore(proRoot); var soul = new SoulStore(proRoot);
-                ConversationServices CreateConversation(ConversationSession session, GatewaySettings? connection)
-                {
-                    var projectDirectory = Aurora.Tools.NativeToolRuntime.ValidateProjectWorkspace(session.Project.Directory, ToolProtectedRoots().Append(dataRoot));
-                    var files = new Aurora.Work.WorkWorkspace(session.DataRoot, projectDirectory); files.LoadLatest();
-                    if (connection is null) return new(new UnavailableGatewayPlanner("请点击头像登录账号或使用 API key。"), files);
-                    _gatewayHttp ??= new(new System.Net.Http.SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
-                        { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
-                    var tools = new Aurora.Tools.NativeToolRuntime(session.DataRoot, ApproveToolAsync,
-                        protectedRoots: ToolProtectedRoots().Append(dataRoot), recovery: _recovery, work: files,
-                        approvalPolicy: _toolApprovalPolicy, workspaceRoot: projectDirectory,
-                        approvalContext: session.Definition.Id, executionGate: _conversationTools);
-                    try
-                    {
-                        var conversationPlanner = new GatewayPlanner(new(_gatewayHttp, connection.Endpoint, connection.Token), session.DataRoot,
-                            () => AgentVariant.Pro, tools: tools, displayName: () => personalization.NameFor(connection.Username),
-                            approvalEnabled: () => _toolApprovalPolicy?.Enabled == true,
-                            permissionMode: () => _toolApprovalPolicy?.Mode ?? ClearDesk.GatewayProtocol.ToolPermissionMode.Manual,
-                            reasoningEffort: () => session.Thinking.Effort);
-                        conversationPlanner.BindProjectContext(session.DescribeContext, memory, soul);
-                        return new(conversationPlanner, files, tools.ExportFromWindowAsync, tools.Dispose);
-                    }
-                    catch { tools.Dispose(); throw; }
-                }
-                _projectConversations = new(proRoot, ClearDesk.Desktop.MainWindow.DefaultProjectFolder, controller, screen, startupSettings, CreateConversation, window.DesktopOperations);
-                window.BindProjectConversations(_projectConversations);
+                window.BindLightAccount();
                 BindControlApi(window, dataRoot, entries, wallpaper);
             }
             window.StartStartup(width => desktop.Reveal(window, window.PresentedHeight, width));
             _looks.Start();
-            if (e.Args.Length == 0 || e.Args[0] is "--recovery-restart" or "--app-restart")
-                window.BindModeIntroduction(new ModeIntroductionPreferences(dataRoot));
             if (dockIconTest) _ = DockIconProbe.RunAsync(Path.GetFullPath(e.Args[1]), dock, _looks);
             if (connectionTest) _ = GatewayConnectionProbe.RunAsync(Path.GetFullPath(e.Args[1]), window, dataRoot);
             if (visibilityTest is null) _music.Start();
@@ -307,16 +250,12 @@ public partial class App : Application
                 _ = DesktopLookProbe.RunAsync(Path.GetFullPath(e.Args[1]), e.Args[0], _looks, dock, icons, window, controller);
             if (e.Args.Length == 2 && e.Args[0] == "--input-smoke")
                 _ = InputProbe.RunAsync(Path.GetFullPath(e.Args[1]), window, controller);
-            if (modeTest)
-                _ = AgentModeProbe.RunAsync(Path.GetFullPath(e.Args[1]), window, dataRoot);
-            else if (tokenReminderTest)
+            if (tokenReminderTest)
                 _ = TokenReminderProbe.RunAsync(Path.GetFullPath(e.Args[1]), window);
             else if (startupTest)
                 _ = StartupMotionProbe.RunAsync(Path.GetFullPath(e.Args[1]), window, desktop, controller, _host, inputScreen);
             else if (typingTest)
                 _ = TypingMotionProbe.RunAsync(Path.GetFullPath(e.Args[1]), window);
-            else if (variantTest)
-                _ = AgentVariantProbe.RunAsync(Path.GetFullPath(e.Args[1]), window, e.Args[0] == "--light-mark-smoke");
             else if (messageTest && !connectionTest && !inputTest)
                 _ = e.Args[0] == "--message-close-smoke" ? MessageExpandProbe.RunCloseAsync(Path.GetFullPath(e.Args[1]), window) : MessageExpandProbe.RunAsync(Path.GetFullPath(e.Args[1]), window, controller, desktop);
             if (e.Args.Length == 2 && e.Args[0] == "--dock-interaction-smoke")
@@ -335,8 +274,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         _controlApi?.Abort();
-        _projectConversations?.Dispose();
-        foreach (var tools in _modeTools.Values) tools.Dispose();
+        _lightTools?.Dispose();
         _versionReporter.Dispose(); _tray?.Dispose(); _toolApproval?.Close(); _browserTools?.Dispose(); _gatewayHttp?.Dispose(); _updateHttp?.Dispose(); _looks?.Dispose(); _host?.Dispose(); _music?.Dispose(); _recovery?.Dispose(); _instance?.Dispose(); base.OnExit(e);
     }
 }

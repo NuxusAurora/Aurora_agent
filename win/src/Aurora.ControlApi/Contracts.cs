@@ -28,8 +28,7 @@ public sealed record ApiOperation(string Name, string Description, JsonElement I
         type = new[] { "object", "null" }, additionalProperties = false, required = new[] { "mode" },
         properties = new
         {
-            mode = new { type = "string", @enum = new[] { "light", "pro" } },
-            conversation_id = new { type = "string", pattern = "^[0-9a-fA-F]{32}$" },
+            mode = new { type = "string", @enum = new[] { "light" } },
             tool_session_id = new { type = "string", pattern = "^[0-9a-fA-F]{32}$" }
         }
     });

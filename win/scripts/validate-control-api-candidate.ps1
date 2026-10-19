@@ -12,7 +12,7 @@ New-Item -ItemType Directory -Path $EvidenceDirectory -Force|Out-Null
 $success=$false
 try {
     & (Join-Path $PSScriptRoot 'validate-client-candidate.ps1') -Executable $Executable -EvidenceDirectory $testRoot
-    foreach($mode in @('control-api','approval','project','mode','result-links','mode-introduction','quick-update','update')) {
+    foreach($mode in @('control-api','approval','light-only','result-links','quick-update','update')) {
         $watch=[Diagnostics.Stopwatch]::StartNew()
         $output=Join-Path $testRoot $mode
         New-Item -ItemType Directory -Path $output -Force|Out-Null

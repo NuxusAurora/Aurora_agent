@@ -1,18 +1,13 @@
 <Window x:Class="ClearDesk.Desktop.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:ClearDesk.Desktop"
-        Title="Aurora · 桌面 Agent" Width="360" Height="44" WindowStyle="None" AllowsTransparency="False" Background="{DynamicResource InputSurface}" Foreground="{DynamicResource InputInk}" ResizeMode="NoResize" ShowInTaskbar="True">
+        Title="Aurora-light" Width="360" Height="44" WindowStyle="None" AllowsTransparency="False" Background="{DynamicResource InputSurface}" Foreground="{DynamicResource InputInk}" ResizeMode="NoResize" ShowInTaskbar="True">
   <Window.Resources>
     <SolidColorBrush x:Key="InputSurface" Color="#1D2026"/>
-    <SolidColorBrush x:Key="ProSurface" Color="#171717"/>
-    <SolidColorBrush x:Key="RailSurface" Color="#101010"/>
-    <SolidColorBrush x:Key="SidebarSurface" Color="#151515"/>
     <SolidColorBrush x:Key="PanelSurface" Color="#202020"/>
-    <SolidColorBrush x:Key="PanelHover" Color="#292929"/>
-    <SolidColorBrush x:Key="SignalBlue" Color="#2F81F7"/>
     <SolidColorBrush x:Key="AgentAccent" Color="#F0F2F5"/>
     <SolidColorBrush x:Key="InputInk" Color="#F0F2F5"/>
     <SolidColorBrush x:Key="InputMuted" Color="#AFB7C3"/>
     <SolidColorBrush x:Key="InputStroke" Color="#373C45"/>
-    <SolidColorBrush x:Key="VariantHover" Color="#292E37"/>
+    <SolidColorBrush x:Key="InputHover" Color="#292E37"/>
     <Style x:Key="MoreMenu" TargetType="ContextMenu">
       <Setter Property="Background" Value="{StaticResource InputSurface}"/>
       <Setter Property="Foreground" Value="{StaticResource InputInk}"/>
@@ -24,7 +19,7 @@
         <Style TargetType="MenuItem">
           <Setter Property="Padding" Value="12,8"/>
           <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="MenuItem"><Border x:Name="ItemSurface" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="5" Padding="{TemplateBinding Padding}"><ContentPresenter ContentSource="Header" RecognizesAccessKey="True"/></Border><ControlTemplate.Triggers>
-            <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="ItemSurface" Property="Background" Value="{StaticResource VariantHover}"/></Trigger>
+            <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="ItemSurface" Property="Background" Value="{StaticResource InputHover}"/></Trigger>
             <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="ItemSurface" Property="BorderBrush" Value="{StaticResource InputMuted}"/></Trigger>
             <Trigger Property="IsEnabled" Value="False"><Setter TargetName="ItemSurface" Property="Opacity" Value="0.45"/></Trigger>
           </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
@@ -35,7 +30,7 @@
     <Style x:Key="MoreButton" TargetType="Button">
       <Setter Property="Foreground" Value="{StaticResource InputMuted}"/><Setter Property="FontSize" Value="12"/><Setter Property="Cursor" Value="Hand"/><Setter Property="HorizontalContentAlignment" Value="Center"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="MoreSurface" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="7" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers>
-        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="MoreSurface" Property="Background" Value="{StaticResource VariantHover}"/></Trigger>
+        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="MoreSurface" Property="Background" Value="{StaticResource InputHover}"/></Trigger>
         <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="MoreSurface" Property="BorderBrush" Value="{StaticResource InputMuted}"/></Trigger>
         <Trigger Property="IsPressed" Value="True"><Setter TargetName="MoreSurface" Property="Background" Value="{StaticResource InputStroke}"/></Trigger>
       </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
@@ -60,13 +55,7 @@
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
-    <Style x:Key="ProjectAction" TargetType="Button" BasedOn="{StaticResource MoreButton}">
-      <Setter Property="Opacity" Value="0"/><Setter Property="IsHitTestVisible" Value="False"/>
-      <Style.Triggers>
-        <DataTrigger Binding="{Binding IsMouseOver, ElementName=ProjectHeader}" Value="True"><Setter Property="Opacity" Value="1"/><Setter Property="IsHitTestVisible" Value="True"/></DataTrigger>
-        <DataTrigger Binding="{Binding IsKeyboardFocusWithin, ElementName=ProjectHeader}" Value="True"><Setter Property="Opacity" Value="1"/><Setter Property="IsHitTestVisible" Value="True"/></DataTrigger>
-      </Style.Triggers>
-    </Style>
+
     <Style x:Key="ReplyChoiceButton" TargetType="Button" BasedOn="{StaticResource MoreButton}">
       <Setter Property="Foreground" Value="{StaticResource InputInk}"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
@@ -74,42 +63,15 @@
           <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
         </Border>
         <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ChoiceSurface" Property="Background" Value="{StaticResource VariantHover}"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ChoiceSurface" Property="Background" Value="{StaticResource InputHover}"/></Trigger>
           <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="ChoiceSurface" Property="BorderBrush" Value="{StaticResource InputInk}"/></Trigger>
           <Trigger Property="IsPressed" Value="True"><Setter TargetName="ChoiceSurface" Property="Background" Value="{StaticResource InputStroke}"/></Trigger>
         </ControlTemplate.Triggers>
       </ControlTemplate></Setter.Value></Setter>
     </Style>
-    <Style x:Key="RailButton" TargetType="Button" BasedOn="{StaticResource MoreButton}">
-      <Setter Property="Width" Value="36"/><Setter Property="Height" Value="36"/><Setter Property="Margin" Value="4,2"/>
-      <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/><Setter Property="FontSize" Value="15"/>
-      <Setter Property="AutomationProperties.HelpText" Value="Aurora 导航"/>
-    </Style>
-    <Style x:Key="DialogField" TargetType="TextBox">
-      <Setter Property="Height" Value="36"/><Setter Property="Background" Value="#181818"/><Setter Property="Foreground" Value="{StaticResource InputInk}"/>
-      <Setter Property="CaretBrush" Value="{StaticResource InputInk}"/><Setter Property="BorderBrush" Value="#3A3A3A"/><Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="Padding" Value="10,7"/><Setter Property="FontSize" Value="13"/><Setter Property="VerticalContentAlignment" Value="Center"/>
-    </Style>
+
     <Geometry x:Key="LightMarkGeometry">M 16,1 L 20.3301,8.5 L 11.6699,8.5 Z M 28.9904,23.5 L 20.3301,23.5 L 24.6603,16 Z M 3.0096,23.5 L 7.3397,16 L 11.6699,23.5 Z M 12.5,9.9378 L 19.5,9.9378 L 23,16 L 19.5,22.0622 L 12.5,22.0622 L 9,16 Z</Geometry>
-    <Geometry x:Key="ProMarkGeometry">M 16,1 L 20.3301,8.5 L 11.6699,8.5 Z M 28.9904,8.5 L 24.6603,16 L 20.3301,8.5 Z M 28.9904,23.5 L 20.3301,23.5 L 24.6603,16 Z M 16,31 L 11.6699,23.5 L 20.3301,23.5 Z M 3.0096,23.5 L 7.3397,16 L 11.6699,23.5 Z M 3.0096,8.5 L 11.6699,8.5 L 7.3397,16 Z M 12.5,9.9378 L 19.5,9.9378 L 23,16 L 19.5,22.0622 L 12.5,22.0622 L 9,16 Z</Geometry>
-    <Style x:Key="VariantChoice" TargetType="RadioButton">
-      <Setter Property="Foreground" Value="{StaticResource InputMuted}"/>
-      <Setter Property="FontSize" Value="12"/>
-      <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="Height" Value="36"/>
-      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
-        <Border x:Name="ChoiceSurface" Background="Transparent" CornerRadius="7" BorderBrush="Transparent" BorderThickness="1" Padding="4,0">
-          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-        </Border>
-        <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ChoiceSurface" Property="Background" Value="{StaticResource VariantHover}"/></Trigger>
-          <Trigger Property="IsChecked" Value="True"><Setter TargetName="ChoiceSurface" Property="Background" Value="{StaticResource InputStroke}"/><Setter Property="Foreground" Value="{StaticResource InputInk}"/><Setter Property="FontWeight" Value="SemiBold"/></Trigger>
-          <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="ChoiceSurface" Property="BorderBrush" Value="{StaticResource InputMuted}"/></Trigger>
-          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="ChoiceSurface" Property="Opacity" Value="0.5"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
-        </ControlTemplate.Triggers>
-      </ControlTemplate></Setter.Value></Setter>
-    </Style>
+
   </Window.Resources>
   <Grid x:Name="WindowClientArea">
   <Popup x:Name="TokenReminderPopup" PlacementTarget="{Binding ElementName=ChatSurface}" Placement="Top" AllowsTransparency="True" StaysOpen="True" VerticalOffset="-8" HorizontalOffset="8" PopupAnimation="None">
@@ -118,80 +80,27 @@
       <Border Background="{StaticResource InputSurface}" BorderBrush="{StaticResource InputStroke}" BorderThickness="1" CornerRadius="10" Padding="14,10">
         <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
           <StackPanel><TextBlock x:Name="TokenReminderTitle" Text="Token 额度提醒" Foreground="{StaticResource InputMuted}" FontSize="12"/><TextBlock x:Name="TokenReminderText" Foreground="{StaticResource InputInk}" FontSize="14" Margin="0,5,0,0" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/></StackPanel>
-          <Button x:Name="TokenReminderHide" Grid.Column="1" Content="隐藏" Style="{x:Null}" Padding="8,4" Margin="10,0,0,0" VerticalAlignment="Top" Background="{StaticResource VariantHover}" Foreground="{StaticResource InputInk}" BorderBrush="{StaticResource InputStroke}" BorderThickness="1" Cursor="Hand" Click="TokenReminderHide_OnClick" AutomationProperties.Name="隐藏Token提醒"/>
+          <Button x:Name="TokenReminderHide" Grid.Column="1" Content="隐藏" Style="{x:Null}" Padding="8,4" Margin="10,0,0,0" VerticalAlignment="Top" Background="{StaticResource InputHover}" Foreground="{StaticResource InputInk}" BorderBrush="{StaticResource InputStroke}" BorderThickness="1" Cursor="Hand" Click="TokenReminderHide_OnClick" AutomationProperties.Name="隐藏Token提醒"/>
         </Grid>
       </Border>
       <Path Grid.Row="1" HorizontalAlignment="Left" Margin="18,-1,0,0" Fill="{StaticResource InputSurface}" Stroke="{StaticResource InputStroke}" StrokeThickness="1" Data="M 0,0 L 8,8 L 16,0"/>
     </Grid>
   </Popup>
   <Border x:Name="StartupSurface" Visibility="Collapsed" Width="32" Height="32" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="6" CornerRadius="16" Background="{StaticResource InputSurface}" BorderBrush="{StaticResource InputStroke}" BorderThickness="1" IsHitTestVisible="False"/>
-  <Border x:Name="ChatSurface" Height="32" VerticalAlignment="Bottom" ClipToBounds="True" Background="{StaticResource InputSurface}" BorderBrush="{StaticResource InputStroke}" BorderThickness="1" CornerRadius="16" Margin="6" Padding="12,1">
+  <Border x:Name="ChatSurface" Height="40" VerticalAlignment="Bottom" ClipToBounds="True" Background="{StaticResource InputSurface}" BorderBrush="{StaticResource InputStroke}" BorderThickness="1" CornerRadius="16" Margin="6" Padding="12,1">
     <Grid x:Name="WorkspaceLayout">
-      <Grid.ColumnDefinitions><ColumnDefinition x:Name="SidebarColumn" Width="0"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-      <Border x:Name="ProSidebar" Visibility="Collapsed" Background="{StaticResource SidebarSurface}" BorderBrush="#2A2A2A" BorderThickness="0,0,1,0" Margin="-12,-8,18,-16">
-        <Grid>
-        <local:ProjectSidebarView x:Name="ProjectBrowser" Visibility="Collapsed"/>
-        <Grid x:Name="LegacySidebar">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="44"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-          <Border Background="{StaticResource RailSurface}" BorderBrush="#262626" BorderThickness="0,0,1,0">
-            <DockPanel LastChildFill="False" Margin="0,8">
-              <Button DockPanel.Dock="Top" Content="" Style="{StaticResource RailButton}" AutomationProperties.Name="主页"/>
-              <Button DockPanel.Dock="Top" Content="" Style="{StaticResource RailButton}" AutomationProperties.Name="搜索"/>
-              <Button DockPanel.Dock="Top" Content="" Style="{StaticResource RailButton}" AutomationProperties.Name="任务"/>
-              <Button DockPanel.Dock="Bottom" Content="" Style="{StaticResource RailButton}" AutomationProperties.Name="设置"/>
-              <Border DockPanel.Dock="Bottom" Width="22" Height="22" CornerRadius="11" Background="#743BD1" Margin="11,8"><TextBlock Text="J" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
-            </DockPanel>
-          </Border>
-          <DockPanel Grid.Column="1" LastChildFill="True" Margin="10,12,8,10">
-            <Grid DockPanel.Dock="Top" Height="34" Margin="2,0,2,10">
-              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="30"/><ColumnDefinition Width="30"/></Grid.ColumnDefinitions>
-              <TextBlock Text="Aurora" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,0,0"/>
-              <Button Grid.Column="1" Content="⌕" FontSize="15" Style="{StaticResource MoreButton}" AutomationProperties.Name="搜索任务"/>
-              <Button Grid.Column="2" Content="▢" FontSize="15" Style="{StaticResource MoreButton}" AutomationProperties.Name="收起侧栏"/>
-            </Grid>
-            <Button DockPanel.Dock="Top" Content="＋  新任务" HorizontalContentAlignment="Left" Height="34" Style="{StaticResource MoreButton}" Click="ProNewTask_OnClick" Margin="2,0,2,12"/>
-            <Grid x:Name="ProjectHeader" DockPanel.Dock="Top" Height="32" Background="Transparent" Margin="2,0,2,2">
-              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="30"/><ColumnDefinition Width="30"/></Grid.ColumnDefinitions>
-              <Button Content="项目  ﹀" HorizontalContentAlignment="Left" Style="{StaticResource MoreButton}" Click="ProjectToggle_OnClick" FontSize="12" Foreground="{StaticResource InputMuted}" AutomationProperties.Name="展开或收起项目"/>
-              <Button x:Name="ProjectMore" Grid.Column="1" Content="···" FontSize="18" Style="{StaticResource ProjectAction}" Click="ProjectMore_OnClick" AutomationProperties.Name="项目更多操作">
-                <Button.ContextMenu><ContextMenu x:Name="ProjectActionsMenu" Style="{StaticResource MoreMenu}" Placement="Bottom">
-                  <MenuItem Header="新任务" Click="ProNewTask_OnClick"/><Separator/>
-                  <MenuItem Header="暂停任务" Tag="暂停任务" Click="ProjectCommand_OnClick"/><MenuItem Header="继续任务" Tag="继续任务" Click="ProjectCommand_OnClick"/><MenuItem Header="取消任务" Tag="取消任务" Click="ProjectCommand_OnClick"/>
-                </ContextMenu></Button.ContextMenu>
-              </Button>
-              <Button x:Name="ProjectAdd" Grid.Column="2" Content="＋" FontSize="18" Style="{StaticResource ProjectAction}" Click="CreateProject_OnClick" AutomationProperties.Name="创建项目"/>
-            </Grid>
-            <StackPanel x:Name="ProjectEntries" DockPanel.Dock="Top">
-              <Border Background="#222222" CornerRadius="5" Margin="2,2,2,4" Padding="8,6"><TextBlock x:Name="ProjectNameText" Text="Aurora" FontSize="12" FontWeight="SemiBold"/></Border>
-            </StackPanel>
-            <Border/>
-          </DockPanel>
-        </Grid>
-        </Grid>
-      </Border>
-      <Grid x:Name="ThrottleRail" Grid.Column="2" Margin="14,4,0,2" Visibility="Collapsed">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="6"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-        <Button x:Name="ThrottleToggle" Width="24" Height="28" VerticalAlignment="Top" Margin="0,7,0,0" Padding="0"
-          Style="{StaticResource MoreButton}" Click="ThrottleToggle_OnClick" AutomationProperties.Name="收起思考强度" ToolTip="收起思考强度">
-          <Path x:Name="ThrottleToggleGlyph" Width="9" Height="16" Data="M 2,3 L 7,8 2,13" Stroke="#C3BAA6" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-        </Button>
-        <local:ThinkingThrottle x:Name="Throttle" Grid.Column="2" VerticalAlignment="Stretch"/>
-      </Grid>
-      <Grid Grid.Column="1">
+
+      <Grid>
       <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition x:Name="InputRow" Height="36"/></Grid.RowDefinitions>
       <Border x:Name="HistoryPane" Visibility="Collapsed" BorderBrush="{StaticResource InputStroke}" BorderThickness="0,0,0,1" Margin="0,0,0,8" Padding="0,9,0,10">
         <Grid>
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-          <TextBlock x:Name="ProConversationTitle" Text="新任务" Visibility="Collapsed" FontSize="16" VerticalAlignment="Top" Margin="0,8,350,0" TextTrimming="CharacterEllipsis"/>
-          <Grid x:Name="VariantPicker" Margin="0,0,0,14" AutomationProperties.Name="Aurora 模式">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="74"/><ColumnDefinition Width="36"/></Grid.ColumnDefinitions>
-            <RadioButton x:Name="LightVariant" GroupName="AuroraVariant" Style="{StaticResource VariantChoice}" Margin="0,0,3,0" Checked="Variant_OnChecked" AutomationProperties.Name="Aurora-light" AutomationProperties.HelpText="使用三角标志。">
-              <StackPanel Orientation="Horizontal"><Viewbox Width="14" Height="14" Margin="0,0,3,0"><Grid Width="32" Height="32"><Path Data="{StaticResource LightMarkGeometry}" Fill="{DynamicResource AgentAccent}"/></Grid></Viewbox><TextBlock Text="Aurora-light" FontSize="11" VerticalAlignment="Center"/></StackPanel>
-            </RadioButton>
-            <RadioButton x:Name="ProVariant" Grid.Column="1" GroupName="AuroraVariant" Style="{StaticResource VariantChoice}" Margin="3,0,0,0" Checked="Variant_OnChecked" AutomationProperties.Name="Aurora-pro" AutomationProperties.HelpText="使用六角太阳标志。">
-              <StackPanel Orientation="Horizontal"><Viewbox Width="14" Height="14" Margin="0,0,3,0"><Grid Width="32" Height="32"><Path Data="{StaticResource ProMarkGeometry}" Fill="{DynamicResource AgentAccent}"/></Grid></Viewbox><TextBlock Text="Aurora-pro" FontSize="11" VerticalAlignment="Center"/></StackPanel>
-            </RadioButton>
-            <Button x:Name="MoreFunctions" Grid.Column="2" Content="更多功能" Margin="4,0,0,0" Height="36" Click="MoreFunctions_OnClick" AutomationProperties.Name="更多功能">
+
+          <Grid x:Name="ChatHeader" Margin="0,0,0,14" AutomationProperties.Name="Aurora-light">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock x:Name="LightTitle" Text="Aurora-light" FontSize="12" VerticalAlignment="Center" Foreground="{StaticResource InputMuted}"/>
+
+            <Button x:Name="MoreFunctions" Grid.Column="1" Content="更多功能" Margin="4,0,0,0" Height="36" Click="MoreFunctions_OnClick" AutomationProperties.Name="更多功能">
               <Button.Style><Style TargetType="Button" BasedOn="{StaticResource MoreButton}"><Style.Triggers>
                 <!-- Let the captured outside click dismiss the menu without clicking this button again. -->
                 <DataTrigger Binding="{Binding IsOpen, ElementName=MoreFunctionsMenu}" Value="True"><Setter Property="IsHitTestVisible" Value="False"/></DataTrigger>
@@ -203,14 +112,13 @@
                 <MenuItem x:Name="RecoverySettings" Header="恢复" IsEnabled="False" Click="Recovery_OnClick"/>
                 <MenuItem x:Name="ControlApiSettings" Header="本机 API" IsEnabled="False" Click="ControlApi_OnClick"/>
                 <Separator/>
-                <MenuItem Header="Light / Pro 区别" Click="ModeIntroduction_OnClick"/>
                 <MenuItem x:Name="UpdateApplication" Header="更新" IsEnabled="False" Click="UpdateApplication_OnClick"/>
                 <MenuItem x:Name="RestartApplication" Header="重启" IsEnabled="False" Click="RestartApplication_OnClick"/>
                 <MenuItem x:Name="CloseApplication" Header="退出Aurora" Click="CloseApplication_OnClick"/>
               </ContextMenu></Button.ContextMenu>
             </Button>
-            <Button x:Name="ProExit" Grid.Column="3" Content="×" Visibility="Collapsed" Margin="4,0,0,0" Height="36" Style="{StaticResource MoreButton}" FontSize="18" Click="ProExit_OnClick" AutomationProperties.Name="退出 Pro" AutomationProperties.HelpText="返回 Aurora-light"/>
-            <local:AccountMenuView x:Name="LightAccountTop" Grid.Column="3" Visibility="Collapsed"/>
+
+            <local:AccountMenuView x:Name="LightAccountTop" Grid.Column="1" Visibility="Collapsed"/>
           </Grid>
           <ScrollViewer x:Name="HistoryScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="聊天记录">
             <ScrollViewer.Resources>
@@ -262,7 +170,7 @@
             </ItemsControl>
           </ScrollViewer>
           <StackPanel x:Name="HistoryEmpty" Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False" Margin="0,0,0,50">
-            <Viewbox Width="30" Height="30" Margin="0,0,0,14"><Grid Width="32" Height="32"><Path Data="{StaticResource ProMarkGeometry}" Fill="#777777"/></Grid></Viewbox>
+            <Viewbox Width="30" Height="30" Margin="0,0,0,14"><Grid Width="32" Height="32"><Path Data="{StaticResource LightMarkGeometry}" Fill="#777777"/></Grid></Viewbox>
             <TextBlock Text="开始新对话" FontSize="18" Foreground="#E6E6E6"/>
           </StackPanel>
         </Grid>
@@ -283,25 +191,8 @@
     </Border>
     <Border x:Name="Composer" Grid.Row="2" CornerRadius="10" Background="Transparent" BorderBrush="#444444" BorderThickness="0">
     <Grid x:Name="ComposerGrid">
-      <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition x:Name="ComposerToolbar" Height="0"/></Grid.RowDefinitions>
       <Grid.ColumnDefinitions><ColumnDefinition Width="36"/><ColumnDefinition Width="*"/><ColumnDefinition x:Name="SendColumn" Width="0"/></Grid.ColumnDefinitions>
-      <Button x:Name="ProSend" Grid.Row="2" Grid.Column="2" Width="28" Height="28" VerticalAlignment="Center" HorizontalAlignment="Center" Background="{DynamicResource AgentAccent}" Foreground="{Binding UserBubbleInk, RelativeSource={RelativeSource AncestorType=Window}}" Visibility="Collapsed" Click="ProSend_OnClick" AutomationProperties.Name="发送" ToolTip="发送">
-        <Button.Template><ControlTemplate TargetType="Button">
-          <Border x:Name="SendSurface" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="1" CornerRadius="14">
-            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-          </Border>
-          <ControlTemplate.Triggers>
-            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="SendSurface" Property="Opacity" Value="0.88"/></Trigger>
-            <Trigger Property="IsPressed" Value="True"><Setter TargetName="SendSurface" Property="Opacity" Value="0.72"/></Trigger>
-            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="SendSurface" Property="BorderBrush" Value="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}"/></Trigger>
-            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
-          </ControlTemplate.Triggers>
-        </ControlTemplate></Button.Template>
-        <Grid Width="14" Height="14">
-          <Path x:Name="ProSendArrow" Data="M 7,13 L 7,1 M 2,6 L 7,1 L 12,6" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
-          <Rectangle x:Name="ProStopGlyph" Width="9" Height="9" RadiusX="1.4" RadiusY="1.4" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Visibility="Collapsed"/>
-        </Grid>
-      </Button>
+
       <DockPanel Grid.Row="2" Grid.Column="1" LastChildFill="True">
         <Button x:Name="OneClickApproval" Content="逐次确认" IsEnabled="False" DockPanel.Dock="Left" Height="28" Padding="10,0" Margin="0,0,10,0" Style="{StaticResource MoreButton}" Click="OneClickApproval_OnClick" AutomationProperties.Name="工具权限">
           <Button.ContextMenu>
@@ -332,28 +223,20 @@
             </ControlTemplate.Triggers>
           </ControlTemplate></Button.Template>
         </Button>
-        <TextBlock x:Name="ProTaskStatus" FontSize="12" Foreground="{StaticResource InputMuted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
+
       </DockPanel>
-      <Button x:Name="AttachFiles" Grid.Row="2" Width="32" Height="28" Padding="0" HorizontalAlignment="Left" VerticalAlignment="Center" Style="{StaticResource MoreButton}" Visibility="Collapsed" Click="AttachFiles_OnClick" AutomationProperties.Name="添加文件附件">
-        <Path Width="12" Height="12" Data="M 0,6 L 12,6 M 6,0 L 6,12" Stretch="Uniform" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5"/>
-      </Button>
+
       <local:AccountMenuView x:Name="LightAccountCompact" Grid.Column="2" Visibility="Collapsed" Height="34"/>
-      <ItemsControl x:Name="AttachmentItems" Grid.Row="1" Grid.ColumnSpan="3" Visibility="Collapsed" Margin="0,4,0,3">
-       <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-       <ItemsControl.ItemTemplate><DataTemplate><Border Background="#303030" CornerRadius="5" Margin="0,0,6,4" Padding="7,3"><StackPanel Orientation="Horizontal">
-        <TextBlock Text="{Binding Name}" MaxWidth="190" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="11"/>
-        <Button Content="×" Tag="{Binding Id}" Margin="5,0,0,0" Padding="3,0" Style="{StaticResource MoreButton}" Click="RemoveAttachment_OnClick" AutomationProperties.Name="移除附件"/>
-       </StackPanel></Border></DataTemplate></ItemsControl.ItemTemplate>
-      </ItemsControl>
+
       <Button x:Name="MarkToggle" Width="32" Height="28" HorizontalAlignment="Left" VerticalAlignment="Center" Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand" Click="MarkToggle_OnClick" AutomationProperties.Name="展开聊天记录">
         <Button.RenderTransform><TranslateTransform x:Name="StartupTranslation"/></Button.RenderTransform>
         <Button.ContextMenu><ContextMenu><MenuItem x:Name="TokenSettingsMenu" Header="登录…" IsEnabled="False" Click="TokenSettings_OnClick"/><MenuItem x:Name="TokenReminderMenu" Header="显示 Token 提醒" IsEnabled="False" Click="TokenReminderShow_OnClick"/><MenuItem x:Name="RecoveryMenu" Header="恢复 Aurora 的修改…" IsEnabled="False" Click="Recovery_OnClick"/></ContextMenu></Button.ContextMenu>
         <Button.Template><ControlTemplate TargetType="Button"><Border Background="Transparent"><ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/></Border></ControlTemplate></Button.Template>
       <Viewbox x:Name="AgentMark" Width="28" Height="28" IsHitTestVisible="False" AutomationProperties.Name="Aurora">
-        <Viewbox.RenderTransform><TransformGroup><RotateTransform x:Name="TypingRotation" CenterX="14" CenterY="14"/><RotateTransform x:Name="StartupRotation" CenterX="14" CenterY="14"/><RotateTransform x:Name="ProClickRotation" CenterX="14" CenterY="14"/><RotateTransform x:Name="GearFeedbackRotation" CenterX="14" CenterY="14"/><TranslateTransform x:Name="MarkAlignment" Y="3.28125"/></TransformGroup></Viewbox.RenderTransform>
+        <Viewbox.RenderTransform><TransformGroup><RotateTransform x:Name="TypingRotation" CenterX="14" CenterY="14"/><RotateTransform x:Name="StartupRotation" CenterX="14" CenterY="14"/><TranslateTransform x:Name="MarkAlignment" Y="3.28125"/></TransformGroup></Viewbox.RenderTransform>
         <Grid Width="32" Height="32">
           <Grid x:Name="ThinkingFeet" RenderTransformOrigin="0.5,0.5">
-            <Grid.RenderTransform><TransformGroup><RotateTransform x:Name="ThinkingRotation"/><RotateTransform x:Name="VariantRotation"/></TransformGroup></Grid.RenderTransform>
+            <Grid.RenderTransform><TransformGroup><RotateTransform x:Name="ThinkingRotation"/></TransformGroup></Grid.RenderTransform>
             <Path x:Name="TopFoot" Fill="{DynamicResource AgentAccent}" Data="M 16,1 L 20.3301,8.5 L 11.6699,8.5 Z">
               <Path.RenderTransform><ScaleTransform x:Name="TopFootScale" CenterX="16" CenterY="6"/></Path.RenderTransform>
             </Path>
@@ -363,15 +246,7 @@
             <Path Fill="{DynamicResource AgentAccent}" Data="M 3.0096,23.5 L 7.3397,16 L 11.6699,23.5 Z">
               <Path.RenderTransform><ScaleTransform x:Name="LeftFootScale" CenterX="7.3397" CenterY="21"/></Path.RenderTransform>
             </Path>
-            <Path x:Name="UpperRightRay" Visibility="Collapsed" Fill="{DynamicResource AgentAccent}" Data="M 28.9904,8.5 L 24.6603,16 L 20.3301,8.5 Z">
-              <Path.RenderTransform><TransformGroup><ScaleTransform x:Name="UpperRightRayScale" CenterX="24.6603" CenterY="11"/><ScaleTransform x:Name="UpperRightVariantScale" CenterX="24.6603" CenterY="11"/></TransformGroup></Path.RenderTransform>
-            </Path>
-            <Path x:Name="BottomRay" Visibility="Collapsed" Fill="{DynamicResource AgentAccent}" Data="M 16,31 L 11.6699,23.5 L 20.3301,23.5 Z">
-              <Path.RenderTransform><TransformGroup><ScaleTransform x:Name="BottomRayScale" CenterX="16" CenterY="26"/><ScaleTransform x:Name="BottomVariantScale" CenterX="16" CenterY="26"/></TransformGroup></Path.RenderTransform>
-            </Path>
-            <Path x:Name="UpperLeftRay" Visibility="Collapsed" Fill="{DynamicResource AgentAccent}" Data="M 3.0096,8.5 L 11.6699,8.5 L 7.3397,16 Z">
-              <Path.RenderTransform><TransformGroup><ScaleTransform x:Name="UpperLeftRayScale" CenterX="7.3397" CenterY="11"/><ScaleTransform x:Name="UpperLeftVariantScale" CenterX="7.3397" CenterY="11"/></TransformGroup></Path.RenderTransform>
-            </Path>
+
           </Grid>
           <Path x:Name="CenterHexagon" Fill="{DynamicResource AgentAccent}" Data="M 12.5,9.9378 L 19.5,9.9378 L 23,16 L 19.5,22.0622 L 12.5,22.0622 L 9,16 Z">
             <Path.RenderTransform><TransformGroup><ScaleTransform x:Name="CenterScale" CenterX="16" CenterY="16"/><RotateTransform x:Name="MessageRotation" CenterX="16" CenterY="16"/></TransformGroup></Path.RenderTransform>
@@ -392,23 +267,6 @@
     </Grid>
     </Grid>
   </Border>
-  <Grid x:Name="CreateProjectOverlay" Visibility="Collapsed" Background="#99000000" Panel.ZIndex="20" PreviewKeyDown="CreateProjectOverlay_OnPreviewKeyDown">
-    <Border Width="420" Background="#242424" BorderBrush="#3A3A3A" BorderThickness="1" CornerRadius="10" Padding="18" HorizontalAlignment="Center" VerticalAlignment="Center">
-      <StackPanel>
-        <Grid Margin="0,0,0,18"><TextBlock Text="创建项目" FontSize="16" FontWeight="SemiBold"/><Button Content="×" Width="30" Height="30" HorizontalAlignment="Right" Style="{StaticResource MoreButton}" Click="CancelCreateProject_OnClick" AutomationProperties.Name="关闭创建项目"/></Grid>
-        <TextBlock Text="项目名称" FontSize="12" Foreground="{StaticResource InputMuted}" Margin="0,0,0,6"/>
-        <TextBox x:Name="NewProjectName" Style="{StaticResource DialogField}" IsReadOnly="True" AutomationProperties.Name="项目名称"/>
-        <TextBlock Text="项目文件夹" FontSize="12" Foreground="{StaticResource InputMuted}" Margin="0,16,0,6"/>
-        <Grid><TextBox x:Name="NewProjectFolder" Style="{StaticResource DialogField}" IsReadOnly="True" Padding="10,7,72,7" AutomationProperties.Name="项目文件夹" TextChanged="NewProjectFolder_OnTextChanged"/><Button Content="浏览" Width="56" Height="28" HorizontalAlignment="Right" Margin="0,4,4,4" Style="{StaticResource MoreButton}" Click="BrowseProjectFolder_OnClick" AutomationProperties.Name="浏览项目文件夹"/></Grid>
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
-          <Button Content="取消" MinWidth="72" Height="34" Style="{StaticResource MoreButton}" Click="CancelCreateProject_OnClick" Margin="0,0,8,0"/>
-          <Button Content="创建项目" MinWidth="86" Height="34" Background="#F2F2F2" Foreground="#171717" BorderThickness="0" Click="ConfirmCreateProject_OnClick" AutomationProperties.Name="确认创建项目"/>
-        </StackPanel>
-      </StackPanel>
-    </Border>
-  </Grid>
-  <Thumb x:Name="ProResizeGrip" Width="18" Height="18" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8" Cursor="SizeNWSE" Visibility="Collapsed" DragDelta="ProResize_OnDragDelta" AutomationProperties.Name="调整Pro窗口大小">
-    <Thumb.Template><ControlTemplate TargetType="Thumb"><Grid Background="Transparent"><Path Stroke="{StaticResource InputMuted}" StrokeThickness="1" Data="M 1,13 L 13,1 M 1,8 L 8,1 M 1,3 L 3,1"/></Grid></ControlTemplate></Thumb.Template>
-  </Thumb>
+
   </Grid>
 </Window>

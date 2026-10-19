@@ -23,7 +23,7 @@ internal static class RecoveryProbe
             using var journal = new RecoveryJournal(Path.Combine(root,"recovery"),new WindowsRecoveryCodec(),async (password,cancellation) =>
             { authCount++; await Task.Delay(10,cancellation); if (password != "FixturePassword!234") throw new UnauthorizedAccessException("密码不正确。"); });
             journal.FileChange(target,"验收文件",Encoding.UTF8.GetBytes("修改后"),()=>File.WriteAllText(target,"修改后"));
-            File.WriteAllText(Path.Combine(files,"agent-variant.txt"),"light"); var variants = new AgentVariantPreferences(files,journal); variants.Select(AgentVariant.Pro);
+            var preferencePath = Path.Combine(files,"probe-preference.txt"); File.WriteAllText(preferencePath,"before"); journal.FileChange(preferencePath,"验收偏好",Encoding.UTF8.GetBytes("after"),()=>File.WriteAllText(preferencePath,"after"));
             var icons = new Icons(); var iconAdapter = new RecoveryIcons(()=>icons); journal.Register("icons",iconAdapter);
             var before = iconAdapter.Read("icons:desktop"); var iconRecord = journal.Begin("icons:desktop","图标排列及可见性");
             icons.Position([new("fixture-a",new(160,80)),new("fixture-b",new(240,80))]); icons.SetVisible(false); journal.Complete(iconRecord);
@@ -58,7 +58,7 @@ internal static class RecoveryProbe
             passwordBox.Password="FixturePassword!234";button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await WaitAsync(()=>status.Text.StartsWith("已恢复",StringComparison.Ordinal));
             Check(File.ReadAllText(target)=="原始文件" && !before!.SequenceEqual(iconAdapter.Read("icons:desktop")!),"UI-triggered selected replay restores file and leaves unselected icons unchanged");
-            Check(new AgentVariantPreferences(files).Current==AgentVariant.Pro && journal.Summary.Recoverable==2,"unselected preference and durable pending records survive selected replay");
+            Check(File.ReadAllText(preferencePath)=="after" && journal.Summary.Recoverable==2,"unselected preference and durable pending records survive selected replay");
             Check(passwordBox.Password.Length==0 && authCount==2 && !button.IsEnabled && !allButton.IsEnabled,"every restore rechecks password and disables both replay actions after results");
             var results=(ListBox)window.FindName("Results");Check(results.Items.Count==1,"opaque operation is listed in actual result control");
             Capture(window,Path.Combine(root,"recovery-results.png"));window.Close();window=null;Check(reloaded,"closing restored window requests reload");
@@ -67,7 +67,7 @@ internal static class RecoveryProbe
             passwordBox=(PasswordBox)window.FindName("Password");allButton=(Button)window.FindName("RestoreAll");status=(TextBlock)window.FindName("StatusText");
             passwordBox.Password="FixturePassword!234";allButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await WaitAsync(()=>status.Text.StartsWith("已恢复",StringComparison.Ordinal));
-            Check(before!.SequenceEqual(iconAdapter.Read("icons:desktop")!) && new AgentVariantPreferences(files).Current==AgentVariant.Light && authCount==3,"restore-all button reauthenticates and replays every remaining recoverable target");
+            Check(before!.SequenceEqual(iconAdapter.Read("icons:desktop")!) && File.ReadAllText(preferencePath)=="before" && authCount==3,"restore-all button reauthenticates and replays every remaining recoverable target");
             Capture(window,Path.Combine(root,"recovery-all-results.png"));window.Close();window=null;
             window = new RecoveryWindow(journal,"fixture_user",()=>{}) { Width=520,Height=450,Left=-10000,Top=-10000,WindowStartupLocation=WindowStartupLocation.Manual,ShowInTaskbar=false };
             window.Show();window.UpdateLayout();

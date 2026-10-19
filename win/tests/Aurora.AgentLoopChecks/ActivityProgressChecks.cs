@@ -35,7 +35,7 @@ internal static class ActivityProgressChecks
         using var http = new HttpClient(new Handler());
         var runtime = new Runtime();
         var planner = new GatewayPlanner(new(http, new("https://fixture.invalid/"), "fixture"),
-            Path.Combine(root, "actual-activity"), () => AgentVariant.Light, tools: runtime);
+            Path.Combine(root, "actual-activity"), tools: runtime);
         var progress = new List<string>();
         await planner.PlanAsync("读取文件", DesktopState.Initial, new(0, 0, 1600, 1000), default, progress.Add);
         check(planner.LastRequestTokenUsage == new RequestTokenUsage(3), "streaming sums tool, correction and final model token receipts exactly once");
@@ -59,7 +59,7 @@ internal static class ActivityProgressChecks
         var stageProgress = new List<string>();
         var stageRuntime = new Runtime { ReportStages = true };
         var stagePlanner = new GatewayPlanner(new(stageHttp, new("https://fixture.invalid/"), "fixture"),
-            Path.Combine(root, "approval-activity"), () => AgentVariant.Light, tools: stageRuntime);
+            Path.Combine(root, "approval-activity"), tools: stageRuntime);
         await stagePlanner.PlanAsync("读取文件", DesktopState.Initial, new(0, 0, 1600, 1000), default, stageProgress.Add);
         check(stageProgress.Contains("正在等待其他操作…") && stageProgress.Contains("正在检查操作…") && stageProgress.Contains("等待你确认操作…") &&
             stageProgress.IndexOf("等待你确认操作…") < stageProgress.LastIndexOf("正在读取文件…"),

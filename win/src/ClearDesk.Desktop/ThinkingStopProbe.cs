@@ -17,10 +17,10 @@ internal static class ThinkingStopProbe
         if (!SystemParameters.ClientAreaAnimation) return;
         var results = new List<object>();
         var evidence = Path.Combine(output, "thinking-stop.json");
-        foreach (var variant in new[] { AgentVariant.Light, AgentVariant.Pro })
+        foreach (var variant in new[] { "Light" })
         {
-            main.SelectAgentVariant(variant, false);
-            var interval = variant == AgentVariant.Light ? 120d : 60d;
+
+            var interval = 120d;
             foreach (var phase in new[] { .05, .25, .49, .51, .95, 2.05 })
             {
                 var previewFrame = 0;
@@ -63,6 +63,6 @@ internal static class ThinkingStopProbe
                     throw new InvalidOperationException($"{variant} request stop reverses or leaves a clock at {from} degrees.");
             }
         }
-        main.SelectAgentVariant(AgentVariant.Light, false);
+
     }
 }

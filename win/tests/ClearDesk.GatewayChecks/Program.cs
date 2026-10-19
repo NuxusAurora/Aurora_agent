@@ -25,11 +25,10 @@ if (args is ["--version-report"]) { await ClientVersionReportChecks.Run(); retur
 if (args is ["--live-continuity", var continuitySettings, var continuityEvidence]) { await ConversationContinuityChecks.Live(continuitySettings, continuityEvidence); return; }
 if (args is ["--export-continuity", var continuityExport]) { await ConversationContinuityChecks.Run(continuityExport, true); return; }
 if (args is ["--login-retention", var retentionDirectory]) { await LoginRetentionChecks.Run(retentionDirectory); return; }
-if (args is ["--export-pro-code", var proCodeDirectory]) { await ProCodeChecks.Export(proCodeDirectory); return; }
-if (args is ["--large-code", var largeCodeDirectory]) { await ProCodeChecks.Run(largeCodeDirectory); return; }
+if (args is ["--large-code", var largeCodeDirectory]) { await LargeFileCodeChecks.Run(largeCodeDirectory); return; }
 if (args is ["--edit-recovery", var editDirectory]) { await EditRecoveryChecks.Run(editDirectory); return; }
 if (args is ["--ordinary-recovery", var ordinaryDirectory]) { await OrdinaryRecoveryChecks.Run(ordinaryDirectory); return; }
-if (args is ["--large-code", var codeDirectory, var providerResponse]) { await ProCodeChecks.Run(codeDirectory, providerResponse); return; }
+if (args is ["--large-code", var codeDirectory, var providerResponse]) { await LargeFileCodeChecks.Run(codeDirectory, providerResponse); return; }
 if (args is ["--space", var spaceDirectory])
 {
     var count=0;
@@ -276,8 +275,7 @@ foreach (var failedMode in new[] { "invalid", "shell", "truncated", "bad_usage",
     Check(response.StatusCode == (failedMode == "truncated" ? HttpStatusCode.RequestEntityTooLarge : HttpStatusCode.BadGateway) && !textValue.Contains(providerSecret) && !textValue.Contains("actions"), "reject unsafe upstream: " + failedMode);
 }
 mode = "ok";
-var chosen = AgentVariant.Light;
-var planner = new GatewayPlanner(client, Path.Combine(root,"planner"), () => chosen);
+var planner = new GatewayPlanner(client, Path.Combine(root,"planner"));
 var plan = await planner.PlanAsync("添加小猫", DesktopState.Initial, inputRequest.Screen, default);
 var host = new ProbeHost();
 var controller = new DesktopController(DesktopState.Initial,inputRequest.Screen,new ProbeStore(),host,new ProbeExternal());
@@ -286,13 +284,12 @@ var revision=controller.Snapshot.Revision;
 await Status(()=>controller.ExecuteAsync(new("",[new("set_cat_count",Count:2),new("open_website",Url:"https://unapproved.example/")]),revision),"controller still preflights all gateway actions");
 Check(controller.Snapshot.Revision==revision && controller.Snapshot.Widgets.Count(widget=>widget.Kind=="cat")==1,"rejected plan performs no partial component mutation");
 planner.RecordOutcome("添加小猫", report.Message);
-chosen = AgentVariant.Pro;
 await planner.PlanAsync("把刚才那只移到右边",controller.Snapshot,inputRequest.Screen,default);
 Check(seenModel == "deepseek-flash" && seenConversation.Contains("添加小猫") && seenConversation.Contains("本机执行结果"), "desktop snapshots variant and sends actual execution context");
-var restarted = new GatewayPlanner(client,Path.Combine(root,"planner"),()=>chosen);
+var restarted = new GatewayPlanner(client,Path.Combine(root,"planner"));
 await restarted.PlanAsync("继续",controller.Snapshot,inputRequest.Screen,default);
 Check(seenConversation.Contains("添加小猫"), "gateway context survives restart independently");
-var isolated = new GatewayPlanner(client,Path.Combine(root,"other-planner"),()=>chosen);
+var isolated = new GatewayPlanner(client,Path.Combine(root,"other-planner"));
 await isolated.PlanAsync("独立对话验收",DesktopState.Initial,inputRequest.Screen,default);
 Check(!seenConversation.Contains("添加小猫"), "planner instances do not share conversation");
 mode = "delay";
@@ -304,7 +301,7 @@ using (var cancel = new CancellationTokenSource(150))
 var serviceLedger = gateway.Services.GetRequiredService<TokenLedger>();
 for (var i=0;i<40 && serviceLedger.Inspect(issued.Token).ReservedTokens != 0;i++) await Task.Delay(50);
 Check(serviceLedger.Inspect(issued.Token).ReservedTokens == 0, "cancel releases concurrency and conservatively settles quota");
-await Status(()=> new GatewayPlanner(client,Path.Combine(root,"timeout"),()=>chosen,timeout:TimeSpan.FromMilliseconds(150))
+await Status(()=> new GatewayPlanner(client,Path.Combine(root,"timeout"),timeout:TimeSpan.FromMilliseconds(150))
     .PlanAsync("超时测试",DesktopState.Initial,inputRequest.Screen,default), "desktop deadline enforced");
 for (var i=0;i<40 && serviceLedger.Inspect(issued.Token).ReservedTokens != 0;i++) await Task.Delay(50);
 mode="ok";

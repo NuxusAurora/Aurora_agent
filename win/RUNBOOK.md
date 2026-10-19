@@ -1,5 +1,7 @@
 # 运行说明
 
+- Windows 2.0.26起仅提供Light；Pro专用代码与Office依赖已删除。当前源码、`--light-only-smoke`及完整候选验收入口见[Light单一客户端](docs/light-only-verification.md)。下方Pro相关记录均为历史，不再提供对应入口。
+
 - 每次任务结果下显示总耗时和实际Token用量并随历史保存；统计口径、源码和 `--task-duration-smoke` / 候选验证入口见[任务统计](docs/task-duration-verification.md)。
 
 - Pro右侧四档黑金拉杆支持过半换档、左侧按钮收起/展开，每个对话独立保存强度。顶部读数、档位风景背景、下方填色、Light隐藏及逻辑/WPF/候选复验入口见[四档机械拉杆](docs/throttle-detents-verification.md)。

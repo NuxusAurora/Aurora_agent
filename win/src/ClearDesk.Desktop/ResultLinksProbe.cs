@@ -111,15 +111,14 @@ internal static class ResultLinksProbe
             Check(closing.IsClosed && closing.TabCount == 0, "closing during initialization cannot revive browser tabs");
             window.Close(); window = null;
             foreach (var other in Application.Current.Windows.OfType<ResultLinkBrowser>().ToArray()) other.Close();
-            foreach (var mode in new[] { AgentVariant.Light, AgentVariant.Pro })
+            foreach (var mode in new[] { "Light" })
             {
                 var data = Path.Combine(output, mode.ToString());
                 var history = new ChatHistoryStore(data); history.Save([new("Aurora", text)]);
-                var variants = new AgentVariantPreferences(data); variants.Select(mode);
                 var screen = new ClearDesk.Core.ScreenArea(0, 0, 1200, 800);
                 using var host = new WidgetHost(new TestMusicViewSource(), new DesktopLayer());
                 var controller = new ClearDesk.Core.DesktopController(new(1, 0, []), screen, new StateStore(data, screen), host, new NoExternal());
-                var main = new MainWindow(controller, host, new InputProbe.Planner(), screen, "", variants, history); window = main;
+                var main = new MainWindow(controller, host, new InputProbe.Planner(), screen, "", history); window = main;
                 main.Show(); main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(400);
                 await main.Dispatcher.InvokeAsync(main.UpdateLayout, DispatcherPriority.ApplicationIdle);
                 var body = Descendants(main.HistoryItems).OfType<ResultMessageView>().Single();

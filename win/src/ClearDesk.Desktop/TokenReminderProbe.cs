@@ -106,15 +106,6 @@ internal static class TokenReminderProbe
             Check(!SystemParameters.ClientAreaAnimation || Math.Abs(main.ThinkingRotation.Angle - from) < 12, "rapid icon click retains current angle before full-turn transition");
             await SettleClick();
             Check(main.MessageMotionClean && main.ThinkingRotation.Angle == 0, "rapid reversal ends upright with no stale clock");
-            main.ProVariant.IsChecked = true; await Task.Delay(850);
-            main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await SettleClick();
-            var proAngles = new List<double>();
-            main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); watch.Restart();
-            do { await Task.Delay(12); proAngles.Add(main.ThinkingRotation.Angle); } while (main.ThinkingRotation.HasAnimatedProperties && watch.ElapsedMilliseconds < 2000);
-            var proClickDuration = watch.Elapsed.TotalMilliseconds;
-            await Task.Delay(120);
-            Check(main.SelectedVariant == AgentVariant.Pro && main.HistoryExpanded && main.MessageMotionClean &&
-                (!SystemParameters.ClientAreaAnimation || proAngles.Min() < -300), "pro mark also expands with a complete revolution");
             pending = new(TaskCreationOptions.RunContinuationsAsynchronously);
             var oldQuery = main.RefreshTokenReminderAsync(); var oldPending = pending; pending = null;
             current = quota with { Id = Guid.NewGuid().ToString("N"), ReminderThreshold = 0 }; main.ResetTokenReminder();
@@ -130,7 +121,7 @@ internal static class TokenReminderProbe
             main.Close(); Check(main.TokenReminderClean, "close releases polling, callback, popup and subscriptions");
             pending.SetResult(quota); await lateQuery;
             Check(main.TokenReminderClean, "late query result cannot reopen popup after close");
-            File.WriteAllText(Path.Combine(output, "reminder.json"), JsonSerializer.Serialize(new { checks = checks.Count, names = checks, angles, proAngles, click_duration_ms = clickDuration, pro_click_duration_ms = proClickDuration }, JsonData.Options));
+            File.WriteAllText(Path.Combine(output, "reminder.json"), JsonSerializer.Serialize(new { checks = checks.Count, names = checks, angles, click_duration_ms = clickDuration }, JsonData.Options));
             Application.Current.Shutdown();
         }
         catch (Exception error) { File.WriteAllText(Path.Combine(output, "error.txt"), error.ToString()); Application.Current.Shutdown(1); }

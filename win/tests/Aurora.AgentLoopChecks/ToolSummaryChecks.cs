@@ -20,12 +20,15 @@ internal static class ToolSummaryChecks
             }
             using var http = new HttpClient(new Handler(rounds, shell));
             var runtime = new Runtime(fail);
-            var planner = new GatewayPlanner(new(http, new("https://fixture.invalid/"), "fixture"), data, () => AgentVariant.Light, tools: runtime);
-            using var session = new ConversationSession(new("chat", "project", "摘要回归"), new("project", "fixture", data), data,
-                screen, () => DesktopState.Initial, (_, _, _, _, _) => throw new InvalidOperationException("Unexpected component action."));
-            session.Bind(new(planner));
-            await session.RunAsync(resume ? "继续任务" : "执行终端任务", "用户");
-            return (session.History.Last().Text, runtime, planner);
+            var planner = new GatewayPlanner(new(http, new("https://fixture.invalid/"), "fixture"), data, tools: runtime);
+            try
+            {
+                var plan = await planner.PlanAsync(resume ? "继续任务" : "执行终端任务", DesktopState.Initial, screen, default);
+                planner.ReportExecution(resume ? "继续任务" : "执行终端任务", true, plan.Reply);
+                return (string.Join("\n", new[] { planner.ToolExecutionSummary, plan.Reply }.Where(t => t.Length > 0)), runtime, planner);
+            }
+            catch (InvalidOperationException error) when (fail)
+            { return (error.Message, runtime, planner); }
         }
 
         var successful = await Run("success", 10);

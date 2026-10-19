@@ -12,7 +12,7 @@ public partial class MainWindow
     {
         var last = _chatHistory.LastOrDefault();
         var source = !IsBusy && last is { IsUserMessage: false, Speaker: "Aurora" } ? last.Text : null;
-        var conversation = _projectHub?.Active.Definition.Id ?? SelectedVariant.ToString();
+        var conversation = "light";
         if (source == _replyChoicesSource && conversation == _replyChoicesConversation) return;
         _replyChoicesSource = source; _replyChoicesConversation = conversation;
         var choices = source is null ? null : ReplyChoices.Parse(source);
@@ -25,7 +25,7 @@ public partial class MainWindow
     {
         if (IsBusy || sender is not Button { DataContext: string choice } button || !button.IsVisible || !button.IsDescendantOf(ReplyChoiceItems)) return;
         // A queued click from a different conversation must never submit there.
-        var conversation = _projectHub?.Active.Definition.Id ?? SelectedVariant.ToString();
+        var conversation = "light";
         if (conversation != _replyChoicesConversation || _chatHistory.LastOrDefault()?.Text != _replyChoicesSource) return;
         // Keep any text the user has already entered as part of their answer.
         var draft = Request.Text.Trim();

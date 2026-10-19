@@ -8,7 +8,7 @@ using ClearDesk.Desktop;
 using ClearDesk.GatewayProtocol;
 using Microsoft.Extensions.DependencyInjection;
 
-internal static class ProCodeChecks
+internal static class LargeFileCodeChecks
 {
     public static async Task Run(string root, string? liveResponse = null)
     {
@@ -60,7 +60,7 @@ internal static class ProCodeChecks
         app.Urls.Clear(); app.Urls.Add("http://127.0.0.1:0"); await app.StartAsync();
         try
         {
-            var issued = app.Services.GetRequiredService<TokenLedger>().Issue(new("large code fixture", 10000000, 1, ["pro"]));
+            var issued = app.Services.GetRequiredService<TokenLedger>().Issue(new("large code fixture", 10000000, 1, ["light", "pro"]));
             using var http = new HttpClient(); var client = new GatewayClient(http, new(app.Urls.Single()), issued.Token);
             var request = new GatewayRequest("生成SVG动画", "pro", DesktopState.Initial, new(0, 0, 1600, 1000), "[]", "", "", [],
                 LocalToolsAvailable: true, NativeToolsAvailable: true, TaskExecutionAvailable: true, LargeFileToolsAvailable: true);
@@ -72,40 +72,13 @@ internal static class ProCodeChecks
             catch (InvalidOperationException error) { Check(error.Message.Contains("工具参数"), "legacy refusal has specific feedback instead of generic plan failure"); }
             Check(!provider.LargeSchema, "old client receives old provider file schema");
             using var loopRuntime = new Aurora.Tools.NativeToolRuntime(Path.Combine(root, "loop-runtime"));
-            var planner = new GatewayPlanner(client, Path.Combine(root, "loop-planner"), () => AgentVariant.Pro, tools: loopRuntime);
+            var planner = new GatewayPlanner(client, Path.Combine(root, "loop-planner"), tools: loopRuntime);
             var plan = await planner.PlanAsync("生成SVG动画", DesktopState.Initial, request.Screen, default, _ => { });
             Check(plan.Reply == "verified" && File.ReadAllText(Path.Combine(loopRuntime.Workspace, "pelican.svg")) == content,
                 "planner advertises capability and completes write/read/final stream loop");
         }
         finally { await app.StopAsync(); }
         File.WriteAllText(Path.Combine(root, "large-code.json"), JsonSerializer.Serialize(new { passed = checks.Count, checks }, JsonData.Options));
-    }
-    public static async Task Export(string root)
-    {
-        Directory.CreateDirectory(root);
-        using var handler = new Capture(root);
-        using var http = new HttpClient(handler);
-        var options = new GatewayOptions(Path.Combine(root, "data"), TokenLedger.Secret(), TokenLedger.Secret(), new("https://provider.invalid/"));
-        using var ledger = new TokenLedger(options.DataDirectory);
-        var issued = ledger.Issue(new("isolated Pro fixture", 10000000, 1, ["pro"]));
-        using var engine = new GatewayEngine(http, options, ledger);
-        var input = new GatewayRequest("帮我用svg画一个鹈鹕骑自行车的动画，画面精致，高质量", "pro", DesktopState.Initial with { Widgets = [] },
-            new(0, 0, 1600, 1000), "当前项目目录已存在且为空。请使用项目内文件完成。", "", "", [],
-            LocalToolsAvailable: true, NativeToolsAvailable: true, TaskExecutionAvailable: true, WorkToolsAvailable: true,
-            UserMemoryAvailable: true, UserMemory: [], Soul: "用中文简洁回答。");
-        await engine.PlanAsync(issued.Token, input, default);
-    }
-    private sealed class Capture(string root) : HttpMessageHandler
-    {
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellation)
-        {
-            if (ModelMetadataFixture.IsRequest(request)) return ModelMetadataFixture.Reply();
-            File.WriteAllText(Path.Combine(root, "pro-code.json"), await request.Content!.ReadAsStringAsync(cancellation));
-            return new(HttpStatusCode.OK) { Content = JsonContent.Create(new {
-                choices = new[] { new { finish_reason = "stop", message = new { content = "{\"reply\":\"fixture\",\"actions\":[],\"task_complete\":true}" } } },
-                usage = new { prompt_tokens = 1, completion_tokens = 1, total_tokens = 2 }
-            }) };
-        }
     }
     private sealed class CodeProvider(LocalToolCall call) : HttpMessageHandler
     {

@@ -10,7 +10,7 @@
 - 对话不设人工轮数/字符/工具窗口/固定输出 Token 上限，窗口与输出依据供应商 /models；额度、工具身份/审批/参数和操作超时仍保留。显示历史、规划上下文、长期记忆独立；新对话先原子归档，长期记忆仅接受本句用户原话中的长期指令/喜好及明确更正/遗忘，拒绝代码、工具输出、凭据，保存失败不发布。
 - 整桌整理先询问风格；确认后默认风格壁纸、真实最近至多 8 个软件底栏、隐藏图标、习惯组件及任务栏自动隐藏，附加要求优先，结束报告实际结果。近期入口经本机完整目标确认，路径不进模型；不移动/删除桌面文件，不足 8 个不凑数。
 - 自编组件允许离线 HTML/CSS/JS；WebView2 来源/存储隔离，不接宿主账号/工具。布局避开主体及聊天/底栏实际可见区，溢出整批拒绝。网关由管理员配置模型接入与 light/pro 推理等级，旧配置默认 deepseek-flash / low / max；兼容旧客户端能力字段，图片/思考不持久化。
-- Light聊天保持紧凑单输入框；标志展开历史，显示记录不充当规划上下文。Pro按用户要求默认占满桌面可用区，使用项目侧栏/多行输入，可手动缩放并独立保存主窗口和成果窗口尺寸；模式切换及明确缩放允许更新原生分配，其余开合只改WPF内容和原生裁剪，不暂停重绘。避让用VisibleBounds；关闭/取消清理资源，旧回调不得复活结束状态。
+- Light聊天保持紧凑单输入框；标志展开历史，显示记录不充当规划上下文。2026-10-19用户要求删除Pro专用源码、界面、项目会话、Office/PDF工作模块及拉杆依赖，Windows仅提供Light；旧Pro用户文件保留，网关旧客户端/Mac协议兼容独立保留。开合只改WPF内容和原生裁剪，不暂停重绘。避让用VisibleBounds；关闭/取消清理资源，旧回调不得复活结束状态。
 - 不伪造歌词或组件实时数据；无歌曲隐藏歌词，暂停保留，缺歌词源提示导入。
 
 ## 按任务读取（路径相对 win/）
@@ -24,7 +24,7 @@
 | Mac/Windows共用账号、key和额度 | [共享身份部署](docs/mac-shared-account-deployment.md)：Windows独占账本，Mac仅用受保护回环契约；不共用文件 |
 | 原生工具、进程与审批 | [原生工具](docs/native-tools-verification.md)、[一键批准](docs/one-click-approval-verification.md)；图片/搜索新增能力见下一行 |
 | 自编组件、图片、壁纸、模型档位 | [桌面创作](docs/desktop-create-verification.md) |
-| Pro完整任务、Office成果、全屏与项目侧栏 | [工作能力验证与运行入口](docs/pro-work-verification.md) |
+| Light单一客户端与Pro代码移除 | [移除验证](docs/light-only-verification.md) |
 | 整桌整理、最近软件 | [整理契约](docs/desktop-organization-verification.md) |
 | 记忆、归档、模型窗口 | [记忆库](docs/memory-library-verification.md) |
 | 恢复相关（先核授权） | [恢复验证](docs/recovery-verification.md)、[内核规则](src/Aurora.Recovery/AGENTS.md) |

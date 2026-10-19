@@ -22,21 +22,17 @@ internal static class TaskDurationProbe
         var store = new ChatHistoryStore(data);
         store.Save([new("Aurora", "旧任务结果"), new("你", "画一个 SVG")]);
         var planner = new TimedPlanner(time);
-        var main = new MainWindow(controller, host, planner, screen, "", new(data), store) { RequestTimeProvider = time };
+        var main = new MainWindow(controller, host, planner, screen, "", store) { RequestTimeProvider = time };
         try
         {
             main.PreviewTextInput += (_, e) => e.Handled = true; main.PreviewKeyDown += (_, e) => e.Handled = true;
             main.Show(); layer.AttachStandalone(main, main.Left, main.Top, main.PresentedHeight);
-            main.BindSurfaceResize((width, height, x, y) => layer.ResizeSurface(main, width, height, x, y));
-            main.BindVariantHost(standalone => layer.SetStandalone(main, standalone));
             await main.RunRequestAsync("画 SVG");
             Check(main.ChatHistory.Last().DurationMilliseconds == 303000 && main.ChatHistory.Last().Text == "SVG 已保存。", "Light request records measured elapsed time separately from reply");
             Check(store.Load().Last().StatisticsText == "耗时 5分03秒 · Token 12,345", "Light duration and token usage survive restart storage");
             main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(650); await Render();
             Check(main.HistoryExpanded, "Light transcript expanded for duration review");
             CheckDuration("Light"); Capture("light");
-            main.SelectAgentVariant(AgentVariant.Pro, false); await Render(); CheckDuration("Pro"); Capture("pro");
-            main.Width = 560; main.Height = 500; await Render(); CheckDuration("narrow Pro"); Capture("pro-narrow");
             Check(!main.ChatHistory.First().HasDuration && main.ChatHistory.Where(m => m.IsUserMessage).All(m => !m.HasDuration), "old records and user rows have no duration footer");
             await main.RunRequestAsync("失败测试");
             Check(main.ChatHistory.Last().Text == "fixture failure" && main.ChatHistory.Last().DurationMilliseconds == 7000, "window failure path retains measured elapsed time");

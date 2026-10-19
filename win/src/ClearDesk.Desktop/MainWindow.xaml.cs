@@ -21,17 +21,17 @@ public partial class MainWindow : Window
     private CancellationTokenSource? _request;
     internal TimeProvider RequestTimeProvider { get; set; } = TimeProvider.System;
     private bool _closeAfterRequest;
+    private bool _startNewTask;
     private int _markGeneration;
     private TaskCompletionSource? _markSettled;
     private ClockGroup? _markClock;
-    private IEnumerable<ScaleTransform> MarkScales => [TopFootScale, RightFootScale, LeftFootScale, UpperRightRayScale, BottomRayScale, UpperLeftRayScale, CenterScale];
-    internal bool IsBusy => _request is not null || (_projectHub?.Active.IsBusy ?? false) || _recoveryOpen;
+    private IEnumerable<ScaleTransform> MarkScales => [TopFootScale, RightFootScale, LeftFootScale, CenterScale];
+    internal bool IsBusy => _request is not null || _recoveryOpen;
     internal bool IsThinking { get; private set; }
     internal void ShowExternalError(string text) { ShowFeedback(text); RecordChat("Aurora", text); }
-    public MainWindow(DesktopController controller, WidgetHost host, IPlanner planner, ScreenArea screen, string warning, AgentVariantPreferences? variants = null, ChatHistoryStore? history = null)
+    public MainWindow(DesktopController controller, WidgetHost host, IPlanner planner, ScreenArea screen, string warning, ChatHistoryStore? history = null)
     {
         InitializeComponent(); _controller = controller; _host = host; _planner = planner; _screen = screen;
-        InitializeThinkingThrottle();
         _desktopOperations = new(controller);
         SourceInitialized += (_, _) => NativeWindowTheme.Apply(this);
         // Allocate the native surface once. The visible panel grows inside it.
@@ -40,7 +40,6 @@ public partial class MainWindow : Window
         Top = screen.Y + Math.Max(0, screen.Height - Height - 24);
         if (warning != "") ShowFeedback(warning);
         InitializeChatHistory(history);
-        InitializeAgentVariant(variants);
         if (warning != "") RecordChat("Aurora", warning);
         InitializeMessageExpansion();
         InitializeTypingMotion();
@@ -52,12 +51,6 @@ public partial class MainWindow : Window
         Closing += (_, args) =>
         {
             if (BeginControlApiClose(args)) return;
-            if (_projectHub is not null)
-            {
-                if (_projectHub.AnyBusy && !_closingProjectSessions) { args.Cancel = true; _ = CloseProjectSessionsAsync(); return; }
-                try { _projectHub.Active.Draft = Request.Text; _projectHub.Active.SaveDraft(); _projectHub.DiscardEmpty(); }
-                catch (Exception error) { args.Cancel = true; ShowExternalError(error.Message); return; }
-            }
             if (_recoveryWindow is not null) { args.Cancel = true; _closeAfterRecovery = true; _recoveryWindow.Close(); return; }
             if (_request is null) return;
             args.Cancel = true; _closeAfterRequest = true; _request.Cancel();
@@ -67,7 +60,6 @@ public partial class MainWindow : Window
     {
         // IME composition uses ImeProcessed; it must not submit unfinished Chinese text.
         if (e.Key != Key.Enter) return;
-        if (HasProSizing && Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) return;
         e.Handled = true;
         await RunRequestAsync(Request.Text);
     }
@@ -75,7 +67,6 @@ public partial class MainWindow : Window
         => await RunRequestAsync(text, true);
     private async Task<(ActionPlan? Plan, ExecutionReport? Report)> RunRequestAsync(string text, bool recordUser, RequestDuration? duration = null, RequestTokenUsage? previousUsage = null)
     {
-        if (_projectHub is not null) return await RunProjectRequestAsync(text);
         RecordIdleHintActivity();
         CompleteStartupMotion(false);
         DismissStartupWelcome();
@@ -92,18 +83,17 @@ public partial class MainWindow : Window
             else if (text is "暂停" or "暂停任务") { _queuedSteering.Clear(); Request.Clear(); try { _planner.PauseTask(); } catch (Exception error) { ShowExternalError(error.Message); } finally { _request.Cancel(); } Status.Text = "正在暂停…"; }
             else if (text is "取消" or "停止" or "算了" or "取消任务") { _queuedSteering.Clear(); Request.Clear(); try { _planner.CancelTask(); } catch (Exception error) { ShowExternalError(error.Message); } finally { _request.Cancel(); } Status.Text = "正在停止…"; }
             else { ClearInput();
-                if (_newWorkTask || text.StartsWith("新任务：", StringComparison.Ordinal)) { _queuedSteering.Clear(); _queuedSteering.Add(text.StartsWith("新任务：", StringComparison.Ordinal) ? text : "新任务：" + text); _newWorkTask = false; }
+                if (_startNewTask || text.StartsWith("新任务：", StringComparison.Ordinal)) { _queuedSteering.Clear(); _queuedSteering.Add(text.StartsWith("新任务：", StringComparison.Ordinal) ? text : "新任务：" + text); _startNewTask = false; }
                 else _queuedSteering.Add(text);
                 _request.Cancel(); ShowActivity("正在按新要求调整方向…"); }
             return (null, null);
         }
         ClearInput();
-        if (text is "新对话" or "开始新对话") _newWorkTask = true;
+        if (text is "新对话" or "开始新对话") _startNewTask = true;
         if (recordUser && !IsTaskCommand(text) && !text.StartsWith("补充任务：", StringComparison.Ordinal))
         {
             if (text.StartsWith("新任务：", StringComparison.Ordinal)) text = text["新任务：".Length..].Trim();
-            else if (_newWorkTask) _newWorkTask = false;
-            else if (_planner is GatewayPlanner { CanSteerWork: true }) text = "补充任务：" + text;
+            else if (_startNewTask) _startNewTask = false;
         }
         ClearFeedback();
         duration ??= new(RequestTimeProvider);
@@ -128,7 +118,7 @@ public partial class MainWindow : Window
             acceptingProgress = false;
             request.Token.ThrowIfCancellationRequested();
             quitting = plan.Actions is [{ Kind: "quit" }];
-            if (plan.Actions.Length == 0) { var reply = WithToolResults(plan.Reply); ShowFeedback(reply); RecordResult(reply); _planner.ReportExecution(text, true, string.IsNullOrWhiteSpace(reply) ? "工具轮正常结束，没有本地动作。" : reply); Status.Text = _planner is GatewayPlanner { CanSteerWork: true } ? "等你补充" : "好了"; return (plan, null); }
+            if (plan.Actions.Length == 0) { var reply = WithToolResults(plan.Reply); ShowFeedback(reply); RecordResult(reply); _planner.ReportExecution(text, true, string.IsNullOrWhiteSpace(reply) ? "工具轮正常结束，没有本地动作。" : reply); Status.Text = "好了"; return (plan, null); }
             Status.Text = "正在调整…";
             ShowActivity("正在调整桌面…");
             _planner.PrepareExecution(text);
@@ -146,24 +136,16 @@ public partial class MainWindow : Window
             else ClearFeedback();
             return (plan, report);
         }
-        catch (OperationCanceledException) { Status.Text = "已停止"; Result.Text = WithToolResults("已停止剩余操作。已完成的组件调整可以说「撤销」。"); _planner.RecordOutcome(text, Result.Text); if (_queuedSteering.Count == 0 && !_newWorkTask && !_newTaskConversationResetPending) { ClearFeedback(); RecordResult(Result.Text); } }
+        catch (OperationCanceledException) { Status.Text = "已停止"; Result.Text = WithToolResults("已停止剩余操作。已完成的组件调整可以说「撤销」。"); _planner.RecordOutcome(text, Result.Text); if (_queuedSteering.Count == 0 && !_startNewTask && !_newTaskConversationResetPending) { ClearFeedback(); RecordResult(Result.Text); } }
         catch (Exception error) { Status.Text = "暂未完成"; var outcome = WithToolResults(error.Message); _planner.RecordOutcome(text, "执行未完成：" + outcome); ShowFeedback(outcome); RecordResult(outcome); }
         finally
         {
             acceptingProgress = false;
             IsThinking = false;
-            try { if (!_closeAfterRequest && !_exitToLightAfterRequest && !quitting) await SettleMarkAsync(); }
+            try { if (!_closeAfterRequest && !quitting) await SettleMarkAsync(); }
             finally
             {
-                ResetMark(); _request = null; RefreshProSend(); EndActivity(); QueueMessageRefresh();
-                if (_exitToLightAfterRequest)
-                {
-                    var animateExit = _exitToLightAnimate;
-                    _exitToLightAfterRequest = false;
-                    _exitToLightAnimate = false;
-                    _queuedSteering.Clear();
-                    ExitProToLight(animateExit);
-                }
+                ResetMark(); _request = null; RefreshLightLayout(); EndActivity(); QueueMessageRefresh();
                 if (_newTaskConversationResetPending)
                 {
                     _newTaskConversationResetPending = false;
@@ -189,22 +171,20 @@ public partial class MainWindow : Window
     private string WithToolResults(string message) => string.Join(Environment.NewLine, new[] { _planner.ToolExecutionSummary, message }.Where(value => !string.IsNullOrWhiteSpace(value)));
     private void StartThinking()
     {
-        StopGearFeedback(false);
         // Transfer the displayed pose before releasing the input timer. Both
         // transforms are updated in one dispatcher turn, with no upright frame.
         var typingAngle = TypingRotation.Angle;
         var typingSpeed = _typingSpeed;
         StopTypingMotion();
         StopMessageMotion();
-        RefreshAgentVariant();
+        RefreshLightState();
         IsThinking = true; ++_markGeneration;
-        Throttle.Synchronize(ActiveThinkingPreferences.Gear, true);
-        StartGearSpin(ThinkingRotation.Angle + typingAngle, typingSpeed);
+        StartThinkingSpin(ThinkingRotation.Angle + typingAngle, typingSpeed);
     }
     private Task SettleMarkAsync()
     {
         ++_markGeneration;
-        StopGearSpin(); StopGearFeedback(false); Throttle.Synchronize(ActiveThinkingPreferences.Gear, false);
+        StopThinkingSpin();
         if (!SystemParameters.ClientAreaAnimation) return Task.CompletedTask;
         var from = ThinkingRotation.Angle;
         // Keep moving forwards to the next equivalent pose; the nearest pose can reverse.
@@ -223,7 +203,7 @@ public partial class MainWindow : Window
     }
     private void ResetMark()
     {
-        StopGearSpin(); StopGearFeedback(true);
+        StopThinkingSpin();
         ++_markGeneration;
         _markSettled?.TrySetResult(); _markSettled = null;
         _markClock?.Controller?.Remove(); _markClock = null;

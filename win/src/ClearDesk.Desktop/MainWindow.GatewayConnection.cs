@@ -57,10 +57,8 @@ public partial class MainWindow
             throw new InvalidOperationException("请等当前请求结束后再更换连接。");
         // Construct first, commit credentials second, publish the planner last.
         // Failed validation/storage never changes the active planner.
-        var planner = _projectHub is null ? _createConnectionPlanner(settings) : null;
-        using var connections = _proProjectHub?.PrepareConnection(settings);
+        var planner = _createConnectionPlanner(settings);
         GatewaySettings.Save(_gatewayDataRoot, settings);
-        if (connections is not null) connections.Publish();
         if (planner is not null) _planner = planner;
         _profileConnection = settings; _profileConnectionLoaded = true;
         ApplyPersonalization(settings?.Username);

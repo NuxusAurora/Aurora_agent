@@ -64,7 +64,7 @@ internal static class ToolApprovalProbe
             Application.Current.MainWindow = main;
             var notices = 0;
             var policy = new ToolApprovalPolicy((operation, token) => { token.ThrowIfCancellationRequested(); notices++; main.ShowToolRisk(operation.Tool + " · " + operation.Risk); return Task.CompletedTask; });
-            main.BindToolApproval(policy); main.BindProWindowSize(new(Path.Combine(output, "data"), "pro-chat")); main.Show(); main.Request.Text = "保留草稿";
+            main.BindToolApproval(policy); main.Show(); main.Request.Text = "保留草稿";
             main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(400);
             main.MoreFunctions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await main.Dispatcher.InvokeAsync(main.UpdateLayout, DispatcherPriority.Render);
             Check(main.OneClickApproval.IsEnabled && !policy.Enabled && main.OneClickApproval.Content.ToString() == "逐次确认", "composer initially shows manual permission mode");
@@ -74,13 +74,12 @@ internal static class ToolApprovalProbe
             await main.Dispatcher.InvokeAsync(main.UpdateLayout, DispatcherPriority.Render);
             Check(policy.Enabled && main.ChatHistory.Any(message => message.Text.Contains("上传私人数据")) && main.Request.Text == "保留草稿", "one click enables and records risks without clearing input");
             await Task.Delay(350); Capture(main.ChatSurface, "enabled-risk");
-            main.ProVariant.IsChecked = true; await Task.Delay(400);
             await main.Dispatcher.InvokeAsync(main.UpdateLayout, DispatcherPriority.Render);
-            Check(main.OneClickApproval.IsVisible && main.Composer.IsAncestorOf(main.OneClickApproval), "Pro approval is inside composer");
+            Check(main.OneClickApproval.IsVisible && main.Composer.IsAncestorOf(main.OneClickApproval), "Light approval is inside composer");
             var approvalBounds = main.OneClickApproval.TransformToAncestor(main.Composer).TransformBounds(new Rect(main.OneClickApproval.RenderSize));
             Check(approvalBounds.Left >= 0 && approvalBounds.Right <= main.Composer.ActualWidth && approvalBounds.Bottom <= main.Composer.ActualHeight,
-                "Pro approval fits composer without clipping");
-            Capture(main.ChatSurface, "pro-composer");
+                "Light approval fits composer without clipping");
+            Capture(main.ChatSurface, "light-composer");
             main.MoreFunctions.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await main.Dispatcher.InvokeAsync(main.UpdateLayout, DispatcherPriority.Render);
             Capture((FrameworkElement)VisualTreeHelper.GetChild(main.MoreFunctionsMenu, 0), "enabled-menu"); main.MoreFunctionsMenu.IsOpen = false;
             using var runtime = new NativeToolRuntime(Path.Combine(output, "tools"), (_, _) => Task.FromResult(false), approvalPolicy: policy);
@@ -143,13 +142,11 @@ internal static class ToolApprovalProbe
             Check(main.ToolPermissionsMenu.Items.OfType<MenuItem>().Count(item => item.IsChecked) == 1, "permission menu marks exactly the active mode");
             main.ToolPermissionsMenu.IsOpen = false;
             Capture(main.ChatSurface, "full-access-composer");
-            main.LightVariant.IsChecked = true; await Task.Delay(400);
             if (!main.OneClickApproval.IsVisible) { main.MarkToggle.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); await Task.Delay(400); }
             var lightBounds = main.OneClickApproval.TransformToAncestor(main.Composer).TransformBounds(new Rect(main.OneClickApproval.RenderSize));
             Check(main.OneClickApproval.IsVisible && policy.Mode == ToolPermissionMode.FullAccess && lightBounds.Left >= 0 && lightBounds.Right <= main.Composer.ActualWidth,
                 "Light retains the selected full-access mode without clipping its compact control");
             Capture(main.ChatSurface, "full-access-light");
-            main.ProVariant.IsChecked = true; await Task.Delay(400);
             var active = main.RunRequestAsync("等待"); await Task.Delay(80);
             main.OneClickApproval.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); main.ManualPermission.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             Check(!policy.Enabled && main.OneClickApproval.Content.ToString() == "逐次确认", "full access can be disabled during an active request");

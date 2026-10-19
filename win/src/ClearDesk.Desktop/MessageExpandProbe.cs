@@ -131,6 +131,8 @@ internal static class MessageExpandProbe
                 CheckViewport();
                 var bounds = Bounds();
                 var frameInputTop = main.MarkToggle.PointToScreen(new Point(0, 0)).Y;
+                if (Math.Abs(frameInputTop - inputTop) > 1)
+                    File.WriteAllText(Path.Combine(output, "input-position.json"), JsonSerializer.Serialize(new { frame, inputTop, frameInputTop, height = main.PresentedHeight, inputRow = main.InputRow.ActualHeight, composer = main.Composer.ActualHeight, composerTop = main.Composer.PointToScreen(new Point()).Y, surfaceTop = main.ChatSurface.PointToScreen(new Point()).Y, surfaceHeight = main.ChatSurface.ActualHeight, markHeight = main.MarkToggle.ActualHeight, markMargin = main.MarkToggle.Margin.ToString(), bounds }, JsonData.Options));
                 motionFrames.Add(new { frame, milliseconds = System.Diagnostics.Stopwatch.GetElapsedTime(motionStarted).TotalMilliseconds, height = main.PresentedHeight, bounds, input_top = frameInputTop });
                 if (main.PresentedHeight > compactHeight + 1 && !main.ChatBoundsMotionClean) intermediateHeights.Add((int)Math.Round(main.PresentedHeight));
                 Require(Math.Abs(bounds.Y + bounds.Height - bottom) <= 1, "开合动画移动了下沿。");

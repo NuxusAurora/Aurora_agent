@@ -19,7 +19,6 @@ public partial class MainWindow
     private int _messageMotionGeneration;
     private AnimationClock? _messageHintClock;
     private AnimationClock? _messageClickClock;
-    private AnimationClock? _proClickClock;
     private DispatcherOperation? _messageRefresh;
     private Action<double>? _revealInput;
     internal bool MessageExpanded => _messageExpanded;
@@ -77,7 +76,7 @@ public partial class MainWindow
 
     private void RefreshMessageExpansion()
     {
-        RefreshAgentVariant();
+        RefreshLightState();
         var input = Request.Text.Length > 0;
         var text = input ? Request.Text : _fullFeedback;
         var available = Math.Max(1, Request.ActualWidth - 4);
@@ -88,11 +87,10 @@ public partial class MainWindow
         MarkToggle.IsEnabled = true;
         AutomationProperties.SetName(MarkToggle, _historyExpanded ? "收起聊天记录" : "展开聊天记录");
         AutomationProperties.SetHelpText(MarkToggle, "点击查看或收起本次会话；长输入和提示也会显示全文。");
-        var pro = HasProSizing && _historyExpanded;
-        Request.TextWrapping = _messageExpanded || pro ? TextWrapping.Wrap : TextWrapping.NoWrap;
-        Request.VerticalContentAlignment = _messageExpanded || pro ? VerticalAlignment.Top : VerticalAlignment.Center;
+        Request.TextWrapping = _messageExpanded ? TextWrapping.Wrap : TextWrapping.NoWrap;
+        Request.VerticalContentAlignment = _messageExpanded ? VerticalAlignment.Top : VerticalAlignment.Center;
         Request.CaretBrush = !input && _fullFeedback.Length > 0 && !_historyExpanded ? Brushes.Transparent : (Brush)FindResource("InputInk");
-        Request.VerticalScrollBarVisibility = _messageExpanded || pro ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
+        Request.VerticalScrollBarVisibility = _messageExpanded ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
         Feedback.Text = _messageExpanded ? _fullFeedback : CompactText(_fullFeedback);
         Feedback.TextWrapping = _messageExpanded ? TextWrapping.Wrap : TextWrapping.NoWrap;
         Feedback.TextTrimming = _messageExpanded ? TextTrimming.None : TextTrimming.CharacterEllipsis;
@@ -115,10 +113,9 @@ public partial class MainWindow
             // Give the transcript space while keeping the editable input at the bottom.
             height = Math.Min(maximum, height + 260);
             inputHeight = Math.Min(inputHeight, Math.Max(36, height - 140));
-            if (HasProSizing) { height = ProClientHeight; inputHeight = ProInputHeight(height); }
-            else { height = Math.Min(maximum, Math.Max(height, 380)); inputHeight = Math.Min(136, Math.Max(36, height - 140)); }
+            height = Math.Min(maximum, Math.Max(height, 380)); inputHeight = Math.Min(136, Math.Max(36, height - 140));
         }
-        RefreshProLayout();
+        RefreshLightLayout();
         RefreshChatHistory();
         RefreshReplyChoices();
         ReplyChoiceQuestion.Visibility = _historyExpanded ? Visibility.Collapsed : Visibility.Visible;
@@ -127,7 +124,7 @@ public partial class MainWindow
             Feedback.Text = "输入你的回答";
             Request.CaretBrush = (Brush)FindResource("InputInk");
         }
-        if (!HasProSizing && ReplyChoicesPane.Visibility == Visibility.Visible)
+        if (ReplyChoicesPane.Visibility == Visibility.Visible)
         {
             ReplyChoicesPane.Measure(new Size(Math.Max(1, Composer.ActualWidth), 230));
             height = Math.Min(Math.Min(440, _screen.Height - 48), height + ReplyChoicesPane.DesiredSize.Height);
@@ -135,12 +132,10 @@ public partial class MainWindow
         UpdateChatBounds(height, inputHeight);
         RefreshMessageHint();
         RefreshStartupWelcome();
-        ProResizeGrip.Visibility = Visibility.Collapsed;
     }
 
     private void MarkToggle_OnClick(object sender, RoutedEventArgs e)
     {
-        if (HasProSizing) { RotateProMark(); return; }
         CompleteStartupMotion(false);
         DismissStartupWelcome();
         StopTypingMotion();
@@ -152,7 +147,7 @@ public partial class MainWindow
         RefreshMessageExpansion();
         FeedbackScroll.ScrollToTop();
         Request.Focus();
-        if (IsBusy || IsVariantTransitioning || !SystemParameters.ClientAreaAnimation) return;
+        if (IsBusy || !SystemParameters.ClientAreaAnimation) return;
         // Opposite to the clockwise thinking motion, ending at the mark's symmetry.
         var generation = ++_messageMotionGeneration;
         var target = Math.Floor(from / MarkRestingInterval) * MarkRestingInterval - 360;
@@ -171,30 +166,9 @@ public partial class MainWindow
         previous?.Controller?.Remove();
     }
 
-    private void RotateProMark()
-    {
-        if (_messageClosed || IsVariantTransitioning || !SystemParameters.ClientAreaAnimation) return;
-        var from = ProClickRotation.Angle;
-        StopProClick();
-        var motion = new DoubleAnimation(from, from + 360, TimeSpan.FromMilliseconds(720))
-        { EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut } };
-        var clock = (AnimationClock)motion.CreateClock(true);
-        clock.Completed += (_, _) => { if (ReferenceEquals(_proClickClock, clock)) StopProClick(); };
-        _proClickClock = clock;
-        ProClickRotation.ApplyAnimationClock(RotateTransform.AngleProperty, clock);
-        clock.Controller?.Begin();
-    }
-
-    private void StopProClick()
-    {
-        _proClickClock?.Controller?.Remove(); _proClickClock = null;
-        ProClickRotation.BeginAnimation(RotateTransform.AngleProperty, null);
-        ProClickRotation.Angle = 0;
-    }
-
     private void RefreshMessageHint()
     {
-        var hint = _messageOverflow && !_historyExpanded && !IsBusy && !IsVariantTransitioning && TypingMotionClean && !IsStartupAnimating && !_welcomeVisible;
+        var hint = _messageOverflow && !_historyExpanded && !IsBusy && TypingMotionClean && !IsStartupAnimating && !_welcomeVisible;
         if (!hint || !SystemParameters.ClientAreaAnimation)
         {
             StopMessageHint();
@@ -229,7 +203,6 @@ public partial class MainWindow
         ++_messageMotionGeneration;
         StopMessageHint();
         StopMessageClick();
-        StopProClick();
     }
 
     private void CloseMessageExpansion()

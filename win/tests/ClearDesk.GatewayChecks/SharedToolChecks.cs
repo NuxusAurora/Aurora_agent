@@ -18,7 +18,7 @@ internal static class SharedToolChecks
         var token = gateway.Services.GetRequiredService<TokenLedger>().Issue(new("tool-check", 2000000, 1, ["light", "pro"]));
         var client = new GatewayClient(http, new(gateway.Urls.Single()), token.Token);
         var runtime = new Runtime();
-        GatewayPlanner Planner(string name, ILocalToolRuntime? tools) => new(client, Path.Combine(root, name), () => AgentVariant.Pro, tools: tools);
+        GatewayPlanner Planner(string name, ILocalToolRuntime? tools) => new(client, Path.Combine(root, name), tools: tools);
         var state = DesktopState.Initial; var screen = new ScreenArea(0, 0, 1600, 1000);
         var plan = await Planner("tool-success", runtime).PlanAsync("读取验收文件", state, screen, default);
         check(runtime.Calls == 1 && runtime.UserRequest == "读取验收文件" && plan.Actions is [{ Kind: "set_cat_count", Count: 1 }] && upstream.SawResult,
