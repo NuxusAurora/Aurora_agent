@@ -56,6 +56,8 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (e.Args is ["--task-duration-smoke", var durationOutput])
+        { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = TaskDurationProbe.RunAsync(Path.GetFullPath(durationOutput)); return; }
         if (e.Args is ["--control-api-smoke", var apiOutput])
         { ShutdownMode = ShutdownMode.OnExplicitShutdown; _ = ControlApiProbe.RunAsync(Path.GetFullPath(apiOutput)); return; }
         if (e.Args is ["--quick-update-smoke", var quickUpdateOutput])

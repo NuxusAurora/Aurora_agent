@@ -29,17 +29,17 @@ public partial class MainWindow
             ShowFeedback(_fullFeedback.Length > 0 ? _fullFeedback + " " + text : text);
     }
 
-    private void RecordChat(string speaker, string text)
+    private void RecordChat(string speaker, string text, long? durationMilliseconds = null)
     {
         if (_messageClosed || string.IsNullOrWhiteSpace(text)) return;
         if (_projectHub is not null)
         {
-            _projectHub.Active.Append(speaker == "你" ? UserDisplayName : speaker, text, speaker == "你"); return;
+            _projectHub.Active.Append(speaker == "你" ? UserDisplayName : speaker, text, speaker == "你", durationMilliseconds); return;
         }
         if (speaker == "Aurora") EndActivity();
         // Preserve a reader's position when they are browsing older messages.
         _historyScrollToEnd |= !_historyExpanded || HistoryScroll.ScrollableHeight - HistoryScroll.VerticalOffset < 24;
-        _chatHistory.Add(new(speaker == "你" && _personalization is not null ? UserDisplayName : speaker, text, speaker == "你"));
+        _chatHistory.Add(new(speaker == "你" && _personalization is not null ? UserDisplayName : speaker, text, speaker == "你", durationMilliseconds));
         _chatStore?.Save(_chatHistory.Where(message => !ReferenceEquals(message, _activityMessage)));
         ShowConversationWarning();
         QueueMessageRefresh();
