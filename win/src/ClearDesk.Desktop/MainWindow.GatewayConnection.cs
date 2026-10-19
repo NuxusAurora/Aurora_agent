@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Data;
 using ClearDesk.Core;
 using ClearDesk.GatewayProtocol;
 
@@ -46,8 +47,13 @@ public partial class MainWindow
         catch (InvalidOperationException failure) { error = failure.Message; }
         var dialog = new GatewayConnectionWindow(settings, ApplyGatewayConnection, error, _loginConnection, _logoutConnection, startLogin, _inspectKey);
         dialog.Owner = this;
+        dialog.SetBinding(Window.TopmostProperty, new Binding(nameof(Topmost)) { Source = this, Mode = BindingMode.OneWay });
         _connectionWindow = dialog;
-        dialog.Closed += (_, _) => { _connectionWindow = null; if (!_messageClosed) Request.Focus(); };
+        dialog.Closed += (_, _) =>
+        {
+            BindingOperations.ClearBinding(dialog, Window.TopmostProperty);
+            _connectionWindow = null; if (!_messageClosed) Request.Focus();
+        };
         dialog.Show();
         return dialog;
     }
