@@ -2,7 +2,9 @@
 
 ## 作品分区隔离（2026-10-19）
 
-主页作品展示现按分类同时筛选卡片与快速跳转：游戏仅元气、Fold-Castle，工具仅 LinkOS、MP3 轻剪，小组件仅小白。默认游戏区；其他分类初始隐藏，切换时隐藏空容器并暂停离开分区的视频，不自动恢复播放。原作品内容、权限及下载接口保持。
+主页作品展示现按分类同时筛选卡片与快速跳转：游戏仅元气、Fold-Castle，工具为 Aurora、LinkOS、MP3 轻剪，小组件仅小白。默认游戏区；其他分类初始隐藏，切换时隐藏空容器并暂停离开分区的视频，不自动恢复播放。原作品内容、权限及下载接口保持。
+
+2026-10-19补充：Aurora 工具卡片复用正式标志和下载页既有“个人终端AI助手”文案，按钮进入原下载路由；工具计数及跳转同步为3。LinkOS 展示卡片与下载页标语统一为用户指定的“将Android与Windows的体验与iphone和mac比肩”。补丁 `win/scripts/server/update-tool-showcase.py`，候选生成参数沿用下文 `--prepare/--output`；部署使用 `--deploy <原始三文件SHA-256的JSON>`，持有既有服务器发布锁，摘要变化则停止，失败恢复原文件。仅修改 app.js、tools-view.js 和 index.html，版本 `20261019-tool-copy1`；最新候选 app.js SHA-256 `b1814474edd25d18fd63ad6a88621d57bd6a4f5fa4109fcbf6b81ba628885340`。1440/390px、登录/游客分类隔离、Aurora 键盘跳转和下载路由、新标语两处一致、图片解码、媒体暂停、路由重建、无横向溢出和运行时错误通过，桌面/手机截图已目检。解耦复查通过：仅新增既有分类的展示数据和文案；导航、下载加载/取消及账号边界沿用原契约，未新增状态或业务依赖。任务结束清理快照、截图、上传与临时回退副本，仅保留源码、摘要及文字结论。
 
 补丁 `win/scripts/server/isolate-showcase-categories.py`，回归 `win/scripts/server/check-isolated-showcase.cjs`。补丁以 `--prepare <含 app.js/index.html 的目录> --output <新候选目录>` 生成候选；回归接收 `<候选目录> <临时截图目录>`，`AURORA_PLAYWRIGHT` 指向已安装的 Playwright；加 `--live` 时直接验收公网资源，账号接口使用内存模拟且拒绝所有非 GET 请求。
 

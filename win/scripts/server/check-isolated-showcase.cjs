@@ -11,6 +11,8 @@ const { chromium } = require(process.env.AURORA_PLAYWRIGHT || 'playwright');
   fs.mkdirSync(evidence, { recursive: true });
   const html = fs.readFileSync(path.join(source, 'index.html'), 'utf8');
   const app = fs.readFileSync(path.join(source, 'app.js'), 'utf8');
+  const toolsPath = path.join(source, 'tools-view.js');
+  const toolCopy = fs.existsSync(toolsPath) ? fs.readFileSync(toolsPath, 'utf8') : null;
   const syntax = require('node:child_process').spawnSync(process.execPath,
     ['--input-type=module', '--check'], { input: app, encoding: 'utf8' });
   assert.equal(syntax.status, 0, syntax.stderr);
@@ -28,6 +30,7 @@ const { chromium } = require(process.env.AURORA_PLAYWRIGHT || 'playwright');
         if (request.method() !== 'GET') return route.abort();
         if (!live && url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: html });
         if (!live && url.pathname === '/portal/app.js') return route.fulfill({ contentType: 'text/javascript', body: app });
+        if (!live && toolCopy && url.pathname === '/portal/tools-view.js') return route.fulfill({ contentType: 'text/javascript', body: toolCopy });
         if (url.pathname.startsWith('/api/')) return route.fulfill({
           contentType: 'application/json', body: JSON.stringify({
             user: guest ? null : { id: 'fixture-user', nickname: 'Fixture', email: 'fixture@example.test', role: 'member', emailVerified: true }, csrfToken: 'fixture', bound: false,
@@ -40,7 +43,7 @@ const { chromium } = require(process.env.AURORA_PLAYWRIGHT || 'playwright');
       await page.locator('#enter-site').click();
       const expected = {
         games: ['project-yuanqi', 'project-slapjam'],
-        tools: ['project-linkos', 'project-mp3cut'],
+        tools: ['project-aurora', 'project-linkos', 'project-mp3cut'],
         widgets: ['project-xiaobai']
       };
       async function check(category) {
@@ -64,6 +67,12 @@ const { chromium } = require(process.env.AURORA_PLAYWRIGHT || 'playwright');
         await page.locator(`[data-showcase-category="${category}"]`).click();
         await check(category);
         if (!captured.has(category)) {
+          if (category === 'tools') {
+            assert.notEqual(await page.locator('#project-aurora .showcase-media-pending svg').evaluate(svg => getComputedStyle(svg).fill), 'none');
+            await page.locator('#project-mp3cut img').scrollIntoViewIfNeeded();
+            await page.locator('#project-mp3cut img').evaluate(img => img.decode());
+            await page.locator('#showcase-title').scrollIntoViewIfNeeded();
+          }
           await page.screenshot({ path: path.join(evidence, `${width}-${category}.png`), fullPage: true });
           captured.add(category);
         }
@@ -78,7 +87,13 @@ const { chromium } = require(process.env.AURORA_PLAYWRIGHT || 'playwright');
       assert.equal(await page.locator('#showcase-video-yuanqi').evaluate(video => video.paused), true);
       // Remount via existing download route; default selection and cleanup stay coherent.
       await page.locator('[data-showcase-category="tools"]').click();
-      await page.locator('#project-mp3cut [data-route="tools"]').click();
+      assert.equal(await page.locator('#project-linkos .showcase-description').textContent(), '将Android与Windows的体验与iphone和mac比肩');
+      await page.locator('[data-showcase-jump="project-aurora"]').focus();
+      await page.keyboard.press('Enter');
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'project-aurora-title');
+      await page.locator('#project-aurora [data-route="tools"]').click();
+      assert.equal(await page.locator('.aurora-tool-copy h3').first().textContent(), 'Aurora');
+      assert.equal(await page.locator('#linkos-download p').textContent(), '将Android与Windows的体验与iphone和mac比肩');
       if (width <= 700) await page.locator('#sidebar-open').click();
       await page.locator('.brand').click();
       await check('games');
