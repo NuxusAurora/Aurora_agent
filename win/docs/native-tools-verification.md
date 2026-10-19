@@ -83,4 +83,16 @@ rtk proxy dotnet publish src/ClearDesk.Desktop/ClearDesk.Desktop.csproj -c Relea
 
 解耦复查通过，限 Protocol 摘要 → Planner 收集 → 会话拼接直接链：显示规则保持单一归属，不在两处聊天入口添加过滤或去重，不改变执行器、失败策略、任务状态/格式、取消或恢复生命周期，没有新增接口、共享状态或反向依赖。
 
-客户端版本为 2.0.23。本机交付沿用 `scripts/publish.ps1` → `deliver-candidate.ps1` → `install-client-candidate.ps1`。main 检查、基线对照、单文件候选批准及正式安装的实际结果集中保存于 `artifacts/shell-summary/`，以对应 JSON 回执为准；无服务器发布。
+客户端版本为 2.0.23。本机交付沿用 `scripts/publish.ps1` → `deliver-candidate.ps1` → `install-client-candidate.ps1`。main 检查、基线对照、单文件候选批准及正式安装的实际结果集中保存于 `artifacts/shell-summary/`，以对应 JSON 回执为准；服务器交付见下节。
+
+## 2.0.23 服务器交付（2026-10-18）
+
+用户授权发布后，复用已验证源码 `0cd0acc1ee6be6ac32802c564836efea0a5d178b` 的同一 2.0.23 单文件，服务器公开版本由 2.0.10 前进至 2.0.23；没有重新构建客户端。完整包 248976943 字节，SHA-256 `12c0747db36007652cb54f2c437e336658e2a4ea352dd881e8be1e7b47c0fbf6`。以服务器 2.0.10 实际摘要匹配的旧载荷生成 15842192 字节差分（6.36%），重建后 SHA-256 与完整包一致。
+
+同一候选通过 `validate-update-candidate.ps1` 的基础客户端、59 项差分/回退、菜单及快捷更新检查；同一未修改 Inno 定义封装的标准 Setup 通过 40 项独立身份安装、升级、重装、卸载及模拟数据保留检查。正式 Setup 为 `Aurora-Setup-2.0.23-win-x64.exe`，299765023 字节，SHA-256 `40fe3a36125d377d4f69caf260c22341dfa18c0ab4d8599f86426a18c696a867`；编译器及 Microsoft 运行时均核对有效签名，临时编译器已正常卸载。
+
+固定入口 `/usr/local/sbin/aurora-deploy-windows` 返回成功，完成包摘要、公开/回环版本清单、服务健康及差分范围响应核验；网关业务二进制、账号/额度数据及无关 Nginx 配置摘要保持。受保护回执位于 `/var/backups/aurora-updates/aurora-client-update-2-0-23-shell-summary-01a152c2`。既有保留策略验证后保留 2.0.10/2.0.23，删除 2.0.9。
+
+官网既有 `/downloads/aurora/windows` 动态读取最新版本的 Setup 路径，因此另在同一服务器发布锁下核对并原子安装对应 Setup；门户源码保持、ready=200、匿名下载仍为401，无门户业务重启。发布完成依据两次部署的成功回执；实际生产账号下载及旧客户端安装仍由用户触发。本次发布未安装或重启本机客户端，已有三个程序基线与正式进程前后核对保持。
+
+持久证据与包统一保存在 `artifacts/client-updates/2-0-23-shell-summary-01a152c2/`，关键回执为 `evidence/publication.json`、`release-receipt.log`、`installer-deploy.log`、`upload-cleanup.json` 及 `local-after.json`。本次两个上传副本均在确认无进程依赖后清理，正式发布文件摘要保持。解耦复查通过：仅既有打包/更新部署层消费同一载荷，官网按现有下载映射提供 Setup；未更改客户端更新契约、业务状态、Mac 或恢复内核。
