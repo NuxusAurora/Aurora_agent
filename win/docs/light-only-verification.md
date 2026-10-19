@@ -34,6 +34,10 @@ rtk proxy powershell -NoProfile -File win/scripts/deliver-candidate.ps1 -Action 
 
 按用户空间规则，候选/交付副本、构建中间件和原始验证文件已删除：本任务缓存35个顶层目标、4296个文件、1290453344逻辑字节；已移除模块的`win/src/Aurora.Work`、`win/tests/Aurora.ModeChecks`残留构建另删除17997637逻辑字节。正式安装和规定保留的两份恢复备份继续使用。原始截图/回执已不可供读取，复查须按上述源码和配方重建；仅保留本文文字摘要，队列会话文件在释放锁后移除。
 
+2026-10-19按用户追加要求，先通过远端`main`确认`fa9a50f`及其祖先移除提交已推送，再清理Pro旧源码副本和构建残留。删除`win/artifacts/`下的`pro-work`、`project-conversations`、`light-pro-isolation`、`mode-introduction`和四个`throttle-*-20261018`目录，删除任务缓存`chat-polish-01a13aed`、`aurora-pro-dock-startup-20261014`，以及Desktop/Tools和对应两个测试项目的旧`bin/obj`；在各自构建锁内清空`AuroraBuildCache`中的两个仓库标识缓存和`windows-release`旧Windows载荷。共21个目标、5439个文件、1072032061逻辑字节（约1.07GB）；三个共享缓存入口只留零字节锁文件。清理前后C/D卷合计空闲增加1085931520字节，受文件系统分配及并发写入影响，与逻辑字节分别记录。
+
+上述目录已复查删除或清空，`win/src`、`win/tests`中旧`Aurora.Work`程序集和项目侧栏生成代码为零。正式2.0.26进程28260仍从安装目录运行、窗口`Aurora-light`响应正常；Light源码、真实用户数据、两份受保护安装恢复备份及Git历史保留。本次仅清理可再生旧产物，未重新构建或重复产品验收；新增扫描清单未落盘，已删除的旧源码快照和原始证据须从Git及测试配方重新生成。
+
 ## 解耦约定与复查
 
 通过，检查范围为App组合、Planner、Tools、ControlApi、WPF及直接调用链。Light账号菜单与草稿分别独立绑定，消息和取消不再路由项目会话；思考帧订阅、窗口回调和API工具上下文仍由原生命周期清理。最终diff、调用方、程序集依赖及13组真实单文件检查共同确认删除Pro不影响Light，没有新增反向/循环依赖或跨模块可变状态。共享Protocol保留旧客户端/Mac的线协议和工具schema，不持有Office执行器或引用Office库；这部分兼容合同为明确保留项。
