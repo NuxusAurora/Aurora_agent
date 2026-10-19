@@ -35,4 +35,16 @@ rtk proxy powershell -NoProfile -File win/scripts/validate-task-duration-candida
 
 正式交付：`32ffe46`排队快进并入main后复验238项；干净源码worktree发布的2.0.25单文件通过统计9/项目66/连接54项。候选SHA-256为`5BFE4E0F1A0CCC9BCC1751D276CB1EE62092AC58DDC93DA1EAD95C56D7DBFE50`，同文件批准/交付位于`artifacts/task-duration/candidate-2.0.25` / `delivery-2.0.25`；汇总`evidence/summary-token.json`。
 
-已用既有安装脚本更新正式路径并启动`2.0.25+32ffe46`、PID32500；安装回执确认摘要一致、窗口可见且有响应、替换后启动前数据摘要不变，完整备份一次通过，最近两份完整安装备份经核验保留。回执集中在`evidence/install-2.0.25/`。本轮未发布服务器；main源码/交付交接已本地提交，同一origin/main已有TLS unexpected EOF失败记录，按项目规则未自动重试推送。自身源码worktree和临时缓存回收，持久候选/证据保留；后续仅在用户明确要求重试后同步main。
+已用既有安装脚本更新正式路径并启动`2.0.25+32ffe46`、PID32500；安装回执确认摘要一致、窗口可见且有响应、替换后启动前数据摘要不变，完整备份一次通过，最近两份完整安装备份经核验保留。回执集中在`evidence/install-2.0.25/`。源码和交付交接已在用户随后授权重试时正常推送至origin/main（5a944c1）。自身源码worktree和临时缓存回收，持久候选/证据保留；后续服务器发布见下节。
+
+## 2.0.25服务器交付（2026-10-18）
+
+复用已验证`32ffe46`同一单文件，未重复编译客户端，服务器公开版本由2.0.23前进至2.0.25。完整包248989231字节、摘要与上述候选一致。以服务器实际SHA-256匹配的2.0.23载荷生成758302字节差分（0.30%），重建后完整摘要一致。新增发布验收通过基础客户端、59项差分/完整回退、更新菜单与快捷更新检查；同一未修改Inno定义生成的Setup通过40项独立身份安装、升级、重装、卸载及六类模拟数据保留检查。
+
+官网Setup为`Aurora-Setup-2.0.25-win-x64.exe`，299769788字节，SHA-256 `169955ebd0e579581e71834d21186ae7c7e2813586535f6323e49a1c3f8bb44e`。封装工具及内含WebView2离线运行时已核对有效签名；仅临时安装封装编译器并已正常卸载，未对现用客户端执行安装。
+
+固定入口`/usr/local/sbin/aurora-deploy-windows`退出0，检查完整包/差分/清单、健康及网关业务/账号数据/无关Nginx摘要保持，原子发布新清单并按保留策略保留2.0.23/2.0.25、清理2.0.10。受保护回执位于`/var/backups/aurora-updates/aurora-client-update-2-0-25-stats-01a152d0`。
+
+同一发布锁内另校验并原子安装对应官网Setup，复用现有动态下载映射；门户源码和PID保持，ready=200、匿名下载401，未重启门户或改变账号权限。官网入口为`https://nuxusaurora.cn/downloads/aurora/windows`，公开版本入口为`https://nuxusaurora.cn/updates/windows/latest.json`。成功依据两个部署命令回执，未额外下载完整生产包或代点客户端更新。
+
+持久包及证据集中在`artifacts/client-updates/2-0-25-stats-01a152d0/`：`evidence/publication.json`、`release-receipt.log`、`installer-deploy.log`、`upload-cleanup.json`和`local-after.json`。两个临时上传目录确认无进程引用后清理，正式完整包/Setup摘要和服务PID保持；本机三个程序基线及现用进程保持。解耦复查通过，限现有打包/固定发布/Setup文件映射直接链，未修改客户端、网关业务、Mac或封存恢复源码；普通用户的生产账号下载/旧版安装仍由其主动触发。
