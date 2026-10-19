@@ -1,5 +1,7 @@
 # Handoff
 
+- 2026-10-19 Aurora 空间网页登录的密码保存/自动填充接入、12 项浏览器回归、解耦结论及部署状态集中见[网页密码保存](docs/remember-login-password-verification.md)。
+
 - 2026-10-19 Windows Light 2.0.27已发布服务器及官网Setup，源码583431d已合入并推送；补齐从属登录窗口随主窗口置顶的绑定。最终单文件13组、60项更新链路及40项安装器检查通过。本机保持2.0.26；发布回执、摘要、待用户主动安装及本次约2.81GB本地/523MB服务器上传副本清理集中见[Light单一客户端](docs/light-only-verification.md)。
 
 - 2026-10-19 Windows 2.0.26已正式安装并启动：删除Pro专用源码、项目会话/界面、Office模块和拉杆构建依赖，仅提供Light；程序减少约20MB。main最终单文件13组验收、数据保留及解耦复查通过，本次大产物和原始证据已按空间规则清理。版本/关键摘要、验证范围和复建入口集中见[Light单一客户端](docs/light-only-verification.md)。
