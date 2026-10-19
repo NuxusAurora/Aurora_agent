@@ -20,6 +20,8 @@
 
 - 主页站主管理入口为 `/portal/manage.html`，源码、隔离测试及备份部署流程见[注册、下载与更新管理](docs/portal-admin-verification.md)。
 
+- Aurora 空间网页登录支持浏览器密码管理器保存/自动填充；定向补丁、浏览器回归、部署状态与兼容边界见[网页密码保存](docs/remember-login-password-verification.md)。
+
 - 「任务与成果」菜单、侧栏卡片和独立窗口已移除，当前入口及验证见[移除记录](docs/remove-work-results-verification.md)。
 
 - 项目展开/收起动画与Pro系统最小化的源码、专项候选验证入口见[项目动效](docs/project-motion-verification.md)。
