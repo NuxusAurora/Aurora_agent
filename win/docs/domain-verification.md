@@ -1,5 +1,15 @@
 # 域名入口（2026-10-14）
 
+## LinkOS 宣传片接入（2026-10-20）
+
+官网「作品展示→工具→LinkOS」已用用户提供的 `C:/Users/jacky/Desktop/630f877d583e6f230db7aeb3e0e7b5a1_raw.mp4` 替换视频占位。视频逐字节保留：48.019002秒、1920×1080、30fps、H.264/AAC、35879825字节，SHA-256 `ff38d1ff703b3ce66d6db6ff8f3c2af51a58e7afa08e1c7ca3c1d7a2c7ceb79c`；线上路径 `/assets/video/linkos-promo-ff38d1ff703b.mp4`。封面取原视频4秒画面，未重绘：`/assets/video/linkos-poster-4s-b986c3655c0f.jpg`，SHA-256 `b986c3655c0f718091ea46796f3bfe83b13c541cc469bf425c5e560b81020297`。
+
+补丁 `win/scripts/server/install-linkos-promo.py --prepare <站点快照> --output <候选目录> --video <MP4> --poster <JPG>` 生成候选，服务器 `--deploy <候选目录>` 取得既有 `aurora-release.lock`，核对验收基线和载荷摘要、原子替换文本，失败恢复。仅修改 `portal/app.js` 的 LinkOS 媒体占位与 `index.html` 缓存版本；保持现有样式、分类、下载入口、账号和客户端。线上版本 `20261020-linkos-promo1`，app.js SHA-256 `83b2c3e21482aaf9ad45cb79fd0e38d8d67ee0ba8c8791ff1b985d5cbce04a21`，index.html SHA-256 `63ede99c68d155adc3e202eaef84f8b4a62c768f8b928989cd3bac27ca8ac50b`；部署返回 `installed`，公网完整视频、封面及两项文本摘要均与候选一致。
+
+`check-linkos-promo.cjs <候选目录> <临时证据目录> [--live]` 使用现有 Playwright（可由 `AURORA_PLAYWRIGHT` 指定），候选及线上1440/390px均通过：封面解码、键盘播放、1080p/48秒元数据、24/46/2秒跳转、默认不自动播放、带声播放状态、分类切换暂停且返回不自播、路由销毁释放及重建、两平台下载入口保留、无横向溢出或运行时错误。两尺寸候选/线上截图已目检；音视频全片解码、Python/JS语法、已替换基线拒绝且不创建候选目录通过。未人工全片听音；未改变个人小屋或执行客户端构建/安装。
+
+解耦复查通过（限LinkOS展示模板→既有播放器及其分类/路由生命周期）：只新增独立媒体标识和资源，复用 `video()`、`createInlineVideoController` 及既有销毁，无新增运行时依赖或共享状态。部署脚本独占文件写入与失败回退；浏览器仅消费静态资源。已清理服务器本任务上传/文本回退副本36109089逻辑字节、本机候选/快照/截图等36555596逻辑字节；原始证据已不可用，后续按上述源码与原视频复验。正式视频/海报和用户原文件保留；独立源码worktree在main合并检查后按规则移除。
+
 ## LinkOS 下载介绍同步（2026-10-19）
 
 LinkOS 0.2.3 下载发布后的线上下载页仍显示“手机与电脑互联”；按用户要求改为当前作品展示中的“将Android与Windows的体验与iphone和mac比肩”。定向补丁 `win/scripts/server/sync-linkos-download-copy.py` 从当前展示卡片读取介绍，沿用 `--prepare/--output` 生成候选和 `--deploy <原始三文件SHA-256 JSON>` 发布方式；发布锁内校验基线，失败回退。仅替换下载介绍及 app.js、index.html 的缓存版本，保留 LinkOS 0.2.3、Windows/Android 下载链接和其他内容。
