@@ -1,5 +1,13 @@
 # 域名入口（2026-10-14）
 
+## LinkOS 下载按钮（2026-10-21）
+
+作品展示的LinkOS去掉“开发中”标签，新增“前往下载”按钮，复用现有showcase-watch样式和data-route="tools"路由。补丁`win/scripts/server/enable-linkos-download.py`支持`--prepare/--output`生成候选、`--deploy <原始两文件摘要JSON>`在既有发布锁内核对基线后原子更新，失败回退。仅修改LinkOS卡片和index.html入口缓存版本；下载页、安装包和视频保持。
+
+服务器返回installed，版本`20261021-linkos-download1`；app.js SHA-256 `b4e2775c037b69cb780c967f2e310bbddfb51a8d6a8c7ae2fadbc9ca23037c68`，index.html SHA-256 `7f701a009b45940835124c831150693dcaf7a3a3c29f258bd66b863eb00b59ff`。`check-linkos-download.cjs <候选目录> <证据目录> [--live]`在候选及线上1440/390px均通过：开发中标签缺失、按钮键盘跳转、两平台下载路径保留、路由卸载媒体、分类/游客回归、无横向溢出与运行错误；候选卡片两尺寸截图已目检。当前下载介绍为“手机与电脑互联”，按本次范围保留；未实际下载安装或复验视频音画。
+
+解耦复查通过：新增按钮只消费原路由契约，下载加载及媒体销毁仍由原路由拥有，无新增状态、事件监听或依赖。任务快照、截图、上传和文本回退副本收尾删除，原始证据不再保留，复验使用上述脚本。此前origin/main TLS推送失败尚无用户重试授权，本次只本地提交合入，未重试推送。
+
 ## LinkOS 宣传片接入（2026-10-20）
 
 官网「作品展示→工具→LinkOS」已用用户提供的 `C:/Users/jacky/Desktop/630f877d583e6f230db7aeb3e0e7b5a1_raw.mp4` 替换视频占位。视频逐字节保留：48.019002秒、1920×1080、30fps、H.264/AAC、35879825字节，SHA-256 `ff38d1ff703b3ce66d6db6ff8f3c2af51a58e7afa08e1c7ca3c1d7a2c7ceb79c`；线上路径 `/assets/video/linkos-promo-ff38d1ff703b.mp4`。封面取原视频4秒画面，未重绘：`/assets/video/linkos-poster-4s-b986c3655c0f.jpg`，SHA-256 `b986c3655c0f718091ea46796f3bfe83b13c541cc469bf425c5e560b81020297`。
