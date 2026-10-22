@@ -16,6 +16,16 @@
 - 用户2026-10-15授权安装备份保留策略：正式本机安装统一使用`win/scripts/install-client-candidate.ps1`，成功后在同一安装锁内校验并只保留最近两份完整可恢复的`AuroraDeploymentBackups/client-install-*`备份；未完成/未知备份不自动删除。备份前检查空间，不足则停止安装。清理只作用于安装备份，不删除`ClearDesk`账号/聊天数据，不清理其他备份类型；入口、验证和本次旧副本清理见[安装备份保留](win/docs/update-pipeline-verification.md#安装备份保留策略2026-10-15)。
 - 此授权不扩大服务器发布范围，不改变登录不自动更新的产品行为；未通过验证时不安装，正常退出或备份失败时停止替换并报告原因。
 
+## 服务器登录
+
+- SSH 目标：`ubuntu@111.229.103.70`，端口 `22`；本机私钥：`C:/Users/jacky/.ssh/nuxusaurora.pem`。沿用已有 `known_hosts` 校验，不在文档或仓库中写入私钥内容、密码或令牌。
+- 在 PowerShell 中登录：
+  ```powershell
+  rtk proxy ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 -i "$env:USERPROFILE/.ssh/nuxusaurora.pem" -p 22 ubuntu@111.229.103.70
+  ```
+- 管理网页使用现有回环隧道：在项目根目录运行 `rtk proxy powershell -NoProfile -File .\win\scripts\gateway.ps1 -Action Connect`，然后访问 `http://127.0.0.1:5284/admin/`；脚本核验并复用正确隧道，端口冲突时停止，不结束其他进程。详情见[隧道复用与故障检查](win/docs/gateway-runbook.md#隧道复用与故障检查)。
+- 登录不代表发布授权；上传和部署仍遵循[服务器流程](win/docs/server-release-workflow.md)。
+
 ## Windows 发布
 - 仅发布到 111.229.103.70，复用 SSH 隧道；5284 为回环入口，不改既有网关业务和 80/443。停止 Windows GitHub Release；源码仍推送 Aurora_agent。
 - 服务器候选用独立目录，不覆盖 `win/artifacts/app`、`win/artifacts/exe`，不运行本地 deploy-client.ps1。服务器发布本身不替换或重启本机客户端；开发完成后的本机安装遵循上节。后续更新推送完成即可，无需额外回传确认；以部署命令成功回执为完成依据，具体见服务器流程。
