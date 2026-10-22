@@ -1,5 +1,17 @@
 # 域名入口（2026-10-14）
 
+## Aurora Token 试用提示（2026-10-21）
+
+充值页、作品展示的 Aurora 卡片及下载页的 Aurora 条目增加“暂未开放 Token 购买；如需试用，请联系 jacky2007a@outlook.com”，邮箱为 mailto 链接。充值按钮保持禁用，下载入口保持原路径。网关内嵌模板的源码提示已在 `25171b0`；现用网关尚未重建，公网 `/client/` 由既有门户 HTML 适配补齐同一文案，模板以后升级时不会重复插入。
+
+部署入口 `win/scripts/server/install-token-trial-notice.py`：`--prepare <四文件快照目录> --output <候选目录> --proxy-source win/server/portal-sso/aurora_sso.py` 生成候选及前后摘要；`--deploy <候选目录>` 在既有 `aurora-release.lock` 内核对线上基线与候选摘要、原子替换三个静态文件及门户模块，仅重启门户 API，失败恢复原文件。保留线上额外管理员、下载及统计钩子，不修改网关程序、账号或账本。
+
+服务器返回 installed，版本 `20261021-token-trial1`；app.js SHA-256 `d3a20d199044803032552615e591d78ab27ed3f64dc6d30008f1352ece15f509`，tools-view.js `8e755ad817370830d5122ba2bd11ed31b2a1694066d36eada054c423c659d954`，index.html `e5cf198a225c485a77d799d2bea37cd6e123f8462e61d8f0e5c8722c9f774c4e`，线上门户模块 `1416b790e84c0f3611a74ac86ff8383d28bd0e0741c7e4d2970f2c7729347cdb`。公网静态字节匹配，门户 ready、网关 health 正常，匿名 client/session 仍为401。
+
+116项隔离门户/身份/注册/提供者测试通过。`check-token-trial-notice.cjs <候选目录> <临时证据目录> [--live]` 候选及线上1440/390px通过提示可见、邮箱键盘焦点、充值禁用、下载路径保持、无横向溢出或脚本异常；三处截图已目检。作品展示及下载使用线上实际静态资源；充值使用与已安装模块摘要一致的隔离鉴权代理产出 HTML 和真实站点样式，账号/API模拟，未代用本人真实登录会话或发送邮件。
+
+解耦复查通过：变更限静态文本和门户已有客户端根 HTML 适配边界；鉴权、会话、额度和下载加载/取消保持原契约，无新增持久状态、事件监听或反向依赖。临时快照、截图、服务器上传/文本回退及任务worktree在收尾清理，原始证据不长期保存；复验使用源码入口。既有origin/main推送失败待明确重试，本次不重试推送。
+
 ## LinkOS 下载按钮（2026-10-21）
 
 作品展示的LinkOS去掉“开发中”标签，新增“前往下载”按钮，复用现有showcase-watch样式和data-route="tools"路由。补丁`win/scripts/server/enable-linkos-download.py`支持`--prepare/--output`生成候选、`--deploy <原始两文件摘要JSON>`在既有发布锁内核对基线后原子更新，失败回退。仅修改LinkOS卡片和index.html入口缓存版本；下载页、安装包和视频保持。

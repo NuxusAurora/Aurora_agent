@@ -164,6 +164,13 @@ def install(app, settings, db, session, rate, Problem, *, clock):
         content = result.content
         if area == 'client' and path == '' and result.status_code == 200:
             content = content.replace(b'/admin/logo.svg', b'/auth/logo.svg')
+            # Keep the public trial notice visible until the embedded gateway page is upgraded.
+            content = content.replace('<h3>支付未接入</h3>'.encode(),
+                '<h3>暂未开放 Token 购买</h3>'.encode(), 1)
+            contact = '<p class="subtle">如需试用，请联系 <a href="mailto:jacky2007a@outlook.com">jacky2007a@outlook.com</a>。</p>'.encode()
+            recharge_button = b'<button class="primary wide" disabled>\xe5\x9c\xa8\xe7\xba\xbf\xe5\x85\x85\xe5\x80\xbc</button>'
+            if b'mailto:jacky2007a@outlook.com' not in content:
+                content = content.replace(recharge_button, contact + recharge_button, 1)
         if area in ('client', 'admin') and path == '' and result.status_code == 200:
             # The portal owns navigation back to the space, not gateway identity.
             content = content.replace(b'</nav>',

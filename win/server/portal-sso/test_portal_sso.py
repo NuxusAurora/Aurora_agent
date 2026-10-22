@@ -42,7 +42,7 @@ class SsoTests(unittest.TestCase):
         if path.endswith('/session'):
             return httpx.Response(200,json={'account_id':self.gateway_id,'username':self.gateway_user,'csrf':'native-csrf'})
         if path in ('/client/', '/admin/'):
-            return httpx.Response(200,text='<html><nav></nav><script src="/auth/client.js"></script><img src="/admin/logo.svg"></html>',headers={'content-type':'text/html','content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'"})
+            return httpx.Response(200,text='<html><nav></nav><section id="page-recharge"><h3>支付未接入</h3><button class="primary wide" disabled>在线充值</button></section><script src="/auth/client.js"></script><img src="/admin/logo.svg"></html>',headers={'content-type':'text/html','content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'"})
         return httpx.Response(200,json={'ok':True})
 
     def signin(self, verified=True, owner=False):
@@ -142,6 +142,9 @@ class SsoTests(unittest.TestCase):
         response=self.client.get('/client/')
         self.assertIn("script-src 'self'",response.headers['content-security-policy'])
         self.assertIn('/auth/logo.svg',response.text)
+        self.assertIn('暂未开放 Token 购买', response.text)
+        self.assertIn('mailto:jacky2007a@outlook.com', response.text)
+        self.assertIn('disabled>在线充值</button>', response.text)
         self.gateway_id='other-id'
         self.assertEqual(self.client.get('/client/session').status_code,401)
 
