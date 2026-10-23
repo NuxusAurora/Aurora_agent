@@ -33,7 +33,7 @@ const {chromium} = require(process.env.AURORA_PLAYWRIGHT || 'playwright');
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       await page.goto('https://nuxusaurora.cn/projects/yuanqi/updates/',{waitUntil:'domcontentloaded'});
       assert.match(await page.locator('#windows-1-0-1023').innerText(),/双刀/);
-      assert.equal(await page.locator('#windows-1-0-1023 a').getAttribute('href'),'/downloads/yuanqi/1.0.1023/YuanQi-Setup-1.0.1023-x64.msi');
+      assert.equal(await page.locator('#windows-1-0-1023 [download]').count(),0);
       await page.screenshot({path:path.join(evidence,`${width}-announcement.png`)});
       assert.deepEqual(errors,[]);
       await page.close();

@@ -64,7 +64,7 @@ def patch(original):
                '<ul><li>提供完整 Windows 安装包，包含双刀连斩与相关招式演出。</li>'
                '<li>包含绝世龙爪、封面与首页检查更新入口。</li>'
                '<li>1.0.1022 安装版可从首页检查更新；更早测试版使用完整安装包。</li></ul>'
-               '<p><a href="/downloads/' + DOWNLOAD + '" download>下载 Windows 1.0.1023</a></p></article>')
+               '</article>')
     announcement = once(announcement, '<article id="first-release">', release + '<article id="first-release">')
     return dict(zip(('app.js', 'tools-view.js', 'index.html', 'aurora_sso.py', 'announcement.html'),
                     (v.encode('utf-8') for v in (app, tools, html, backend, announcement))))
