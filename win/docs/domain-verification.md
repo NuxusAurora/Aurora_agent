@@ -1,5 +1,13 @@
 # 域名入口（2026-10-14）
 
+## 公安备案展示（2026-10-22）
+
+首页入口及站内页脚在原 ICP 备案下一行增加“浙公网安备33019202003326号”，链接为 `https://beian.mps.gov.cn/#/query/webSearch?code=33019202003326`，新标签页使用 noopener noreferrer。20px 图标使用用户提供的公安网站 PNG 原始字节内嵌，避免外站图片加载失败；保持既有颜色、字体及居中布局。
+
+复现入口 `win/scripts/server/add-public-security-filing.py --prepare <index.html快照目录> --output <候选目录>`；`--deploy <原始摘要JSON>` 在既有发布锁内检查基线，原子替换且异常回退。版本 `20261022-psb-filing1` 返回 installed，线上 index.html SHA-256 `10ee68614cce87a0da3920ee9931b4863ea9e1f29f0a38af3a0148e5f5bf78c6`。仅静态 HTML/CSS/图标，不改变账号、接口或客户端。
+
+`check-public-security-filing.cjs <候选HTML或--live> [截图目录]` 检查1440/390px两处顺序、查询链接、图标解码及备案区域无溢出。候选通过并目检；脚本屏蔽应用脚本以单独检查静态页脚，不代表完整应用功能回归。任务临时快照与截图收尾删除；此前 origin/main 推送失败待明确重试，本次不重试该远端。
+
 ## Aurora Token 试用提示（2026-10-21）
 
 充值页、作品展示的 Aurora 卡片及下载页的 Aurora 条目增加“暂未开放 Token 购买；如需试用，请联系 jacky2007a@outlook.com”，邮箱为 mailto 链接。充值按钮保持禁用，下载入口保持原路径。网关内嵌模板的源码提示已在 `25171b0`；现用网关尚未重建，公网 `/client/` 由既有门户 HTML 适配补齐同一文案，模板以后升级时不会重复插入。
