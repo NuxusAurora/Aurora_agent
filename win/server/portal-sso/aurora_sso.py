@@ -209,7 +209,7 @@ def install(app, settings, db, session, rate, Problem, *, clock):
     @app.get('/downloads/{path:path}')
     async def download(path: str, request: Request):
         identity(request, verified=False)
-        allowed = {'xiaobai/20261014/Xiaobai-Windows-Setup.exe':'Xiaobai-Windows-Setup.exe', 'xiaobai/20261014/Xiaobai-Linux.deb':'Xiaobai-Linux.deb', 'mp3cut/20261015/MP3Cut-Windows-x64-portable.zip':'MP3Cut-Windows-x64-portable.zip', 'fold-castle/0.316.0/Fold-Castle-0.316.0-Windows-x64-Setup.exe':'Fold-Castle-0.316.0-Windows-x64-Setup.exe'}
+        allowed = {'xiaobai/20261014/Xiaobai-Windows-Setup.exe':'Xiaobai-Windows-Setup.exe', 'xiaobai/20261014/Xiaobai-Linux.deb':'Xiaobai-Linux.deb', 'mp3cut/20261015/MP3Cut-Windows-x64-portable.zip':'MP3Cut-Windows-x64-portable.zip', 'fold-castle/0.316.0/Fold-Castle-0.316.0-Windows-x64-Setup.exe':'Fold-Castle-0.316.0-Windows-x64-Setup.exe', 'yuanqi/1.0.1023/YuanQi-Setup-1.0.1023-x64.msi':'YuanQi-Setup-1.0.1023-x64.msi'}
         if path == 'aurora/windows':
             base = Path('/opt/aurora-updates/windows')
             metadata = json.loads((base/'latest.json').read_text())

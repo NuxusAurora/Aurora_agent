@@ -1,5 +1,15 @@
 # 域名入口（2026-10-14）
 
+## 元气 Windows 下载（2026-10-22）
+
+官网元气卡片新增“前往下载”，进入既有下载页；元气条目提供 Windows x64 1.0.1023 完整 MSI（130 MiB），并链接更新公告。公告同步记录双刀连斩、绝世龙爪、封面、首页更新入口及1.0.1022升级方式，版本与安装包一致。入口：https://nuxusaurora.cn/#tools；公告：https://nuxusaurora.cn/projects/yuanqi/updates/。
+
+配方 `win/scripts/server/publish-yuanqi-download.py --prepare <快照目录> --output <候选目录>` 消费 app.js、tools-view.js、index.html、announcement.html 和 aurora_sso.py 五文件快照。`--check-isolated <上传目录>` 运行 `test_yuanqi_route.py`（来自 `test-yuanqi-route.py`）及既有SSO夹具；`--deploy <上传目录>` 取得 aurora-release.lock，逐摘要核对原始/候选文本，从既有 `/opt/yuanqi-updates/windows/1.0.1023/YuanQi-Setup-x64.msi` 复制并验证版本包，原子替换文本并重启门户API，失败恢复本轮原文。下载沿用现有登录及白名单，无需重新上传136MB安装包。
+
+发布20261022-yuanqi1023返回installed。完整安装包136052736字节，SHA256 `c8b4f881aea041ec93323e08cfe531acad3df63dae2f4e0ef9030270245651cc`，安装后的服务器副本核验一致；公开下载路径 `/downloads/yuanqi/1.0.1023/YuanQi-Setup-1.0.1023-x64.msi`。4项隔离路由测试通过（游客401、登录200与206范围读取、缺文件503、非法路径404），未创建生产账号。`check-yuanqi-download.cjs <候选目录> <截图目录> [--live]` 在1440/390px候选及线上验证键盘跳转、按钮/版本/公告链接、无溢出和运行错误；账号API采用模拟身份，未以真实用户完整下载。候选及线上实际截图已检查；公网四项静态文本逐字节匹配候选，门户ready通过。游戏更新源与本机安装保持。
+
+解耦复查通过，范围为游戏卡片→既有tools导航→安装包展示/公告→门户下载白名单；沿用原鉴权、审计、Range及路由媒体销毁，没有新增状态或反向依赖。保留门户源码与线上已有历史差异，仅同步本次白名单。临时快照、截图、上传副本及任务worktree收尾删除，原始证据不长期保留；线上安装包作为实际下载依赖保留。
+
 ## Fold-Castle Windows 下载（2026-10-22）
 
 官网游戏分区的 Fold-Castle 新增沿用现有样式的“前往下载”，进入原 `tools` 下载路由；下载页首项提供 `0.316.0 · 138 MB` Windows x64 安装包。下载地址为 `https://nuxusaurora.cn/downloads/fold-castle/0.316.0/Fold-Castle-0.316.0-Windows-x64-Setup.exe`。安装包144473517字节，SHA-256 `b63579f14e85bb131e6af215ed81affe0fa5f2d519925b9eca95552bcb9670ab`，与已验证本地成品一致；安装器未签名。
