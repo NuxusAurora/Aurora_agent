@@ -1,5 +1,17 @@
 # 域名入口（2026-10-14）
 
+## Fold-Castle Windows 下载（2026-10-22）
+
+官网游戏分区的 Fold-Castle 新增沿用现有样式的“前往下载”，进入原 `tools` 下载路由；下载页首项提供 `0.316.0 · 138 MB` Windows x64 安装包。下载地址为 `https://nuxusaurora.cn/downloads/fold-castle/0.316.0/Fold-Castle-0.316.0-Windows-x64-Setup.exe`。安装包144473517字节，SHA-256 `b63579f14e85bb131e6af215ed81affe0fa5f2d519925b9eca95552bcb9670ab`，与已验证本地成品一致；安装器未签名。
+
+定向配方 `win/scripts/server/publish-foldcastle-download.py` 的 `--prepare <四文件快照> --output <候选目录>` 生成候选与摘要；服务器 `--check-isolated <上传目录>` 在临时数据库/模拟身份中验证，`--deploy <上传目录>` 使用既有 `aurora-release.lock`，核对四文件基线和安装包完整摘要，先安装独立版本目录，再原子替换文本及重启 `nuxus-portal-api`，失败恢复。候选需携带配方、`test_foldcastle_route.py`（由同目录 `test-foldcastle-route.py` 上传时改名）、既有 `win/server/portal-sso/test_portal_sso.py` 测试夹具、四个候选文件、`verified-hashes.json` 和安装包。门户源码同步保留该下载白名单项，避免后续发布移除它。
+
+发布 `20261022-foldcastle316` 返回 `installed`。线上完整安装包摘要一致，门户active及ready通过；公网 index/app/tools 三文件逐字节等于候选，摘要分别为 `54b00d09fe2f67c232e588ddb2c4162417ee9f49de525f353769172732b173c9`、`c6192c447b2971ec04245ee726a84afeb7811cbee75c8802d764d1498cab7ee2`、`e4f427ea24171d9e641e77f4c1d958e9059971025ac57d60b2389ae0dc19fee0`。安装包只进入站点downloads目录，没有放入可绕过登录的公开assets目录。
+
+四项隔离路由测试通过：游客401、登录后完整安装包与206范围读取/下载文件名、缺文件503、未知版本/文件/穿越路径404；没有创建生产账号。IAB候选桌面页面已实际查看，游戏按钮可跳转到正确版本下载链接，error为空；沿用原字体、配色、按钮和焦点路由。发布后的浏览器快照连续超时，线上像素及手机视口未另行验收；公网字节一致性已核对，不将其等同于线上视觉验收。
+
+解耦复查通过，范围为游戏按钮→既有导航→下载展示→门户下载白名单：只新增展示和独立资源登记，鉴权、下载审计、FileResponse/Range、导航媒体清理仍归原模块；没有新增前端状态/计时器、账号/存档访问或业务反向依赖。其他产品和并发加入的更新公告/Token提示保留。保留项：线上门户已有审计导入、管理员返回链接及缺文件检查，与仓库同名源码存在历史差异；本次保留线上全部行为，只同步仓库白名单，不扩大移植。后续全量门户部署前应先核对这些差异。任务完成后仅保留配方、测试、简短文字结论及正在使用的服务器安装包；上传副本、临时预览/快照和任务worktree回收，原始证据不长期保留。
+
 ## 公安备案展示（2026-10-22）
 
 首页入口及站内页脚在原 ICP 备案下一行增加“浙公网安备33019202003326号”，链接为 `https://beian.mps.gov.cn/#/query/webSearch?code=33019202003326`，新标签页使用 noopener noreferrer。20px 图标使用用户提供的公安网站 PNG 原始字节内嵌，避免外站图片加载失败；保持既有颜色、字体及居中布局。
