@@ -40,7 +40,11 @@ def install(app, settings, db, session, rate, Problem, *, clock):
         if len(key) < 43 or not request.client or not ipaddress.ip_address(request.client.host).is_loopback or not hmac.compare_digest(supplied, key):
             raise Problem(403, 'BRIDGE_REQUIRED', '拒绝该请求。')
         with db.transaction() as c:
-            user = c.one('SELECT * FROM users WHERE id=?', (value.subject,))
+            user = c.one('SELECT * FROM users WHERE id=?', (value.subject,), lock=True)
+            sequence = 0
+            if os.environ.get('AURORA_SECURITY_EVENTS_ENABLED') == 'true':
+                from .aurora_security_events import sequence as security_sequence
+                sequence = security_sequence(c, value.subject)
         if not user or not user['verified_at'] or not user['password_hash']:
             raise Problem(401, 'SPACE_IDENTITY', '空间账号已失效。')
         if value.password is not None:
@@ -51,11 +55,14 @@ def install(app, settings, db, session, rate, Problem, *, clock):
         # An opaque version, never a password hash. Password/role changes revoke old credentials.
         version = hmac.new(settings.app_secret.encode(),
             ('aurora-version:' + user['password_hash'] + ':' + str(administrator)).encode(), hashlib.sha256).hexdigest()
-        return {'subject':user['id'], 'version':version, 'username':user['nickname'], 'administrator':administrator}
+        return {'subject':user['id'], 'version':version, 'username':user['nickname'], 'administrator':administrator, 'sequence':sequence}
 
     def identity(request, csrf=False, verified=True):
-        with db.transaction() as c:
-            _, user = session(request, c, csrf=csrf, required=True, verified=verified)
+        if getattr(app.state, 'local_site_sessions', None):
+            _, user = session(request, None, csrf=csrf, required=True, verified=verified)
+        else:
+            with db.transaction() as c:
+                _, user = session(request, c, csrf=csrf, required=True, verified=verified)
         raw = request.cookies.get('__Host-portal', '')
         digest = hmac.new(settings.app_secret.encode(), ('aurora-sso:' + raw).encode(), hashlib.sha256).digest()
         return {'subject': user['id'], 'session': base64.urlsafe_b64encode(digest).decode().rstrip('=')}
@@ -64,7 +71,7 @@ def install(app, settings, db, session, rate, Problem, *, clock):
         if len(key) < 43:
             raise Problem(503, 'AURORA_UNAVAILABLE', 'Aurora连接暂未开放。')
         try:
-            async with httpx.AsyncClient(timeout=10, follow_redirects=False, trust_env=False) as http:
+            async with httpx.AsyncClient(timeout=25, follow_redirects=False, trust_env=False) as http:
                 response = await http.post(upstream + '/internal/portal-sso/' + method, json=payload,
                     headers={'X-Aurora-Portal-Bridge': key})
         except httpx.HTTPError:
@@ -133,34 +140,20 @@ def install(app, settings, db, session, rate, Problem, *, clock):
             raise Problem(404, 'NOT_FOUND', '页面不存在。')
         if area == 'admin' and path in ('login-ticket','setup-status','setup','bootstrap','login'):
             raise Problem(404, 'NOT_FOUND', '页面不存在。')
-        try:
-            _, state = await status_for(request)
-        except Problem as error:
-            if request.method == 'GET' and path == '' and error.status in (401,403):
-                return RedirectResponse(login_location(request, area), status_code=303)
-            raise
-        if not state.get('bound'):
-            if request.method == 'GET' and path == '':
-                return RedirectResponse(login_location(request, area), status_code=303)
-            raise Problem(409, 'portal_binding', '请先绑定 Aurora 账号。')
-        if area == 'admin' and not state.get('administrator'):
-            raise Problem(403, 'portal_admin', '需要 Aurora 管理员权限。')
+        # The gateway owns this application's cookie, permissions and CSRF.
+        # A normal business request must not read the central account database.
         if request.method not in ('GET','HEAD') and request.headers.get('origin') != settings.public_origin:
             raise Problem(403, 'ORIGIN_REJECTED', '拒绝跨站请求。')
         headers = {'Cookie':request.headers.get('cookie',''), 'Origin':upstream,
             'X-CSRF-Token':request.headers.get('x-csrf-token',''), 'X-Aurora-CSRF':request.headers.get('x-aurora-csrf',''),
             'Content-Type':request.headers.get('content-type','application/json')}
-        # The user's role and browser cookie must agree on every request.
         async with httpx.AsyncClient(timeout=30, follow_redirects=False, trust_env=False) as http:
-            who = await http.get(upstream + '/' + area + '/session', headers=headers)
-            if who.status_code != 200 or not state.get('account_id') or who.json().get('account_id') != state['account_id']:
-                if request.method == 'GET' and path == '':
-                    return RedirectResponse(login_location(request, area), status_code=303)
-                raise Problem(401, 'AURORA_SESSION_REQUIRED', '请从Aurora空间重新进入。')
             url = upstream + '/' + area + ('/' + path if path else '/')
             if request.url.query:
                 url += '?' + request.url.query
             result = await http.request(request.method, url, headers=headers, content=await request.body())
+        if result.status_code == 401 and request.method in ('GET', 'HEAD') and path == '':
+            return RedirectResponse(login_location(request, area), status_code=303)
         content = result.content
         if area == 'client' and path == '' and result.status_code == 200:
             content = content.replace(b'/admin/logo.svg', b'/auth/logo.svg')

@@ -39,6 +39,11 @@ class SsoTests(unittest.TestCase):
                 return httpx.Response(200,json={'code':'C'*43})
             if path.endswith('/consume'):
                 return httpx.Response(200,json={'redirect':'/client/'},headers={'set-cookie':'aurora_client=fixture; Secure; HttpOnly; Path=/'})
+        if path.startswith(('/client/', '/admin/')):
+            if 'aurora_client=fixture' not in request.headers.get('cookie',''):
+                return httpx.Response(401,json={'code':'session_required'})
+            if path.startswith('/admin/') and not self.admin:
+                return httpx.Response(403,json={'code':'admin_required'})
         if path.endswith('/session'):
             return httpx.Response(200,json={'account_id':self.gateway_id,'username':self.gateway_user,'csrf':'native-csrf'})
         if path in ('/client/', '/admin/'):
@@ -54,7 +59,7 @@ class SsoTests(unittest.TestCase):
             self.assertEqual(self.client.get(path).status_code,401,path)
         self.assertEqual(self.post('/aurora/bind',{'username':'x','password':'secret'}).status_code,401)
         self.assertEqual(self.client.get('/auth/desktop?request='+'R'*43,follow_redirects=False).headers['location'],'/?aurora_target=client&aurora_request='+'R'*43)
-        self.assertEqual(len(self.seen),0)
+        self.assertEqual([r.url.path for r in self.seen],['/client/session','/admin/session'])
 
     def test_windows_download_is_standard_installer(self):
         import json
@@ -132,7 +137,7 @@ class SsoTests(unittest.TestCase):
             c.execute('UPDATE sessions SET expires_at=?',(self.time[0]-1,))
         self.assertEqual(self.post('/aurora/enter',{'target':'admin'}).status_code,401)
 
-    def test_sso_cookie_csp_and_wrong_cookie_identity(self):
+    def test_sso_cookie_csp_and_independent_business_identity(self):
         self.signin();self.bound=True
         result=self.post('/aurora/enter',{'target':'client','request':'R'*43})
         self.assertEqual(result.json()['redirect'],'/aurora/sso?code='+'C'*43)
@@ -146,21 +151,30 @@ class SsoTests(unittest.TestCase):
         self.assertIn('mailto:jacky2007a@outlook.com', response.text)
         self.assertIn('disabled>在线充值</button>', response.text)
         self.gateway_id='other-id'
-        self.assertEqual(self.client.get('/client/session').status_code,401)
+        self.seen.clear()
+        with patch.object(self.db,'transaction',side_effect=RuntimeError('authority offline')):
+            result=self.client.get('/client/session')
+        self.assertEqual(result.status_code,200)
+        self.assertEqual(result.json()['account_id'],'other-id')
+        self.assertEqual([r.url.path for r in self.seen],['/client/session'])
 
-    def test_owner_cannot_escalate_and_logout_revokes_proxy(self):
+    def test_business_role_and_cookie_are_owned_by_the_gateway(self):
         self.signin(owner=True);self.bound=True
+        self.client.cookies.set('aurora_client','fixture')
         self.assertEqual(self.post('/aurora/enter',{'target':'admin'}).status_code,403)
         self.assertEqual(self.client.get('/admin/session').status_code,403)
         self.admin=True
         self.assertEqual(self.client.get('/admin/session').status_code,200)
         self.assertEqual(self.client.get('/admin/login-ticket').status_code,404)
         self.assertEqual(self.post('/auth/logout',{}).status_code,200)
-        self.assertEqual(self.client.get('/admin/session').status_code,401)
+        self.assertEqual(self.client.get('/admin/session').status_code,200)
+        self.assertEqual(self.client.get('/client/session').status_code,200)
+        self.client.cookies.delete('aurora_client')
         self.assertEqual(self.client.get('/client/session').status_code,401)
 
     def test_proxy_origin_and_csrf_are_separate(self):
         self.signin();self.bound=True
+        self.client.cookies.set('aurora_client','fixture')
         response=self.client.put('/client/reminder',json={},headers={'Origin':'https://evil.test','X-CSRF-Token':'native-csrf'})
         self.assertEqual(response.status_code,403)
         response=self.client.put('/client/reminder',json={},headers={'Origin':self.settings.public_origin,'X-CSRF-Token':'native-csrf'})
@@ -171,6 +185,7 @@ class SsoTests(unittest.TestCase):
 
     def test_account_pages_have_fixed_space_return(self):
         self.signin(owner=True);self.admin=True
+        self.client.cookies.set('aurora_client','fixture')
         for path in ('/client/', '/admin/'):
             response=self.client.get(path)
             self.assertEqual(response.status_code,200)

@@ -13,6 +13,8 @@ internal static class SpaceIdentityChecks
     {
         var previous=Environment.GetEnvironmentVariable("AURORA_UNIFIED_SPACE");
         var priorKey=Environment.GetEnvironmentVariable("AURORA_PORTAL_BRIDGE_KEY");
+        var priorLocal=Environment.GetEnvironmentVariable("AURORA_LOCAL_SPACE_SESSIONS");
+        Environment.SetEnvironmentVariable("AURORA_LOCAL_SPACE_SESSIONS","true");
         Environment.SetEnvironmentVariable("AURORA_UNIFIED_SPACE","true");
         Environment.SetEnvironmentVariable("AURORA_PORTAL_BRIDGE_KEY",new('s',43));
         try
@@ -42,10 +44,20 @@ internal static class SpaceIdentityChecks
             var start=await Post("v1/browser-login/start",new BrowserLoginStart("http://127.0.0.1:45873/aurora/callback/",BrowserLoginProtocol.Secret(),BrowserLoginProtocol.Challenge(verifier)));
             var request=start.GetProperty("request_id").GetString()!;
             var ticket=await Post("internal/portal-sso/ticket",new PortalTicket(subject,browserSession,"client",request));
+            var ticketCalls = handler.Calls; handler.Offline = true;
             using var consume=await http.PostAsync("internal/portal-sso/consume",JsonContent.Create(new PortalConsume(subject,browserSession,ticket.GetProperty("code").GetString()!),options:JsonData.Options));
             consume.EnsureSuccessStatusCode();http.DefaultRequestHeaders.Add("Cookie",consume.Headers.GetValues("Set-Cookie").Single().Split(';')[0]);
+            check(handler.Calls == ticketCalls, "consuming a verified one-use handoff does not revalidate the central identity");
+            handler.Offline = false;
             var profile=await http.GetFromJsonAsync<JsonElement>("client/session");
             check(profile.GetProperty("account_id").GetString()==status.GetProperty("account_id").GetString(),"HTTP client cookie uses immutable space subject identity");
+            var calls = handler.Calls; handler.Offline = true;
+            var offlineProfile = await http.GetFromJsonAsync<JsonElement>("client/session");
+            var offlineStatus = await Post("internal/portal-sso/status",new PortalSubject(subject,browserSession));
+            check(offlineProfile.GetProperty("account_id").GetString() == status.GetProperty("account_id").GetString() && handler.Calls == calls,
+                "normal client requests remain local during authority outage");
+            check(offlineStatus.GetProperty("bound").GetBoolean() && handler.Calls == calls, "website status refresh uses the locally validated projection");
+            handler.Offline = false;
             http.DefaultRequestHeaders.Add("Origin",http.BaseAddress!.GetLeftPart(UriPartial.Authority));
             http.DefaultRequestHeaders.Add("X-CSRF-Token",profile.GetProperty("csrf").GetString());
             var authorization=await Post("client/desktop",new ClientDesktopRequest(request));
@@ -78,6 +90,9 @@ internal static class SpaceIdentityChecks
             verification.Headers.Authorization=new("Bearer",bearer);
             using var verified=await http.SendAsync(verification);check(verified.StatusCode==HttpStatusCode.NoContent,"HTTP recovery adapter validates space password");
             handler.Version=new('c',64);
+            handler.Sequence = 1;
+            using (var notification = await http.PostAsJsonAsync("internal/portal-sso/revoke", new PortalRevocation(subject, 1)))
+                check(notification.StatusCode == HttpStatusCode.NoContent, "authenticated bridge accepts durable async revocation");
             using (var expiredIdentity = new HttpRequestMessage(HttpMethod.Get, "v1/client-identity"))
             {
                 expiredIdentity.Headers.Authorization = new("Bearer", bearer);
@@ -97,7 +112,7 @@ internal static class SpaceIdentityChecks
             var html=await http.GetStringAsync("admin");
             check(html.Contains("aurora-space-only") && html.Contains("id=\"new-account\" hidden"),"administrator UI hides independent account creation and redirects expired login to space");
         }
-        finally {Environment.SetEnvironmentVariable("AURORA_UNIFIED_SPACE",previous);Environment.SetEnvironmentVariable("AURORA_PORTAL_BRIDGE_KEY",priorKey);}
+        finally {Environment.SetEnvironmentVariable("AURORA_UNIFIED_SPACE",previous);Environment.SetEnvironmentVariable("AURORA_PORTAL_BRIDGE_KEY",priorKey);Environment.SetEnvironmentVariable("AURORA_LOCAL_SPACE_SESSIONS",priorLocal);}
     }
     private sealed class RecoveryHandler : HttpMessageHandler
     {
@@ -108,19 +123,31 @@ internal static class SpaceIdentityChecks
     {
         public string Version = new('a', 64);
         public bool Admin, Missing, Offline;
+        public long Sequence;
+        public int Calls;
+        public Action? BeforeResponse;
         public string Name = "空间内测";
         protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            Calls++;
             if (Offline) throw new HttpRequestException();
             var body = JsonDocument.Parse(request.Content!.ReadAsStream()).RootElement;
             var password = body.GetProperty("password");
             if (request.Headers.GetValues("X-Aurora-Portal-Bridge").Single() != new string('s',43) || Missing ||
                 password.ValueKind != JsonValueKind.Null && password.GetString() != "Eight888") return new(HttpStatusCode.Unauthorized);
-            return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { subject=body.GetProperty("subject").GetString(), version=Version, username=Name, administrator=Admin }) };
+            var callback = BeforeResponse; BeforeResponse = null; callback?.Invoke();
+            return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { subject=body.GetProperty("subject").GetString(), version=Version, username=Name, administrator=Admin, sequence=Sequence }) };
         }
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => Task.FromResult(Send(request,cancellationToken));
     }
     public static void Run(string root, Action<bool,string> check)
+    {
+        var priorLocal = Environment.GetEnvironmentVariable("AURORA_LOCAL_SPACE_SESSIONS");
+        Environment.SetEnvironmentVariable("AURORA_LOCAL_SPACE_SESSIONS", "true");
+        try { RunLocal(root, check); }
+        finally { Environment.SetEnvironmentVariable("AURORA_LOCAL_SPACE_SESSIONS", priorLocal); }
+    }
+    private static void RunLocal(string root, Action<bool,string> check)
     {
         Directory.CreateDirectory(root);
         using var ledger = new TokenLedger(root);
@@ -147,23 +174,46 @@ internal static class SpaceIdentityChecks
         Denied(()=>accounts.Login(new(identity.Id,"LegacyPassword123"),"fixture"),"space identity cannot log in through independent password store");
         Denied(()=>accounts.Update(identity.Id,new(Password:"AnotherPassword123!")),"gateway cannot change space password");
         handler.Version=new('b',64);
-        Denied(()=>accounts.Resolve(session.AccessToken),"space password change revokes desktop credential immediately");
+        var calls = handler.Calls;
+        handler.Offline = true;
+        _ = accounts.Resolve(session.AccessToken); _ = accounts.Profile(desktop);
+        check(handler.Calls == calls, "normal profile and desktop session checks perform zero identity RPCs");
+        Denied(()=>accounts.VerifyRecoveryPassword(session.AccessToken,"Eight888","fixture"),"recovery still requires fresh online verification");
+        Denied(()=>accounts.EnsureSpace(subject),"new login fails closed during authority outage");
+        handler.Offline = false; handler.Sequence = 1;
+        accounts.RevokeSpace(subject, 1);
+        Denied(()=>accounts.Resolve(session.AccessToken),"async password notification revokes desktop credential");
         var revised=accounts.EnsureSpace(subject);
         check(revised.Revision>identity.Revision && ledger.List().Length==1,"space reauthentication preserves quota without duplicate identity");
+        var renewed = accounts.IssueSession(new(revised.Id, revised.Revision));
+        accounts.RevokeSpace(subject, 1);
+        _ = accounts.Resolve(renewed.AccessToken);
+        check(true, "duplicate notification preserves a login at the same security sequence");
         handler.Admin=true;
         revised=accounts.EnsureSpace(subject);
         check(accounts.IsAdministrator(revised),"administrator comes from space authority");
         handler.Admin=false;
-        Denied(()=>accounts.IsAdministrator(revised),"space role removal rejects stale admin session");
+        handler.Sequence = 2; accounts.RevokeSpace(subject, 2);
+        check(!accounts.IsAdministrator(revised),"async role notification rejects stale admin session");
         revised=accounts.EnsureSpace(subject);
         check(!accounts.IsAdministrator(revised),"member remains nonadministrator");
         handler.Missing=true;
         Denied(()=>accounts.EnsureSpace(subject),"deleted or unverified space identity rejected");
         handler.Missing=false;handler.Offline=true;
-        Denied(()=>accounts.Profile(new(revised.Id,revised.Revision)),"authority outage fails closed");
+        _ = accounts.Profile(new(revised.Id,revised.Revision));
+        check(true,"existing local session remains usable during authority outage");
         handler.Offline=false;
         var restored=new AccountStore(root,ledger,space:authority);
         check(restored.EnsureSpace(subject)==revised,"space projection survives gateway restart");
+        var unseen = Guid.NewGuid().ToString("D");
+        restored.RevokeSpace(unseen, 3);
+        var afterRevocation = new AccountStore(root, ledger, space: authority);
+        Denied(()=>afterRevocation.EnsureSpace(unseen), "unknown-subject revocation survives restart and rejects a stale login snapshot");
+        handler.Sequence = 3;
+        _ = afterRevocation.EnsureSpace(unseen);
+        afterRevocation.RevokeSpace(unseen, 2);
+        check(afterRevocation.EnsureSpace(unseen).Revision == 0, "out-of-order event cannot regress a newer login");
+        restored = afterRevocation;
         var legacyQuota=ledger.Issue(new("old internal fixture",1000,30,["light","pro"]));
         restored.Create(new("old_fixture","OldFixturePassword123",legacyQuota.Info.Id));
         var legacySession=restored.Login(new("old_fixture","OldFixturePassword123"),"fixture");
@@ -181,6 +231,24 @@ internal static class SpaceIdentityChecks
             var consumed=JsonSerializer.SerializeToElement(sso.Consume(context,new(subject,new('x',43),ticket.GetProperty("code").GetString()!),new ClientAccess(restored),new AdminAccess("fixture-admin-secret",restored)));
             check(consumed.GetProperty("redirect").GetString()=="/client/" && context.Response.Headers.SetCookie.Count==1,"space SSO signs directly into client");
             Denied(()=>sso.Consume(context,new(subject,new('x',43),ticket.GetProperty("code").GetString()!),new ClientAccess(restored),new AdminAccess("fixture-admin-secret",restored)),"space SSO code remains single-use");
+            var local = restored.EnsureSpace(subject);
+            var localToken = restored.IssueSession(new(local.Id, local.Revision));
+            restored.SynchronizeSpaceOwner(subject, 1);
+            Denied(()=>restored.Resolve(localToken.AccessToken), "business owner change revokes old sessions locally");
+            handler.Admin = true;
+            var owner = restored.EnsureSpace(subject);
+            var ownerToken = restored.IssueSession(new(owner.Id, owner.Revision));
+            restored.SynchronizeSpaceOwner(subject, 2);
+            _ = restored.Resolve(ownerToken.AccessToken);
+            check(true, "restarting the owner adapter preserves a fresh session when the role is unchanged");
+            restored.SynchronizeSpaceOwner(null, 3);
+            check(!restored.IsAdministrator(owner), "owner removal rejects old admin cookies without an identity RPC");
+            handler.Admin = false;
+            var member = restored.EnsureSpace(subject);
+            restored.SynchronizeSpaceOwner(subject, 2);
+            check(!restored.IsAdministrator(member), "late owner policy cannot restore an old administrator");
+            handler.BeforeResponse = () => { restored.SynchronizeSpaceOwner(subject, 4); restored.SynchronizeSpaceOwner(null, 5); };
+            Denied(()=>restored.EnsureSpace(subject), "a role change during login rejects an in-flight snapshot even when the final role matches");
         }
         finally { Environment.SetEnvironmentVariable("AURORA_UNIFIED_SPACE",previous); }
     }

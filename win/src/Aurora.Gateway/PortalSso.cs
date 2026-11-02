@@ -12,6 +12,8 @@ public sealed record PortalSubject(string Subject, string Session)
 public sealed record PortalBind(string Subject, string Session, string Username, string Password)
 { public override string ToString() => "Portal binding (credentials redacted)"; }
 public sealed record PortalTicket(string Subject, string Session, string Target, string? Request = null);
+public sealed record PortalRevocation(string Subject, long Sequence);
+public sealed record PortalOwnerSync(string? Owner, long Version);
 public sealed record PortalConsume(string Subject, string Session, string Code)
 { public override string ToString() => "Portal authorization (redacted)"; }
 
@@ -61,7 +63,13 @@ public sealed class PortalSso
     public object Status(PortalSubject value)
     {
         Validate(value);
-        if (Environment.GetEnvironmentVariable("AURORA_UNIFIED_SPACE") == "true") return Ensure(value);
+        if (Environment.GetEnvironmentVariable("AURORA_UNIFIED_SPACE") == "true")
+        {
+            var cached = Environment.GetEnvironmentVariable("AURORA_LOCAL_SPACE_SESSIONS") == "true"
+                ? _accounts.CachedSpaceIdentity(value.Subject) : null;
+            return cached is null ? Ensure(value) : new { bound = true, account_id = cached.Id,
+                username = cached.Username, administrator = _accounts.IsAdministrator(cached) };
+        }
         lock (_gate)
         {
             var identity = _bindings.SingleOrDefault(b => b.Subject == value.Subject)?.Identity;
@@ -129,7 +137,10 @@ public sealed class PortalSso
             if (!_pending.TryGetValue(key, out var pending) || pending.Subject != value.Subject || pending.Session != value.Session || pending.Expires <= _clock.GetUtcNow())
                 throw new GatewayFailure(401, "portal_code", "授权已失效，请重试。");
             _pending.Remove(key);
-            var identity = Read(value.Subject);
+            var identity = Environment.GetEnvironmentVariable("AURORA_LOCAL_SPACE_SESSIONS") == "true"
+                && Environment.GetEnvironmentVariable("AURORA_UNIFIED_SPACE") == "true"
+                ? _accounts.CachedSpaceIdentity(value.Subject) : Read(value.Subject);
+            if (identity is null) throw new GatewayFailure(401, "portal_code", "账号已变化，请重新验证。");
             if (identity != pending.Identity) throw new GatewayFailure(401, "portal_code", "账号已变化，请重新验证。");
             // The authenticated loopback bridge terminates at the site's HTTPS origin.
             context.Request.Scheme = "https";
@@ -154,6 +165,10 @@ public sealed class PortalSso
             await next(context);
         });
         var group = app.MapGroup("/internal/portal-sso");
+        group.MapPost("/revoke", (PortalRevocation value, AccountStore accounts) =>
+        { accounts.RevokeSpace(value.Subject, value.Sequence); return Results.NoContent(); });
+        group.MapPost("/owner", (PortalOwnerSync value, AccountStore accounts) =>
+        { accounts.SynchronizeSpaceOwner(value.Owner, value.Version); return Results.NoContent(); });
         group.MapPost("/status", (PortalSubject value, PortalSso sso) => sso.Status(value));
         group.MapPost("/bind", (PortalBind value, PortalSso sso) => sso.Bind(value));
         group.MapPost("/ticket", (PortalTicket value, PortalSso sso) => sso.Issue(value));

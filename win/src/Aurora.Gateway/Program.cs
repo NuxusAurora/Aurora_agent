@@ -26,7 +26,9 @@ public static class Program
         });
         builder.Services.AddSingleton(_ => new TokenLedger(options.DataDirectory, clock));
         builder.Services.AddSingleton(_ => new ProviderSettings(options, clock));
-        builder.Services.AddSingleton(_ => spaceAuthority ?? new SpaceIdentityAuthority(new HttpClient(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false, UseCookies = false }) { Timeout = TimeSpan.FromSeconds(5) }, Environment.GetEnvironmentVariable("AURORA_PORTAL_BRIDGE_KEY") ?? ""));
+        builder.Services.AddSingleton(_ => spaceAuthority ?? new SpaceIdentityAuthority(new HttpClient(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false, UseCookies = false })
+            { Timeout = TimeSpan.FromSeconds(Environment.GetEnvironmentVariable("AURORA_LOCAL_SPACE_SESSIONS") == "true" ? 20 : 5) },
+            Environment.GetEnvironmentVariable("AURORA_PORTAL_BRIDGE_KEY") ?? ""));
         builder.Services.AddSingleton(sp => new AccountStore(options.DataDirectory, sp.GetRequiredService<TokenLedger>(), clock, sp.GetRequiredService<SpaceIdentityAuthority>()));
         builder.Services.AddSingleton(sp => new ApiKeyStore(options.DataDirectory, sp.GetRequiredService<AccountStore>(), sp.GetRequiredService<TokenLedger>(), clock));
         builder.Services.AddSingleton<GatewayCredentials>();

@@ -8,7 +8,7 @@ namespace Aurora.Gateway;
 public sealed class SpaceIdentityAuthority(HttpClient http, string secret) : IDisposable
 {
     public void Dispose() => http.Dispose();
-    public sealed record Snapshot(string Subject, string Version, string Username, bool Administrator);
+    public sealed record Snapshot(string Subject, string Version, string Username, bool Administrator, long Sequence = 0);
     public Snapshot Read(string subject, string? password = null)
     {
         try
@@ -22,7 +22,7 @@ public sealed class SpaceIdentityAuthority(HttpClient http, string secret) : IDi
             if ((int)response.StatusCode >= 500) throw new GatewayFailure(503, "space_unavailable", "空间账号服务暂不可用。");
             if (!response.IsSuccessStatusCode) throw new GatewayFailure(401, "space_identity", "请使用Aurora空间账号重新登录或检查密码。");
             var value = JsonSerializer.Deserialize<Snapshot>(response.Content.ReadAsStream(), JsonData.Options);
-            if (value is null || value.Subject != subject || value.Version.Length != 64 ||
+            if (value is null || value.Subject != subject || value.Version.Length != 64 || value.Sequence < 0 ||
                 value.Username.Length is < 1 or > 40 || value.Username.Any(char.IsControl)) throw new InvalidDataException();
             return value;
         }

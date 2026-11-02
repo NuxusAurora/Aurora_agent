@@ -1,5 +1,7 @@
 # Handoff
 
+- 2026-11-02 网关本地会话与异步撤销候选验收通过：精确852c0f0发布基线叠加四个认证文件，479项完整检查及旧Ubuntu真实Linux候选56项统一身份检查通过；门户85项回归通过。此提交记录源码候选，线上接线状态由Sub2API的`integrations/aurora-profile/README.md`维护。政策、接收器生命周期、兼容与恢复边界见[统一账号](docs/unified-space-accounts.md#本地业务会话与异步撤销--2026-11-02)。客户端、恢复内核、额度数据未修改。
+
 - 2026-10-19 Aurora 空间网页登录的密码保存/自动填充接入、12 项浏览器回归、解耦结论及部署状态集中见[网页密码保存](docs/remember-login-password-verification.md)。
 
 - 2026-10-19 Windows Light 2.0.27已发布服务器及官网Setup，源码583431d已合入并推送；补齐从属登录窗口随主窗口置顶的绑定。最终单文件13组、60项更新链路及40项安装器检查通过。本机保持2.0.26；发布回执、摘要、待用户主动安装及本次约2.81GB本地/523MB服务器上传副本清理集中见[Light单一客户端](docs/light-only-verification.md)。

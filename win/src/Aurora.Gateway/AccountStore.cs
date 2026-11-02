@@ -18,8 +18,10 @@ public sealed class AccountStore
     private sealed record Session(string Hash, DateTimeOffset ExpiresAt);
     private sealed record Account(string Id, string Username, string PasswordHash, string? TokenId, bool Enabled,
         DateTimeOffset CreatedAt, Session[] Sessions, int Failures = 0, DateTimeOffset? LockedUntil = null,
-        bool Administrator = false, int Revision = 0, string? SpaceSubject = null, string? SpaceVersion = null, string? DisplayName = null);
-    private sealed record Document(int Version, Account[] Accounts);
+        bool Administrator = false, int Revision = 0, string? SpaceSubject = null, string? SpaceVersion = null, string? DisplayName = null,
+        long SpaceSequence = 0, bool SpaceRevoked = false);
+    private sealed record Document(int Version, Account[] Accounts, Dictionary<string, long>? SpaceRevocations = null,
+        long SpaceOwnerVersion = 0, string? SpaceOwner = null);
     private sealed record Attempts(DateTimeOffset Since, int Count);
     private readonly string _path;
     private readonly TokenLedger _ledger;
@@ -30,6 +32,10 @@ public sealed class AccountStore
     private readonly Dictionary<string, Attempts> _sources = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Attempts> _registrations = new(StringComparer.Ordinal);
     private Account[] _accounts;
+    private Dictionary<string, long> _spaceRevocations;
+    private long _spaceOwnerGeneration;
+    private long _spaceOwnerVersion;
+    private string? _spaceOwner;
     private readonly SpaceIdentityAuthority? _space;
     public AccountStore(string directory, TokenLedger ledger, TimeProvider? clock = null, SpaceIdentityAuthority? space = null)
     {
@@ -40,6 +46,7 @@ public sealed class AccountStore
         if (document is not { Version: 1, Accounts.Length: <= 1000 } || document.Accounts.Any(account => account is null ||
             account.Id is not { Length: 32 } || account.Username != AccountProtocol.Username(account.Username) || !ValidHash(account.PasswordHash) ||
             (account.TokenId is null ? !account.Administrator : account.TokenId.Length != 32) || account.Revision < 0 ||
+            account.SpaceSequence < 0 ||
             (account.SpaceSubject is not null && (!Guid.TryParseExact(account.SpaceSubject, "D", out _) || account.SpaceVersion?.Length != 64 || account.DisplayName is not { Length: >= 1 and <= 40 })) ||
             account.Sessions is not { Length: <= 5 } || account.Sessions.Any(session =>
                 session is null || session.Hash is not { Length: 64 } || !session.Hash.All(char.IsAsciiHexDigit)) || account.Failures is < 0 or > 5) ||
@@ -49,6 +56,12 @@ public sealed class AccountStore
             document.Accounts.SelectMany(account => account.Sessions).Select(session => session.Hash).Distinct().Count() != document.Accounts.Sum(account => account.Sessions.Length))
             throw new InvalidDataException("账号文件无效，拒绝清空或重置密码。");
         _accounts = document.Accounts;
+        _spaceRevocations = document.SpaceRevocations ?? [];
+        _spaceOwnerVersion = document.SpaceOwnerVersion; _spaceOwner = document.SpaceOwner;
+        if (_spaceOwnerVersion < 0 || _spaceOwner is not null && !Guid.TryParseExact(_spaceOwner, "D", out _))
+            throw new InvalidDataException("管理员策略无效，拒绝重置。");
+        if (_spaceRevocations.Count > 10000 || _spaceRevocations.Any(p => !Guid.TryParseExact(p.Key, "D", out _) || p.Value <= 0))
+            throw new InvalidDataException("撤销记录无效，拒绝重置。");
     }
     private static bool ValidHash(string value)
     {
@@ -71,25 +84,55 @@ public sealed class AccountStore
             if (Environment.GetEnvironmentVariable("AURORA_UNIFIED_SPACE") == "true") throw Unauthorized();
             return;
         }
-        var current = (_space ?? throw Unauthorized()).Read(account.SpaceSubject);
-        if (current.Version != account.SpaceVersion || current.Administrator != account.Administrator) throw Unauthorized();
+        // Login imports a verified snapshot; async security events revoke it locally.
+        // Normal requests never contact the authority or read its database.
+        if (account.SpaceRevoked || account.SpaceVersion is not { Length: 64 } ||
+            _spaceRevocations.GetValueOrDefault(account.SpaceSubject) > account.SpaceSequence) throw Unauthorized();
+        if (Environment.GetEnvironmentVariable("AURORA_LOCAL_SPACE_SESSIONS") != "true")
+        {
+            var current = (_space ?? throw Unauthorized()).Read(account.SpaceSubject);
+            if (current.Version != account.SpaceVersion || current.Administrator != account.Administrator) throw Unauthorized();
+        }
+    }
+    public void RevokeSpace(string subject, long sequence)
+    {
+        if (!Guid.TryParseExact(subject, "D", out _) || sequence <= 0) throw new ArgumentException("撤销事件无效。");
+        lock (_gate)
+        {
+            var index = Array.FindIndex(_accounts, a => a.SpaceSubject == subject);
+            if (sequence <= _spaceRevocations.GetValueOrDefault(subject)) return;
+            if (_spaceRevocations.Count >= 10000 && !_spaceRevocations.ContainsKey(subject)) throw new InvalidDataException("撤销记录已满。");
+            var revocations = new Dictionary<string, long>(_spaceRevocations) { [subject] = sequence };
+            var next = _accounts.ToArray();
+            if (index >= 0 && sequence > next[index].SpaceSequence)
+                next[index] = next[index] with { SpaceSequence = sequence, SpaceRevoked = true,
+                    Revision = checked(next[index].Revision + 1), Sessions = [] };
+            Commit(next, revocations);
+        }
     }
     public AdministratorIdentity EnsureSpace(string subject)
     {
         if (!Guid.TryParseExact(subject, "D", out var id)) throw new ArgumentException("空间身份无效。");
+        long ownerGeneration;
+        lock (_gate) ownerGeneration = _spaceOwnerGeneration;
         var current = (_space ?? throw Unauthorized()).Read(subject);
         lock (_gate)
         {
+            if (ownerGeneration != _spaceOwnerGeneration) throw Unauthorized();
+            if (_spaceOwnerVersion > 0 && current.Administrator != (subject == _spaceOwner)) throw Unauthorized();
+            if (current.Sequence < _spaceRevocations.GetValueOrDefault(subject)) throw Unauthorized();
             var index = Array.FindIndex(_accounts, a => a.SpaceSubject == subject);
             if (index >= 0)
             {
                 var previous = _accounts[index];
                 if (!previous.Enabled) throw Unauthorized();
-                if (previous.SpaceVersion != current.Version || previous.Administrator != current.Administrator || previous.DisplayName != current.Username)
+                if (current.Sequence < previous.SpaceSequence) throw Unauthorized();
+                if (previous.SpaceRevoked || previous.SpaceSequence != current.Sequence || previous.SpaceVersion != current.Version || previous.Administrator != current.Administrator || previous.DisplayName != current.Username)
                 {
                     var next = _accounts.ToArray();
                     next[index] = previous with { SpaceVersion = current.Version, Administrator = current.Administrator,
-                        DisplayName = current.Username, Revision = checked(previous.Revision + 1), Sessions = [] };
+                        DisplayName = current.Username, SpaceSequence = current.Sequence, SpaceRevoked = false,
+                        Revision = checked(previous.Revision + 1), Sessions = [] };
                     Commit(next);
                 }
                 return Identity(_accounts[index]);
@@ -99,13 +142,42 @@ public sealed class AccountStore
             if (_accounts.Any(a => a.Id == name || a.Username == name)) throw new GatewayFailure(409, "space_conflict", "空间身份冲突。");
             var quota = _ledger.RegistrationQuota(current.Username);
             var account = new Account(name, name, _hasher.HashPassword(this, TokenLedger.Secret()), quota.Id, true, _clock.GetUtcNow(), [],
-                Administrator: current.Administrator, SpaceSubject: subject, SpaceVersion: current.Version, DisplayName: current.Username);
+                Administrator: current.Administrator, SpaceSubject: subject, SpaceVersion: current.Version, DisplayName: current.Username,
+                SpaceSequence: current.Sequence);
             try { Commit([.. _accounts, account]); }
             catch { try { _ledger.DiscardUnusedRegistration(quota.Id); } catch { } throw; }
             return Identity(account);
         }
     }
+    public void SynchronizeSpaceOwner(string? owner, long version)
+    {
+        if (owner == "") owner = null;
+        if (version <= 0 || owner is not null && !Guid.TryParseExact(owner, "D", out _)) throw new ArgumentException("管理员身份无效。");
+        lock (_gate)
+        {
+            if (version <= _spaceOwnerVersion) return;
+            // The old portal owns this site's owner policy. A config restart pushes
+            // it locally; no owner lookup is needed on normal business requests.
+            _spaceOwnerGeneration = checked(_spaceOwnerGeneration + 1);
+            var next = _accounts.Select(account =>
+            {
+                if (account.SpaceSubject is null || account.Administrator == (account.SpaceSubject == owner)) return account;
+                return account with { Administrator = account.SpaceSubject == owner, SpaceRevoked = true,
+                    Revision = checked(account.Revision + 1), Sessions = [] };
+            }).ToArray();
+            Commit(next, ownerVersion: version, owner: owner);
+        }
+    }
     private static GatewayFailure Unauthorized() => new(401, "login_failed", "用户名或密码不正确，或账号已停用。");
+    public AdministratorIdentity? CachedSpaceIdentity(string subject)
+    {
+        lock (_gate)
+        {
+            var account = _accounts.SingleOrDefault(a => a.SpaceSubject == subject && a.Enabled);
+            if (account is null || account.SpaceRevoked || _spaceRevocations.GetValueOrDefault(subject) > account.SpaceSequence) return null;
+            return Identity(account);
+        }
+    }
     private void RequireQuota(string id)
     {
         try { _ = _ledger.AccessById(id); }
@@ -356,7 +428,7 @@ public sealed class AccountStore
             if (identity.Id != account.Id || identity.Revision != account.Revision) throw Unauthorized();
         }
     }
-    private void Commit(Account[] next)
+    private void Commit(Account[] next, Dictionary<string, long>? revocations = null, long? ownerVersion = null, string? owner = null)
     {
         var temporary = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
@@ -364,9 +436,12 @@ public sealed class AccountStore
             using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
             {
                 if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(temporary, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-                JsonSerializer.Serialize(output, new Document(1, next), JsonData.Options); output.Flush(true);
+                JsonSerializer.Serialize(output, new Document(1, next, revocations ?? _spaceRevocations,
+                    ownerVersion ?? _spaceOwnerVersion, ownerVersion.HasValue ? owner : _spaceOwner), JsonData.Options); output.Flush(true);
             }
             File.Move(temporary, _path, true); _accounts = next;
+            if (revocations is not null) _spaceRevocations = revocations;
+            if (ownerVersion.HasValue) { _spaceOwnerVersion = ownerVersion.Value; _spaceOwner = owner; }
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }

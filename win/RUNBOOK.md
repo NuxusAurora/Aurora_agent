@@ -1,5 +1,7 @@
 # 运行说明
 
+- 网关本地会话使用`AURORA_LOCAL_SPACE_SESSIONS=true`，默认保留旧在线模式。受保护回环撤销/owner契约、接收器跟随门户重启、候选479/56项检查及安全回退限制见[统一账号](docs/unified-space-accounts.md#本地业务会话与异步撤销--2026-11-02)。不通过旧账本恢复撤销或用量。
+
 - Windows 2.0.26起仅提供Light；Pro专用代码与Office依赖已删除。服务器与官网Setup当前为2.0.27，本机保持2.0.26，用户可主动更新。源码、`--light-only-smoke`、完整候选验收及发布回执见[Light单一客户端](docs/light-only-verification.md)。下方Pro相关记录均为历史，不再提供对应入口。
 
 - 每次任务结果下显示总耗时和实际Token用量并随历史保存；统计口径、源码和 `--task-duration-smoke` / 候选验证入口见[任务统计](docs/task-duration-verification.md)。
